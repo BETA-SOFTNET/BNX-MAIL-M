@@ -1,0 +1,4509 @@
+{
+  "client": "Thunder Client",
+  "collectionName": "BNX Mail API Collection",
+  "dateExported": "2026-11-21T04:13:25.329316+00:00",
+  "version": "1.1",
+  "folders": [
+    {
+      "_id": "f_auth",
+      "name": "1. Authentication & Onboarding",
+      "containerId": "",
+      "sortNum": 10000
+    },
+    {
+      "_id": "f_user",
+      "name": "2. User Profile, Account & Sub-IDs",
+      "containerId": "",
+      "sortNum": 20000
+    },
+    {
+      "_id": "f_mail",
+      "name": "3. Mail Folders & Actions",
+      "containerId": "",
+      "sortNum": 30000
+    },
+    {
+      "_id": "f_casbox",
+      "name": "4. Casbox Instant Messaging & Contacts",
+      "containerId": "",
+      "sortNum": 40000
+    },
+    {
+      "_id": "f_colab",
+      "name": "5. Colab Group Collaboration & Chat",
+      "containerId": "",
+      "sortNum": 50000
+    },
+    {
+      "_id": "f_labels",
+      "name": "6. Labels & Categories",
+      "containerId": "",
+      "sortNum": 60000
+    },
+    {
+      "_id": "f_settings",
+      "name": "7. Settings & Preferences",
+      "containerId": "",
+      "sortNum": 70000
+    },
+    {
+      "_id": "f_storage_vault",
+      "name": "8. Storage Quota & Mail Vault",
+      "containerId": "",
+      "sortNum": 80000
+    },
+    {
+      "_id": "f_templates",
+      "name": "9. Email Templates",
+      "containerId": "",
+      "sortNum": 90000
+    },
+    {
+      "_id": "f_subscriptions",
+      "name": "10. Subscriptions & Blocked Contacts",
+      "containerId": "",
+      "sortNum": 100000
+    },
+    {
+      "_id": "f_external",
+      "name": "11. External Ecosystem & WebSocket",
+      "containerId": "",
+      "sortNum": 110000
+    }
+  ],
+  "requests": [
+    {
+      "_id": "8426fad6-194c-4827-baae-bdf50f1fea9d",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "Check Email Availability",
+      "url": "{{baseUrl}}/api/auth/check-email?email=testuser@bnxmail.com",
+      "method": "GET",
+      "sortNum": 1000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "params": [
+        {
+          "name": "email",
+          "value": "testuser@bnxmail.com",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Check if an email address is available for registration"
+    },
+    {
+      "_id": "89b7b002-cc73-4d70-84ac-de96bdecb72b",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "Get Username Suggestions",
+      "url": "{{baseUrl}}/api/auth/username-suggestions?firstName=Ravi&lastName=Kumar",
+      "method": "GET",
+      "sortNum": 2000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "params": [
+        {
+          "name": "firstName",
+          "value": "Ravi",
+          "isPath": false
+        },
+        {
+          "name": "lastName",
+          "value": "Kumar",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Suggest available username variations"
+    },
+    {
+      "_id": "8fcc6a19-5068-414c-9b99-f060bc30e662",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "Register User",
+      "url": "{{baseUrl}}/api/auth/register",
+      "method": "POST",
+      "sortNum": 3000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"email\": \"newuser@bnxmail.com\",\n  \"password\": \"Password123!\",\n  \"firstName\": \"New\",\n  \"lastName\": \"User\",\n  \"accountType\": \"INDIVIDUAL\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Register a new user account"
+    },
+    {
+      "_id": "056029a9-3837-4300-88d9-53407c11ee5e",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "Login User",
+      "url": "{{baseUrl}}/api/auth/login",
+      "method": "POST",
+      "sortNum": 4000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"SecretPassword123!\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "User login endpoint returning JWT token"
+    },
+    {
+      "_id": "6ce597ff-296c-418f-af8c-3de34c81af4f",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "Login 2FA Verification",
+      "url": "{{baseUrl}}/api/auth/verify-2fa",
+      "method": "POST",
+      "sortNum": 5000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"code\": \"123456\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Verify 2FA code during login"
+    },
+    {
+      "_id": "f0b5a443-a7ab-4a91-9ba3-04688c1d8b06",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "Refresh Token",
+      "url": "{{baseUrl}}/api/auth/refresh",
+      "method": "POST",
+      "sortNum": 6000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Exchange refresh token for a new access token"
+    },
+    {
+      "_id": "8f1643ee-53b6-4bf1-bb64-660f0657c546",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "Forgot Password - Initiate",
+      "url": "{{baseUrl}}/api/auth/forgot-password",
+      "method": "POST",
+      "sortNum": 7000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"email\": \"{{userEmail}}\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Initiate forgot password recovery"
+    },
+    {
+      "_id": "595b796a-bcfe-4fae-a990-659bdb49b8e2",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "Forgot Password - Verify Reset Code",
+      "url": "{{baseUrl}}/api/auth/verify-reset-code",
+      "method": "POST",
+      "sortNum": 8000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"code\": \"123456\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Verify password reset OTP"
+    },
+    {
+      "_id": "0b20aac5-7dd2-4a79-949b-ddc35a925a66",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "Forgot Password - Reset Password",
+      "url": "{{baseUrl}}/api/auth/reset-password",
+      "method": "POST",
+      "sortNum": 9000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"identifier\": \"{{userEmail}}\",\n  \"otp\": \"123456\",\n  \"newPassword\": \"NewPassword123!\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Reset password using OTP (expects identifier and otp)"
+    },
+    {
+      "_id": "32d626ba-483f-4b35-be09-b367179a84b9",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "Send Mobile OTP",
+      "url": "{{baseUrl}}/api/auth/send-mobile-otp",
+      "method": "POST",
+      "sortNum": 10000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"mobileNumber\": \"+919876543210\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Send OTP to mobile number (CAUTION: Triggers JVM NoClassDefFoundError)"
+    },
+    {
+      "_id": "1d323edd-6daf-4b49-8a1c-1b6be0bdf83f",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "Verify Mobile OTP",
+      "url": "{{baseUrl}}/api/auth/verify-mobile-otp",
+      "method": "POST",
+      "sortNum": 11000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"mobileNumber\": \"+919876543210\",\n  \"otp\": \"123456\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Verify mobile OTP (CAUTION: Triggers JVM NoClassDefFoundError)"
+    },
+    {
+      "_id": "24cb8dd5-c6f3-42dd-a496-094c53468464",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "Child Account - Send Parent OTP",
+      "url": "{{baseUrl}}/api/auth/child/send-parent-otp",
+      "method": "POST",
+      "sortNum": 12000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"parentEmail\": \"{{userEmail}}\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Send parent consent OTP for child account"
+    },
+    {
+      "_id": "24727557-48ec-4cba-93a4-ef7896f6b3d9",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "Child Account - Verify Parent OTP",
+      "url": "{{baseUrl}}/api/auth/child/verify-parent-otp",
+      "method": "POST",
+      "sortNum": 13000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"parentEmail\": \"{{userEmail}}\",\n  \"otp\": \"123456\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Verify parent consent OTP for child account"
+    },
+    {
+      "_id": "985f26c1-6bcf-4f82-851f-77414b1e9fbb",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "Fetch GSTINs by PAN",
+      "url": "{{baseUrl}}/api/auth/fetch-gstins?pan=ABCDE1234F",
+      "method": "GET",
+      "sortNum": 14000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "pan",
+          "value": "ABCDE1234F",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch GSTIN list by PAN (CAUTION: Triggers Cashfree DTO NoClassDefFoundError)"
+    },
+    {
+      "_id": "ef8ffa37-110a-439c-87cd-cc580375619e",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "Verify PAN via MCA",
+      "url": "{{baseUrl}}/api/auth/verify-pan",
+      "method": "POST",
+      "sortNum": 15000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"pan\": \"ABCDE1234F\",\n  \"name\": \"Company Name\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Verify PAN against MCA database"
+    },
+    {
+      "_id": "34dd0838-7266-4de2-892e-34acd8f9a0db",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "Verify CIN via MCA",
+      "url": "{{baseUrl}}/api/auth/verify-cin",
+      "method": "POST",
+      "sortNum": 16000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"cin\": \"U12345MH2020PTC123456\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Verify Corporate Identification Number (CIN)"
+    },
+    {
+      "_id": "cff20db1-7073-4fc4-8a38-33c664bc7a00",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_auth",
+      "name": "User Logout",
+      "url": "{{baseUrl}}/api/auth/logout",
+      "method": "POST",
+      "sortNum": 17000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Invalidate user session on server"
+    },
+    {
+      "_id": "5c745ae0-7783-42b0-8f20-72dcb23558a9",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Get Current User Profile (/api/users/me)",
+      "url": "{{baseUrl}}/api/users/me",
+      "method": "GET",
+      "sortNum": 18000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch full user profile details"
+    },
+    {
+      "_id": "b7f08e1e-da96-4164-a442-ea11c436f6e6",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Get User Settings (/api/users/settings)",
+      "url": "{{baseUrl}}/api/users/settings",
+      "method": "GET",
+      "sortNum": 19000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch user settings and preferences"
+    },
+    {
+      "_id": "64ce8e94-ebbd-46af-bfc7-73f5ed2cada2",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Update User Profile (/api/users/profile)",
+      "url": "{{baseUrl}}/api/users/profile",
+      "method": "PATCH",
+      "sortNum": 20000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"firstName\": \"Ravi\",\n  \"lastName\": \"Kumar\",\n  \"headline\": \"Developer\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Update user profile fields"
+    },
+    {
+      "_id": "34d4c8e1-449c-4756-a1b9-85d7297e1c75",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Update User Settings (/api/users/settings)",
+      "url": "{{baseUrl}}/api/users/settings",
+      "method": "PATCH",
+      "sortNum": 21000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"theme\": \"light\",\n  \"language\": \"en\",\n  \"compactView\": false\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Update user preferences"
+    },
+    {
+      "_id": "478e4839-6132-409e-bd22-4baac4c14f54",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Get Recovery Info (/api/users/recovery)",
+      "url": "{{baseUrl}}/api/users/recovery",
+      "method": "GET",
+      "sortNum": 22000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Get recovery email and phone"
+    },
+    {
+      "_id": "cba67e66-9a68-455a-a072-0def4e9f4baf",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Update Recovery Info (/api/users/recovery)",
+      "url": "{{baseUrl}}/api/users/recovery",
+      "method": "PATCH",
+      "sortNum": 23000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"recoveryEmail\": \"recovery@example.com\",\n  \"recoveryPhone\": \"+919876543210\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Update recovery information"
+    },
+    {
+      "_id": "0ca4f795-3991-49c0-bad0-b0eb4355ac9f",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Change Password (/api/user/change-password)",
+      "url": "{{baseUrl}}/api/user/change-password",
+      "method": "POST",
+      "sortNum": 24000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"oldPassword\": \"OldPassword123!\",\n  \"newPassword\": \"NewPassword123!\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Change account password"
+    },
+    {
+      "_id": "5f8a5a57-9570-4c43-8f38-fa053e0cc7be",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Get Profile Picture by Handle/Email",
+      "url": "{{baseUrl}}/api/users/profile-picture/{{userEmail}}",
+      "method": "GET",
+      "sortNum": 25000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch avatar/profile picture image"
+    },
+    {
+      "_id": "5da7ae3d-1022-4913-84b0-3dc46464ebe1",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Delete Profile Picture",
+      "url": "{{baseUrl}}/api/users/profile-picture",
+      "method": "DELETE",
+      "sortNum": 26000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Remove profile picture"
+    },
+    {
+      "_id": "161f621a-87fd-4346-afa3-ef4669191b85",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Get User Activity Logs",
+      "url": "{{baseUrl}}/api/users/activity-logs?limit=20&page=1",
+      "method": "GET",
+      "sortNum": 27000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "limit",
+          "value": "20",
+          "isPath": false
+        },
+        {
+          "name": "page",
+          "value": "1",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Get recent account activity logs"
+    },
+    {
+      "_id": "6cc6a21d-c783-42c2-a242-d6b44e894890",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Get Active Sessions",
+      "url": "{{baseUrl}}/api/auth/sessions",
+      "method": "GET",
+      "sortNum": 28000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "List active user login sessions"
+    },
+    {
+      "_id": "181a7e29-c78b-4138-abca-cd87863632ce",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Terminate Session",
+      "url": "{{baseUrl}}/api/auth/sessions/sess_sample_id",
+      "method": "DELETE",
+      "sortNum": 29000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Terminate a specific login session"
+    },
+    {
+      "_id": "38c6cae0-79c8-4a6a-a660-9f0ac66430b7",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Register FCM Device Token",
+      "url": "{{baseUrl}}/api/users/device-token",
+      "method": "POST",
+      "sortNum": 30000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"token\": \"sample_fcm_token_123\",\n  \"platform\": \"macos\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Register push notification device token"
+    },
+    {
+      "_id": "c13671b5-393f-41d2-ad4e-476391aebd84",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Unregister FCM Device Token",
+      "url": "{{baseUrl}}/api/users/device-token/sample_fcm_token_123",
+      "method": "DELETE",
+      "sortNum": 31000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Remove push notification device token"
+    },
+    {
+      "_id": "a642c0ec-164f-4372-a6e6-1edf8e03999a",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "List Sub-IDs (/api/subid/list)",
+      "url": "{{baseUrl}}/api/subid/list",
+      "method": "GET",
+      "sortNum": 32000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "List all sub-identities/aliases"
+    },
+    {
+      "_id": "4095ab68-f07d-4bb6-8480-dea3a6959129",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Create Sub-ID (/api/subid/create)",
+      "url": "{{baseUrl}}/api/subid/create",
+      "method": "POST",
+      "sortNum": 33000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"subId\": \"support.ravinew2004\",\n  \"name\": \"Support Desk\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Create a new sub-identity"
+    },
+    {
+      "_id": "0deaf64e-ac02-4187-9482-86c99f04706d",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Delete Sub-ID (/api/subid/{id})",
+      "url": "{{baseUrl}}/api/subid/sub_sample_id",
+      "method": "DELETE",
+      "sortNum": 34000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Delete a sub-identity"
+    },
+    {
+      "_id": "7ae70b43-948e-45ce-872c-3b7e94db80e8",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "List Linked Emails (/api/emails/list)",
+      "url": "{{baseUrl}}/api/emails/list",
+      "method": "GET",
+      "sortNum": 35000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "List linked alias email addresses"
+    },
+    {
+      "_id": "e5cac589-f0f0-4d31-8b7e-1ef0067217cb",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Create Linked Email (/api/emails/create)",
+      "url": "{{baseUrl}}/api/emails/create",
+      "method": "POST",
+      "sortNum": 36000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"email\": \"alias@bnxmail.com\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Link new alias email address"
+    },
+    {
+      "_id": "e0ed5355-8cae-41dc-9e5e-76b673800432",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Set Primary Email",
+      "url": "{{baseUrl}}/api/emails/email_123/set-primary",
+      "method": "POST",
+      "sortNum": 37000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Set primary email address"
+    },
+    {
+      "_id": "956337d6-8b65-4c26-b642-2f4201557971",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_user",
+      "name": "Initiate Email Verification",
+      "url": "{{baseUrl}}/api/verification/initiate/email_123",
+      "method": "GET",
+      "sortNum": 38000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Send verification link for linked email"
+    },
+    {
+      "_id": "5f250b2e-1b16-4c6c-b83c-00ea949abd6a",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Get Inbox Folder",
+      "url": "{{baseUrl}}/api/mail/inbox?limit=50&page=1",
+      "method": "GET",
+      "sortNum": 39000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "limit",
+          "value": "50",
+          "isPath": false
+        },
+        {
+          "name": "page",
+          "value": "1",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch emails in Inbox folder"
+    },
+    {
+      "_id": "f763f406-adcc-449f-9aba-2c96951e76d4",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Get Sent Folder",
+      "url": "{{baseUrl}}/api/mail/sent?limit=50&page=1",
+      "method": "GET",
+      "sortNum": 40000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "limit",
+          "value": "50",
+          "isPath": false
+        },
+        {
+          "name": "page",
+          "value": "1",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch emails in Sent folder"
+    },
+    {
+      "_id": "87acca61-a412-4b35-8b21-e8c423eb8518",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Get Drafts Folder",
+      "url": "{{baseUrl}}/api/mail/drafts?limit=50&page=1",
+      "method": "GET",
+      "sortNum": 41000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "limit",
+          "value": "50",
+          "isPath": false
+        },
+        {
+          "name": "page",
+          "value": "1",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch emails in Drafts folder"
+    },
+    {
+      "_id": "ca59270f-5fff-4eae-9362-f9bfa7147dbd",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Get Trash Folder",
+      "url": "{{baseUrl}}/api/mail/trash?limit=50&page=1",
+      "method": "GET",
+      "sortNum": 42000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "limit",
+          "value": "50",
+          "isPath": false
+        },
+        {
+          "name": "page",
+          "value": "1",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch emails in Trash folder"
+    },
+    {
+      "_id": "7f599921-98ea-47bb-954a-d35e2d372303",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Get Starred Folder",
+      "url": "{{baseUrl}}/api/mail/starred?limit=50&page=1",
+      "method": "GET",
+      "sortNum": 43000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "limit",
+          "value": "50",
+          "isPath": false
+        },
+        {
+          "name": "page",
+          "value": "1",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch emails in Starred folder"
+    },
+    {
+      "_id": "4d53ceb9-8756-417f-b2a7-3ce2dae88ea1",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Get Snoozed Folder",
+      "url": "{{baseUrl}}/api/mail/snoozed?limit=50&page=1",
+      "method": "GET",
+      "sortNum": 44000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "limit",
+          "value": "50",
+          "isPath": false
+        },
+        {
+          "name": "page",
+          "value": "1",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch emails in Snoozed folder"
+    },
+    {
+      "_id": "85428f46-17f2-4e61-9ae3-945228a24e99",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Get Spam Folder",
+      "url": "{{baseUrl}}/api/mail/spam?limit=50&page=1",
+      "method": "GET",
+      "sortNum": 45000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "limit",
+          "value": "50",
+          "isPath": false
+        },
+        {
+          "name": "page",
+          "value": "1",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch emails in Spam folder"
+    },
+    {
+      "_id": "d42fc6b2-bef2-4004-8937-084273f1ac2e",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Get Archive Folder",
+      "url": "{{baseUrl}}/api/mail/archive?limit=50&page=1",
+      "method": "GET",
+      "sortNum": 46000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "limit",
+          "value": "50",
+          "isPath": false
+        },
+        {
+          "name": "page",
+          "value": "1",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch emails in Archive folder"
+    },
+    {
+      "_id": "0d4cc105-ab91-45d6-8bc2-14655ae33a22",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Get Scheduled Folder",
+      "url": "{{baseUrl}}/api/mail/scheduled?limit=50&page=1",
+      "method": "GET",
+      "sortNum": 47000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "limit",
+          "value": "50",
+          "isPath": false
+        },
+        {
+          "name": "page",
+          "value": "1",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch scheduled outgoing emails"
+    },
+    {
+      "_id": "b2183197-ce8c-4066-b928-42feae18f337",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Get Single Email Details",
+      "url": "{{baseUrl}}/api/mail/email/127?folder=Inbox",
+      "method": "GET",
+      "sortNum": 48000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "folder",
+          "value": "Inbox",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch details and body of a single email by UID"
+    },
+    {
+      "_id": "09fb32e1-2325-4c27-ad9e-4634ed29f088",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Send Email",
+      "url": "{{baseUrl}}/api/mail/send",
+      "method": "POST",
+      "sortNum": 49000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"to\": [\n    \"{{secondaryEmail}}\"\n  ],\n  \"subject\": \"Test Email from Thunder Client\",\n  \"body\": \"<p>Hello, this is a test email.</p>\",\n  \"isHtml\": true\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Send a new email message"
+    },
+    {
+      "_id": "c4bd05cd-d1dd-4470-a530-cc63c6162229",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Create Draft Email",
+      "url": "{{baseUrl}}/api/mail/drafts",
+      "method": "POST",
+      "sortNum": 50000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"to\": [\n    \"{{secondaryEmail}}\"\n  ],\n  \"subject\": \"Draft Subject\",\n  \"body\": \"Draft content\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Save a new draft email"
+    },
+    {
+      "_id": "1897d18c-2d17-4df1-bcd1-c4058b328fa0",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Send Draft Email",
+      "url": "{{baseUrl}}/api/mail/drafts/draft_123/send",
+      "method": "POST",
+      "sortNum": 51000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Dispatch a previously saved draft"
+    },
+    {
+      "_id": "e553802f-9e0d-481a-9d86-22a1f90749c4",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Schedule Email",
+      "url": "{{baseUrl}}/api/mail/schedule",
+      "method": "POST",
+      "sortNum": 52000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"to\": [\n    \"{{secondaryEmail}}\"\n  ],\n  \"subject\": \"Scheduled Note\",\n  \"body\": \"This was scheduled.\",\n  \"scheduledTime\": \"2026-11-22T10:00:00Z\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Schedule email for future delivery"
+    },
+    {
+      "_id": "177d9374-12cd-4cea-85ac-c60eade8f5fd",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Cancel Scheduled Email",
+      "url": "{{baseUrl}}/api/mail/scheduled/sched_123",
+      "method": "DELETE",
+      "sortNum": 53000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Cancel and delete a scheduled email"
+    },
+    {
+      "_id": "f52a22af-7aff-4f05-8e41-c8284401b382",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Star Email (/api/mail/star/{uid})",
+      "url": "{{baseUrl}}/api/mail/star/127",
+      "method": "POST",
+      "sortNum": 54000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Star email by UID"
+    },
+    {
+      "_id": "31e5e65a-d0c3-4269-bc37-f9ef66421f7c",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Unstar Email (/api/mail/unstar/{uid})",
+      "url": "{{baseUrl}}/api/mail/unstar/127",
+      "method": "POST",
+      "sortNum": 55000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Unstar email by UID"
+    },
+    {
+      "_id": "97f85ebb-4859-4f57-affe-b61e032f54a6",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Mark Read (/api/mail/read/{uid})",
+      "url": "{{baseUrl}}/api/mail/read/127",
+      "method": "POST",
+      "sortNum": 56000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Mark email as read (code implementation)"
+    },
+    {
+      "_id": "b76649f6-7172-4032-9d61-8f44238cfe89",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Mark Unread (/api/mail/unread/{uid})",
+      "url": "{{baseUrl}}/api/mail/unread/127",
+      "method": "POST",
+      "sortNum": 57000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Mark email as unread (code implementation)"
+    },
+    {
+      "_id": "cfe9f10a-8000-4326-bf1a-3a9f8be535d6",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Mark Read Alternative (/api/mail/mark-read/{uid})",
+      "url": "{{baseUrl}}/api/mail/mark-read/127?folder=Inbox",
+      "method": "POST",
+      "sortNum": 58000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [
+        {
+          "name": "folder",
+          "value": "Inbox",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Mark email as read (docs specification)"
+    },
+    {
+      "_id": "806904c1-7771-487d-8419-98933ae4c3a2",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Mark Unread Alternative (/api/mail/mark-unread/{uid})",
+      "url": "{{baseUrl}}/api/mail/mark-unread/127?folder=Inbox",
+      "method": "POST",
+      "sortNum": 59000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [
+        {
+          "name": "folder",
+          "value": "Inbox",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Mark email as unread (docs specification)"
+    },
+    {
+      "_id": "370186b8-15dc-41b2-8d27-6e1cb6296bef",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Archive Email",
+      "url": "{{baseUrl}}/api/mail/archive/127",
+      "method": "POST",
+      "sortNum": 60000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Move email to archive"
+    },
+    {
+      "_id": "379a2186-ab40-4b0a-9075-1617fd7522e2",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Unarchive Email",
+      "url": "{{baseUrl}}/api/mail/unarchive/127",
+      "method": "POST",
+      "sortNum": 61000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Restore email from archive"
+    },
+    {
+      "_id": "b7480950-0443-4aa8-a68d-72c97d7432ed",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Move Email to Trash",
+      "url": "{{baseUrl}}/api/mail/trash/127",
+      "method": "POST",
+      "sortNum": 62000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Move email to trash"
+    },
+    {
+      "_id": "8db38d68-5395-44cb-a622-f161968d80db",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Restore Email from Trash",
+      "url": "{{baseUrl}}/api/mail/restore/127",
+      "method": "POST",
+      "sortNum": 63000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Restore email from trash to inbox"
+    },
+    {
+      "_id": "6c7a23d2-4619-4379-9daf-0c027192f3fd",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Empty Trash",
+      "url": "{{baseUrl}}/api/mail/empty-trash",
+      "method": "DELETE",
+      "sortNum": 64000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Permanently delete all emails in trash"
+    },
+    {
+      "_id": "4c640671-cccc-40e2-be5c-f906dde276ce",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Move Email to Spam",
+      "url": "{{baseUrl}}/api/mail/spam/127",
+      "method": "POST",
+      "sortNum": 65000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Report email as spam"
+    },
+    {
+      "_id": "c29db2af-4ddc-4597-862c-e9b296ac8406",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Restore Email from Spam",
+      "url": "{{baseUrl}}/api/mail/restore-spam/127",
+      "method": "POST",
+      "sortNum": 66000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Restore email from spam"
+    },
+    {
+      "_id": "5624168a-fd68-4594-8629-cecfc0d9e086",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Snooze Email",
+      "url": "{{baseUrl}}/api/mail/snooze/127",
+      "method": "POST",
+      "sortNum": 67000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"snoozeUntil\": \"2026-11-22T08:00:00Z\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Snooze email until specified timestamp"
+    },
+    {
+      "_id": "4dd10a83-3903-4cc9-8699-d544853d83c2",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Unsnooze Email",
+      "url": "{{baseUrl}}/api/mail/unsnooze/127",
+      "method": "POST",
+      "sortNum": 68000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Unsnooze email and return to inbox"
+    },
+    {
+      "_id": "364b9ed1-b45c-4364-ba68-e022ea1dddbc",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Permanently Delete Email",
+      "url": "{{baseUrl}}/api/mail/permanent/127",
+      "method": "DELETE",
+      "sortNum": 69000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Permanently delete an email from server"
+    },
+    {
+      "_id": "496f9998-2f4e-40c2-b7bc-9314f5603e60",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_mail",
+      "name": "Get Mail Analytics",
+      "url": "{{baseUrl}}/api/mail/analytics?period=monthly",
+      "method": "GET",
+      "sortNum": 70000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "period",
+          "value": "monthly",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch analytics for incoming and outgoing emails"
+    },
+    {
+      "_id": "9aa0f1fe-4e56-456d-89c2-eba2b7acfdba",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_casbox",
+      "name": "Get All Casbox Messages",
+      "url": "{{baseUrl}}/api/casbox",
+      "method": "GET",
+      "sortNum": 71000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch all Casbox instant messages for current user"
+    },
+    {
+      "_id": "be14f71b-46b7-4925-ab14-2d5d0a454d79",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_casbox",
+      "name": "Get Casbox Thread with Contact",
+      "url": "{{baseUrl}}/api/casbox/thread/{{secondaryEmail}}",
+      "method": "GET",
+      "sortNum": 72000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch conversation thread with a specific contact"
+    },
+    {
+      "_id": "0386f73a-80b9-47ad-960d-db68ac40f42a",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_casbox",
+      "name": "Send Casbox Message",
+      "url": "{{baseUrl}}/api/casbox/send",
+      "method": "POST",
+      "sortNum": 73000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"receiverEmail\": \"{{secondaryEmail}}\",\n  \"subject\": \"Quick Casbox Ping\",\n  \"body\": \"Hello via Casbox!\",\n  \"attachmentsJson\": null\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Send real-time Casbox message"
+    },
+    {
+      "_id": "ea2af282-4c44-408c-94a2-8fb790882594",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_casbox",
+      "name": "Mark Casbox Delivered",
+      "url": "{{baseUrl}}/api/casbox/delivered",
+      "method": "POST",
+      "sortNum": 74000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Acknowledge delivery of pending Casbox messages"
+    },
+    {
+      "_id": "cc0518c8-558a-4821-92fb-62574d57900c",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_casbox",
+      "name": "Update Casbox Message Status",
+      "url": "{{baseUrl}}/api/casbox/status",
+      "method": "PATCH",
+      "sortNum": 75000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"id\": 403,\n  \"status\": \"SEEN\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Update message status (DELIVERED, SEEN)"
+    },
+    {
+      "_id": "bb15d020-0f4d-4a4b-80e1-a0658bfd7fb1",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_casbox",
+      "name": "Archive Casbox Messages",
+      "url": "{{baseUrl}}/api/casbox/archive",
+      "method": "PATCH",
+      "sortNum": 76000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"messageIds\": [\n    403\n  ],\n  \"archived\": true\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Archive or unarchive Casbox messages by IDs"
+    },
+    {
+      "_id": "942e9776-d6a0-4ea4-a810-52db8a03c8f3",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_casbox",
+      "name": "Star Casbox Message",
+      "url": "{{baseUrl}}/api/casbox/403/star",
+      "method": "PATCH",
+      "sortNum": 77000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"isStarred\": true\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Star a Casbox message"
+    },
+    {
+      "_id": "544dded5-0cf1-4036-b194-66cafcb5ed38",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_casbox",
+      "name": "Delete Casbox Message",
+      "url": "{{baseUrl}}/api/casbox/403",
+      "method": "DELETE",
+      "sortNum": 78000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Delete a single Casbox message"
+    },
+    {
+      "_id": "160db7a9-cb94-4af9-9ace-14c010090c1e",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_casbox",
+      "name": "Edit Casbox Message",
+      "url": "{{baseUrl}}/api/casbox/403/edit",
+      "method": "PATCH",
+      "sortNum": 79000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"body\": \"Edited message content\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Edit a previously sent Casbox message"
+    },
+    {
+      "_id": "1ecf8b19-15ab-4ce9-ab33-566e9b077a2c",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_casbox",
+      "name": "List Casbox Connections",
+      "url": "{{baseUrl}}/api/connections",
+      "method": "GET",
+      "sortNum": 80000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "List all Casbox user connections"
+    },
+    {
+      "_id": "d5dc5530-7738-4fcf-9f2b-f67d4c33083f",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_casbox",
+      "name": "Get Accepted Connections",
+      "url": "{{baseUrl}}/api/connections/accepted",
+      "method": "GET",
+      "sortNum": 81000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "List accepted Casbox connections"
+    },
+    {
+      "_id": "f3217a8f-bbbc-4a0c-95d5-5e16ffda4359",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_casbox",
+      "name": "Update Connection Status",
+      "url": "{{baseUrl}}/api/connections/conn_123/status",
+      "method": "PATCH",
+      "sortNum": 82000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"status\": \"ACCEPTED\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Accept or reject connection request"
+    },
+    {
+      "_id": "7d7c7c35-9136-47d1-8529-09961132b49d",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_casbox",
+      "name": "List Contact Aliases",
+      "url": "{{baseUrl}}/api/contact-aliases",
+      "method": "GET",
+      "sortNum": 83000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Get custom nicknames / aliases for contacts"
+    },
+    {
+      "_id": "38078942-6e86-4b92-91f1-38d4c95105f6",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_casbox",
+      "name": "Set Contact Alias",
+      "url": "{{baseUrl}}/api/contact-aliases",
+      "method": "POST",
+      "sortNum": 84000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"contactUserId\": \"user_123\",\n  \"aliasName\": \"Chandran Work\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Save nickname for contact"
+    },
+    {
+      "_id": "c552037b-1b66-4668-a184-378911ed6ad3",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_colab",
+      "name": "Get Group Chats for User",
+      "url": "{{baseUrl}}/api/chat/user/{{userEmail}}",
+      "method": "GET",
+      "sortNum": 85000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch all group chats user belongs to"
+    },
+    {
+      "_id": "94794a6b-d4a8-4cd4-a0c0-b75dad878408",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_colab",
+      "name": "Create Group Chat",
+      "url": "{{baseUrl}}/api/chat/group",
+      "method": "POST",
+      "sortNum": 86000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"name\": \"Project Apollo\",\n  \"members\": [\n    \"{{userEmail}}\",\n    \"{{secondaryEmail}}\"\n  ],\n  \"isPublic\": false\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Create a new collaboration group chat"
+    },
+    {
+      "_id": "6d8be389-4c0c-4daa-8cbf-e62f8fbd68b2",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_colab",
+      "name": "Get Chat Messages",
+      "url": "{{baseUrl}}/api/chat/chat_123/messages?limit=50",
+      "method": "GET",
+      "sortNum": 87000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "limit",
+          "value": "50",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch messages in group chat"
+    },
+    {
+      "_id": "0814495a-8da0-4655-b5a1-6066f87d5c8d",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_colab",
+      "name": "Send Chat Message",
+      "url": "{{baseUrl}}/api/chat/message",
+      "method": "POST",
+      "sortNum": 88000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"chatId\": \"chat_123\",\n  \"senderEmail\": \"{{userEmail}}\",\n  \"content\": \"Team meeting starts in 10 mins.\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Send message to group chat"
+    },
+    {
+      "_id": "2def77d0-948b-417c-a48c-d0b2349ac4ea",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_colab",
+      "name": "Get Chat Members",
+      "url": "{{baseUrl}}/api/chat/chat_123/members",
+      "method": "GET",
+      "sortNum": 89000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "List members in a group chat"
+    },
+    {
+      "_id": "327ae077-66f3-45de-923f-25f03aab6830",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_colab",
+      "name": "Add Chat Members",
+      "url": "{{baseUrl}}/api/chat/chat_123/members",
+      "method": "POST",
+      "sortNum": 90000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"members\": [\n    \"ramani123@bnxmail.com\"\n  ]\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Add new members to group chat"
+    },
+    {
+      "_id": "a8119888-0323-4d26-a83f-d1d5d74f337d",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_colab",
+      "name": "Update Group Name",
+      "url": "{{baseUrl}}/api/chat/chat_123/name",
+      "method": "PUT",
+      "sortNum": 91000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"name\": \"Project Apollo - Renamed\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Rename group chat"
+    },
+    {
+      "_id": "53ded29f-bf6c-496d-ade9-91a76af313e2",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_colab",
+      "name": "Leave Group Chat",
+      "url": "{{baseUrl}}/api/chat/chat_123/leave",
+      "method": "POST",
+      "sortNum": 92000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Leave a group chat"
+    },
+    {
+      "_id": "912f8ce5-6702-42a8-9591-66a30f50d274",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_colab",
+      "name": "Delete Group Chat",
+      "url": "{{baseUrl}}/api/chat/chat_123",
+      "method": "DELETE",
+      "sortNum": 93000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Delete group chat (admin only)"
+    },
+    {
+      "_id": "0d16f411-90fe-4e36-b142-d44d6e37a4e5",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_colab",
+      "name": "Get Pending Invitations",
+      "url": "{{baseUrl}}/api/chat/invitations",
+      "method": "GET",
+      "sortNum": 94000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "List pending invitations to group chats"
+    },
+    {
+      "_id": "8097a1dd-cdd3-48e8-a1ed-8956bb3301f1",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_colab",
+      "name": "Accept Group Invitation",
+      "url": "{{baseUrl}}/api/chat/invitations/inv_123/accept",
+      "method": "POST",
+      "sortNum": 95000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Accept group invitation"
+    },
+    {
+      "_id": "8b40a191-e3d5-4a95-9430-fb648d8700fd",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_colab",
+      "name": "Reject Group Invitation",
+      "url": "{{baseUrl}}/api/chat/invitations/inv_123/reject",
+      "method": "POST",
+      "sortNum": 96000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Reject group invitation"
+    },
+    {
+      "_id": "89fd8a23-cfc5-4c94-a7a8-54e140778fa3",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_colab",
+      "name": "Broadcast Announcement",
+      "url": "{{baseUrl}}/api/chat/chat_123/broadcast",
+      "method": "POST",
+      "sortNum": 97000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"title\": \"Company Update\",\n  \"content\": \"All hands tomorrow at 10 AM.\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Send broadcast announcement in group"
+    },
+    {
+      "_id": "16f2d9c8-2678-44eb-82aa-d460edb7ee5b",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_colab",
+      "name": "Get Broadcasts",
+      "url": "{{baseUrl}}/api/chat/chat_123/broadcasts",
+      "method": "GET",
+      "sortNum": 98000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "List broadcasts in group"
+    },
+    {
+      "_id": "71b6ccc2-d659-47aa-9f72-2932fb07b664",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_labels",
+      "name": "List All Labels",
+      "url": "{{baseUrl}}/api/mail/labels",
+      "method": "GET",
+      "sortNum": 99000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch all user defined labels"
+    },
+    {
+      "_id": "63ec81ea-8d93-46ab-baea-f1aace61cf51",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_labels",
+      "name": "Create New Label",
+      "url": "{{baseUrl}}/api/mail/labels",
+      "method": "POST",
+      "sortNum": 100000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"name\": \"Financials\",\n  \"color\": \"#FF5733\",\n  \"parentId\": null\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Create a custom label"
+    },
+    {
+      "_id": "06497b4a-753e-4579-8a2a-760d89f14980",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_labels",
+      "name": "Update Label",
+      "url": "{{baseUrl}}/api/mail/labels/label_123",
+      "method": "PUT",
+      "sortNum": 101000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"name\": \"Financials 2026\",\n  \"color\": \"#33FF57\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Update label name or color"
+    },
+    {
+      "_id": "4231a022-65a9-4abe-af3f-86776332547b",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_labels",
+      "name": "Delete Label",
+      "url": "{{baseUrl}}/api/mail/labels/label_123",
+      "method": "DELETE",
+      "sortNum": 102000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Delete a label"
+    },
+    {
+      "_id": "2bf933dd-3064-4288-8838-76bb85b150af",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_labels",
+      "name": "Apply Label to Email",
+      "url": "{{baseUrl}}/api/mail/labels/apply/127",
+      "method": "POST",
+      "sortNum": 103000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"labelId\": \"label_123\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Apply label to email UID"
+    },
+    {
+      "_id": "8d558c1f-6a9a-4b61-8f2d-39ca4132efaa",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_labels",
+      "name": "Remove Label from Email",
+      "url": "{{baseUrl}}/api/mail/labels/remove/127?labelId=label_123",
+      "method": "DELETE",
+      "sortNum": 104000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "labelId",
+          "value": "label_123",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Remove label from email UID"
+    },
+    {
+      "_id": "a09136ae-caf8-40db-9994-274507584f9f",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_labels",
+      "name": "Get Emails by Category (Purchases)",
+      "url": "{{baseUrl}}/api/mail/category/purchases?limit=50",
+      "method": "GET",
+      "sortNum": 105000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "limit",
+          "value": "50",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch emails categorized under Purchases"
+    },
+    {
+      "_id": "0b9655ab-89e6-471c-977b-37aa7c168d00",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_labels",
+      "name": "Get Emails by Category (Social)",
+      "url": "{{baseUrl}}/api/mail/category/social?limit=50",
+      "method": "GET",
+      "sortNum": 106000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "limit",
+          "value": "50",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch emails categorized under Social"
+    },
+    {
+      "_id": "af69aca7-dea4-434c-b3b6-61a807a11aec",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_labels",
+      "name": "Get Emails by Category (Updates)",
+      "url": "{{baseUrl}}/api/mail/category/updates?limit=50",
+      "method": "GET",
+      "sortNum": 107000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "limit",
+          "value": "50",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch emails categorized under Updates"
+    },
+    {
+      "_id": "3250aa13-231c-4018-b72a-63cd286ec419",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_labels",
+      "name": "Get Emails by Category (Promotions)",
+      "url": "{{baseUrl}}/api/mail/category/promotions?limit=50",
+      "method": "GET",
+      "sortNum": 108000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "limit",
+          "value": "50",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch emails categorized under Promotions"
+    },
+    {
+      "_id": "54a240d7-0b18-4169-b72d-59e4337fcc24",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_settings",
+      "name": "Get Language Preference",
+      "url": "{{baseUrl}}/api/settings/language",
+      "method": "GET",
+      "sortNum": 109000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Get UI display language"
+    },
+    {
+      "_id": "f04219ab-e021-4e50-89b1-6395465ef089",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_settings",
+      "name": "Update Language Preference",
+      "url": "{{baseUrl}}/api/settings/language",
+      "method": "PUT",
+      "sortNum": 110000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"language\": \"English (US)\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Update display language"
+    },
+    {
+      "_id": "88cf4c9e-df39-4670-be74-bc5729b5212d",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_settings",
+      "name": "Get Composing Assistance Settings",
+      "url": "{{baseUrl}}/api/settings/composing",
+      "method": "GET",
+      "sortNum": 111000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Get spell check, auto-correct, smart compose settings"
+    },
+    {
+      "_id": "06c7fdc1-08c8-4d1d-9e15-f96cf752c3ff",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_settings",
+      "name": "Update Composing Assistance Settings",
+      "url": "{{baseUrl}}/api/settings/composing",
+      "method": "PUT",
+      "sortNum": 112000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"spellCheck\": true,\n  \"grammarCheck\": true,\n  \"autoCorrect\": true,\n  \"smartCompose\": true\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Save compose assistance preferences"
+    },
+    {
+      "_id": "07c29dd9-b49a-452c-90e1-d386fc8dface",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_settings",
+      "name": "Get Typography & Text Style",
+      "url": "{{baseUrl}}/api/settings/text-style",
+      "method": "GET",
+      "sortNum": 113000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Get default font family, size and color"
+    },
+    {
+      "_id": "a65bd4c8-46a6-4d0b-8942-563dea1f6982",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_settings",
+      "name": "Update Typography & Text Style",
+      "url": "{{baseUrl}}/api/settings/text-style",
+      "method": "PUT",
+      "sortNum": 114000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"fontFamily\": \"Arial\",\n  \"fontSize\": \"Normal\",\n  \"textColor\": \"#000000\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Save default text style"
+    },
+    {
+      "_id": "fa5d4905-1771-4ab5-8f31-06d2aaa13b87",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_settings",
+      "name": "Get Custom Wallpaper",
+      "url": "{{baseUrl}}/api/settings/wallpaper",
+      "method": "GET",
+      "sortNum": 115000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Get user interface background wallpaper"
+    },
+    {
+      "_id": "9de57183-a570-4fa5-b0ea-55af95156f49",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_settings",
+      "name": "Reset Wallpaper",
+      "url": "{{baseUrl}}/api/settings/wallpaper/reset",
+      "method": "POST",
+      "sortNum": 116000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Reset UI background to default theme"
+    },
+    {
+      "_id": "f46fdf79-ac46-4c3c-9916-45df3d6bb33f",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_settings",
+      "name": "List Email Signatures",
+      "url": "{{baseUrl}}/api/signatures",
+      "method": "GET",
+      "sortNum": 117000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "List all saved email signatures"
+    },
+    {
+      "_id": "95b69fbd-dfa9-43ec-9eb7-2654a8c5e3e1",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_settings",
+      "name": "Create Email Signature",
+      "url": "{{baseUrl}}/api/signatures",
+      "method": "POST",
+      "sortNum": 118000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"title\": \"Work Signature\",\n  \"content\": \"<p>Best regards,<br>Ravi Kumar</p>\",\n  \"isDefault\": true\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Create new email signature"
+    },
+    {
+      "_id": "5f61c885-a17e-4c7f-b019-43c2b91429d1",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_settings",
+      "name": "Update Email Signature",
+      "url": "{{baseUrl}}/api/signatures/sig_123",
+      "method": "PUT",
+      "sortNum": 119000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"title\": \"Updated Work Signature\",\n  \"content\": \"<p>Regards,<br>Ravi</p>\",\n  \"isDefault\": true\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Update email signature content"
+    },
+    {
+      "_id": "2e0cea2f-dc1c-44f0-a857-84cd40bb63af",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_settings",
+      "name": "Set Default Signature",
+      "url": "{{baseUrl}}/api/signatures/sig_123/default",
+      "method": "POST",
+      "sortNum": 120000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Mark signature as active default"
+    },
+    {
+      "_id": "e20b6b5e-b0c2-4316-9c3a-a14a792b6024",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_settings",
+      "name": "Delete Signature",
+      "url": "{{baseUrl}}/api/signatures/sig_123",
+      "method": "DELETE",
+      "sortNum": 121000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Remove an email signature"
+    },
+    {
+      "_id": "b65c8e82-c2d1-4768-9f2a-f4d75778750c",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_settings",
+      "name": "Initiate 2FA Setup",
+      "url": "{{baseUrl}}/api/users/2fa/setup",
+      "method": "POST",
+      "sortNum": 122000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Generate TOTP secret and QR code URL"
+    },
+    {
+      "_id": "508ee1a8-b3f8-48a0-837a-74fc189d9872",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_settings",
+      "name": "Verify & Enable 2FA",
+      "url": "{{baseUrl}}/api/users/2fa/verify",
+      "method": "POST",
+      "sortNum": 123000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"code\": \"123456\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Verify TOTP code and enable 2FA"
+    },
+    {
+      "_id": "44508c28-3221-4158-824d-9666f0c4c47d",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_settings",
+      "name": "Disable 2FA",
+      "url": "{{baseUrl}}/api/users/2fa/disable",
+      "method": "POST",
+      "sortNum": 124000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"password\": \"SecretPassword123!\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Disable 2FA on account"
+    },
+    {
+      "_id": "e48d65cf-4ac3-47f0-aa4d-e7880067dc94",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_storage_vault",
+      "name": "Get Mail Storage Quota",
+      "url": "{{baseUrl}}/api/mail/storage-quota",
+      "method": "GET",
+      "sortNum": 125000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Get used storage, quota limit, and breakdown"
+    },
+    {
+      "_id": "4eb708e7-06c9-4636-a5a0-06c683501aeb",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_storage_vault",
+      "name": "List Vault Backups",
+      "url": "{{baseUrl}}/api/vault",
+      "method": "GET",
+      "sortNum": 126000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "List all created email vault backups"
+    },
+    {
+      "_id": "97c3280f-f33d-42de-a475-70e5a28693a4",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_storage_vault",
+      "name": "Create Vault Backup Archive",
+      "url": "{{baseUrl}}/api/vault",
+      "method": "POST",
+      "sortNum": 127000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"name\": \"Q3 2026 Archive\",\n  \"folders\": [\n    \"Inbox\",\n    \"Sent\"\n  ],\n  \"dateFrom\": \"2026-07-01\",\n  \"dateTo\": \"2026-09-30\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Generate new vault backup"
+    },
+    {
+      "_id": "644e2c1f-d8a8-4c2f-93d1-98eb1409958c",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_storage_vault",
+      "name": "Download Vault Archive",
+      "url": "{{baseUrl}}/api/vault/vault_123/download",
+      "method": "GET",
+      "sortNum": 128000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Download exported zip/eml archive"
+    },
+    {
+      "_id": "fb018d96-dddf-43eb-b2ba-e3014b54dd0a",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_storage_vault",
+      "name": "Delete Vault Backup",
+      "url": "{{baseUrl}}/api/vault/vault_123",
+      "method": "DELETE",
+      "sortNum": 129000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Delete a stored backup archive"
+    },
+    {
+      "_id": "a50dd844-cadd-486c-b65f-ffef1db00629",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_templates",
+      "name": "List Saved Templates",
+      "url": "{{baseUrl}}/api/templates",
+      "method": "GET",
+      "sortNum": 130000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch all reusable email templates"
+    },
+    {
+      "_id": "77e9d301-f879-45b1-b94d-59457a6c90c6",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_templates",
+      "name": "Create Email Template",
+      "url": "{{baseUrl}}/api/templates",
+      "method": "POST",
+      "sortNum": 131000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"name\": \"Meeting Follow-up\",\n  \"subject\": \"Follow-up regarding our discussion\",\n  \"body\": \"<p>Hi {{name}},<br>Thank you for taking the time to meet.</p>\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Create reusable email template"
+    },
+    {
+      "_id": "be16121c-a15e-4459-a1d8-14836c6ac8ad",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_templates",
+      "name": "Update Email Template",
+      "url": "{{baseUrl}}/api/templates/tpl_123",
+      "method": "PUT",
+      "sortNum": 132000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"name\": \"Updated Meeting Follow-up\",\n  \"subject\": \"Quick follow-up\",\n  \"body\": \"<p>Hi {{name}}, thank you.</p>\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Update existing template"
+    },
+    {
+      "_id": "c514a30c-6c5a-4aff-9fd1-77bf93402dc1",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_templates",
+      "name": "Delete Email Template",
+      "url": "{{baseUrl}}/api/templates/tpl_123",
+      "method": "DELETE",
+      "sortNum": 133000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Delete template by ID"
+    },
+    {
+      "_id": "32604008-c7a0-40b0-9da8-2ddc88330e2a",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_subscriptions",
+      "name": "Get Subscriptions / Newsletters",
+      "url": "{{baseUrl}}/api/mail/subscriptions",
+      "method": "GET",
+      "sortNum": 134000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "List detected newsletter subscriptions"
+    },
+    {
+      "_id": "c614bf8f-7d26-49cd-8b63-e9790d9992c6",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_subscriptions",
+      "name": "Unsubscribe / Block Sender",
+      "url": "{{baseUrl}}/api/mail/unsubscribe",
+      "method": "POST",
+      "sortNum": 135000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"senderEmail\": \"newsletter@marketing.com\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Unsubscribe and block emails from sender"
+    },
+    {
+      "_id": "3b0e3da3-b5bf-4cc1-98fa-aff7af5d3429",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_subscriptions",
+      "name": "Resubscribe / Unblock Sender",
+      "url": "{{baseUrl}}/api/mail/subscribe",
+      "method": "POST",
+      "sortNum": 136000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"senderEmail\": \"newsletter@marketing.com\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Resubscribe or unblock sender"
+    },
+    {
+      "_id": "ffd4e006-a1dc-498d-a955-a5eed411556d",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_subscriptions",
+      "name": "Get Blocked Contacts List",
+      "url": "{{baseUrl}}/api/blocked-contacts",
+      "method": "GET",
+      "sortNum": 137000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "List all blocked email addresses"
+    },
+    {
+      "_id": "710b1437-3ad8-4189-a382-a1f4dae60802",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_subscriptions",
+      "name": "Block Contact",
+      "url": "{{baseUrl}}/api/blocked-contacts",
+      "method": "POST",
+      "sortNum": 138000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"email\": \"spammer@evil.com\",\n  \"reason\": \"Unsolicited spam\"\n}",
+        "form": []
+      },
+      "tests": [],
+      "description": "Block an email contact"
+    },
+    {
+      "_id": "61ec4408-2b1e-459e-b9db-868611b65ccc",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_subscriptions",
+      "name": "Unblock Contact",
+      "url": "{{baseUrl}}/api/blocked-contacts/spammer%40evil.com",
+      "method": "DELETE",
+      "sortNum": 139000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Unblock contact by encoded email"
+    },
+    {
+      "_id": "11fc38eb-7908-4821-a9c0-77113e62c59a",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_subscriptions",
+      "name": "Check if Contact is Blocked",
+      "url": "{{baseUrl}}/api/blocked-contacts/check?email=spammer@evil.com",
+      "method": "GET",
+      "sortNum": 140000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{token}}"
+        }
+      ],
+      "params": [
+        {
+          "name": "email",
+          "value": "spammer@evil.com",
+          "isPath": false
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Check if sender is blocked"
+    },
+    {
+      "_id": "5565935c-d018-4986-9566-16d940a6578a",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_external",
+      "name": "Get Cliks Business Subscription Plan",
+      "url": "{{cliksBaseUrl}}/api/v1/business/subscription/{{userEmail}}",
+      "method": "GET",
+      "sortNum": 141000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "Fetch subscription tier and ecosystem quota from Cliks partner service"
+    },
+    {
+      "_id": "e286765f-16e9-4ae9-b624-15b2c0633e1a",
+      "colId": "5006f516-4b3a-4254-9c41-025602ce6fae",
+      "containerId": "f_external",
+      "name": "Casbox WebSocket Notification Connection",
+      "url": "wss://api.bnxmail.com/ws/casbox",
+      "method": "GET",
+      "sortNum": 142000,
+      "created": "2026-11-21T04:13:25.329316+00:00",
+      "modified": "2026-11-21T04:13:25.329316+00:00",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "none"
+      },
+      "tests": [],
+      "description": "STOMP WebSocket endpoint for real-time Casbox messaging"
+    }
+  ]
+}

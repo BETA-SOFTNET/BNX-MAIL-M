@@ -1,0 +1,32 @@
+{
+  "client": "Thunder Client",
+  "environmentName": "BNX Mail Production",
+  "dateExported": "2026-11-21T04:13:25.329316+00:00",
+  "version": "1.1",
+  "variables": [
+    {
+      "name": "baseUrl",
+      "value": "https://api.bnxmail.com"
+    },
+    {
+      "name": "token",
+      "value": "eyJhbGciOiJIUzI1NiJ9.eyJhcHBfbmFtZSI6IkJOWCBNYWlsIiwic3ViIjoicmF2aW5ldzIwMDRAYm54bWFpbC5jb20iLCJpYXQiOjE3OTMwODM2MTEsImV4cCI6MTc5NTY3NTYxMX0.neyvYkB7aY5zXgI-ehOp36vlaAeuI5BPR0Ho_X1OlV4"
+    },
+    {
+      "name": "refreshToken",
+      "value": "392f46ea-0498-444f-b67f-998813bcfead"
+    },
+    {
+      "name": "userEmail",
+      "value": "ravinew2004@bnxmail.com"
+    },
+    {
+      "name": "secondaryEmail",
+      "value": "chandran123@bnxmail.com"
+    },
+    {
+      "name": "cliksBaseUrl",
+      "value": "https://cliks.beta-softnet.com"
+    }
+  ]
+}
