@@ -105,3 +105,20 @@ install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
 install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
   COMPONENT Runtime)
+
+# Bundle Visual C++ Redistributable runtime DLLs alongside the executable on Release builds.
+set(VCRUNTIME_DLLS
+  "C:/Windows/System32/vcruntime140.dll"
+  "C:/Windows/System32/vcruntime140_1.dll"
+  "C:/Windows/System32/msvcp140.dll"
+)
+foreach(VCRUNTIME_DLL ${VCRUNTIME_DLLS})
+  if(EXISTS "${VCRUNTIME_DLL}")
+    install(FILES "${VCRUNTIME_DLL}"
+      DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+      CONFIGURATIONS Release
+      COMPONENT Runtime)
+  else()
+    message(WARNING "VC++ runtime DLL not found: ${VCRUNTIME_DLL}")
+  endif()
+endforeach()
