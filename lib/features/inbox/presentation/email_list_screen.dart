@@ -44,14 +44,21 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
   String _selectedDesktopTab = 'All';
 
   // All Mail filter state (Web toolbar: From, To, Date, More Filters)
+  final GlobalKey _fromBtnKey = GlobalKey();
+  final GlobalKey _toBtnKey = GlobalKey();
+  final GlobalKey _dateBtnKey = GlobalKey();
+  final GlobalKey _moreFiltersBtnKey = GlobalKey();
+  final TextEditingController _fromFilterController = TextEditingController();
+  final TextEditingController _toFilterController = TextEditingController();
+
   String? _allMailFromFilter;
   String? _allMailToFilter;
-  bool _allMailUnreadOnly = false;
+  String _allMailReadStatus = 'all'; // 'all', 'unread', 'read'
   bool _allMailHasAttachmentOnly = false;
   bool _allMailStarredOnly = false;
   String? _lastTrackedFromFilter;
   String? _lastTrackedToFilter;
-  bool _lastTrackedUnreadOnly = false;
+  String _lastTrackedReadStatus = 'all';
   bool _lastTrackedHasAttachmentOnly = false;
   bool _lastTrackedStarredOnly = false;
 
@@ -150,6 +157,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
   void dispose() {
     _desktopScrollController.dispose();
     _headerTabsScrollController.dispose();
+    _fromFilterController.dispose();
+    _toFilterController.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -599,14 +608,25 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     final dateFilter = ref.watch(emailDateFilterProvider);
     if (dateFilter.option != EmailDateFilterOption.allTime) {
       final now = DateTime.now();
+      final todayStart = DateTime(now.year, now.month, now.day);
+      final yesterdayStart = todayStart.subtract(const Duration(days: 1));
+      final monthStart = DateTime(now.year, now.month, 1);
+
       filtered = filtered.where((e) {
         switch (dateFilter.option) {
+          case EmailDateFilterOption.today:
+            return !e.date.isBefore(todayStart);
+          case EmailDateFilterOption.yesterday:
+            return !e.date.isBefore(yesterdayStart) &&
+                e.date.isBefore(todayStart);
           case EmailDateFilterOption.last1Day:
             return e.date.isAfter(now.subtract(const Duration(days: 1)));
           case EmailDateFilterOption.last1Week:
             return e.date.isAfter(now.subtract(const Duration(days: 7)));
           case EmailDateFilterOption.last1Month:
             return e.date.isAfter(now.subtract(const Duration(days: 30)));
+          case EmailDateFilterOption.thisMonth:
+            return !e.date.isBefore(monthStart);
           case EmailDateFilterOption.custom:
             if (dateFilter.customRange != null) {
               final start = DateTime(
@@ -632,27 +652,27 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       }).toList();
     }
 
-    // Snapshot base emails for All Mail From/To dropdown choices before applying them
-    final List<EmailModel> allMailBaseEmails = List<EmailModel>.from(filtered);
     final bool isAllMailView =
         effectiveFolder == 'All Mail' && uiState.activeLabel == null;
     if (isAllMailView) {
       if (_allMailFromFilter != null && _allMailFromFilter!.isNotEmpty) {
-        final targetFrom = _allMailFromFilter!.toLowerCase();
+        final targetFrom = _allMailFromFilter!.trim().toLowerCase();
         filtered = filtered.where((e) {
           final email = e.senderEmail.trim().toLowerCase();
           final name = e.senderName.trim().toLowerCase();
-          return email == targetFrom || name == targetFrom;
+          return email.contains(targetFrom) || name.contains(targetFrom);
         }).toList();
       }
       if (_allMailToFilter != null && _allMailToFilter!.isNotEmpty) {
-        final targetTo = _allMailToFilter!.toLowerCase();
+        final targetTo = _allMailToFilter!.trim().toLowerCase();
         filtered = filtered.where((e) {
-          return e.recipient.trim().toLowerCase() == targetTo;
+          return e.recipient.trim().toLowerCase().contains(targetTo);
         }).toList();
       }
-      if (_allMailUnreadOnly) {
+      if (_allMailReadStatus == 'unread') {
         filtered = filtered.where((e) => !e.isRead).toList();
+      } else if (_allMailReadStatus == 'read') {
+        filtered = filtered.where((e) => e.isRead).toList();
       }
       if (_allMailHasAttachmentOnly) {
         filtered = filtered
@@ -686,7 +706,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         _lastTrackedCustomRange != currentCustomRange ||
         _lastTrackedFromFilter != _allMailFromFilter ||
         _lastTrackedToFilter != _allMailToFilter ||
-        _lastTrackedUnreadOnly != _allMailUnreadOnly ||
+        _lastTrackedReadStatus != _allMailReadStatus ||
         _lastTrackedHasAttachmentOnly != _allMailHasAttachmentOnly ||
         _lastTrackedStarredOnly != _allMailStarredOnly) {
       _lastTrackedFolder = currentFolder;
@@ -697,7 +717,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       _lastTrackedCustomRange = currentCustomRange;
       _lastTrackedFromFilter = _allMailFromFilter;
       _lastTrackedToFilter = _allMailToFilter;
-      _lastTrackedUnreadOnly = _allMailUnreadOnly;
+      _lastTrackedReadStatus = _allMailReadStatus;
       _lastTrackedHasAttachmentOnly = _allMailHasAttachmentOnly;
       _lastTrackedStarredOnly = _allMailStarredOnly;
       _desktopCurrentPage = 1;
@@ -708,10 +728,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     final int serverReported =
         MailRepository.serverFolderCounts[effectiveFolder] ?? 0;
     final bool hasActiveAllMailFilter = isAllMailView &&
-        (_allMailFromFilter != null ||
-            _allMailToFilter != null ||
+        ((_allMailFromFilter?.isNotEmpty ?? false) ||
+            (_allMailToFilter?.isNotEmpty ?? false) ||
             dateFilter.option != EmailDateFilterOption.allTime ||
-            _allMailUnreadOnly ||
+            _allMailReadStatus != 'all' ||
             _allMailHasAttachmentOnly ||
             _allMailStarredOnly);
     final int totalEmailCount = (serverReported > filtered.length &&
@@ -765,7 +785,6 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                     ref: ref,
                     isDark: isDark,
                     totalCount: totalEmailCount,
-                    baseEmails: allMailBaseEmails,
                     dateFilter: dateFilter,
                   )
                 : _buildDesktopEmailHeaderBar(
@@ -1404,46 +1423,38 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     required WidgetRef ref,
     required bool isDark,
     required int totalCount,
-    required List<EmailModel> baseEmails,
     required EmailDateFilterState dateFilter,
   }) {
-    final List<String> fromChoices = baseEmails
-        .map((e) => e.senderEmail.trim().isNotEmpty
-            ? e.senderEmail.trim()
-            : e.senderName.trim())
-        .where((s) => s.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-
-    final List<String> toChoices = baseEmails
-        .map((e) => e.recipient.trim())
-        .where((s) => s.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-
-    final int extraFilterCount = (_allMailUnreadOnly ? 1 : 0) +
+    final int extraFilterCount = (_allMailStarredOnly ? 1 : 0) +
         (_allMailHasAttachmentOnly ? 1 : 0) +
-        (_allMailStarredOnly ? 1 : 0);
+        (_allMailReadStatus != 'all' ? 1 : 0);
 
     String dateLabel = 'Date';
     switch (dateFilter.option) {
+      case EmailDateFilterOption.today:
+        dateLabel = 'Today';
+        break;
+      case EmailDateFilterOption.yesterday:
+        dateLabel = 'Yesterday';
+        break;
       case EmailDateFilterOption.last1Day:
         dateLabel = 'Last 1 Day';
         break;
       case EmailDateFilterOption.last1Week:
-        dateLabel = 'Last 1 Week';
+        dateLabel = 'Last 7 days';
         break;
       case EmailDateFilterOption.last1Month:
-        dateLabel = 'Last 1 Month';
+        dateLabel = 'Last 30 days';
+        break;
+      case EmailDateFilterOption.thisMonth:
+        dateLabel = 'This month';
         break;
       case EmailDateFilterOption.custom:
         if (dateFilter.customRange != null) {
           final r = dateFilter.customRange!;
           dateLabel = '${r.start.month}/${r.start.day}-${r.end.month}/${r.end.day}';
         } else {
-          dateLabel = 'Custom Date';
+          dateLabel = 'Custom date range';
         }
         break;
       case EmailDateFilterOption.allTime:
@@ -1489,200 +1500,61 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        PopupMenuButton<String>(
-          tooltip: 'Filter by sender',
-          onSelected: (value) {
-            setState(() {
-              _allMailFromFilter = value == '__ALL__' ? null : value;
-            });
-          },
-          itemBuilder: (ctx) => [
-            const PopupMenuItem<String>(
-              value: '__ALL__',
-              child: Text('All Senders'),
-            ),
-            ...fromChoices.take(25).map(
-                  (sender) => PopupMenuItem<String>(
-                    value: sender,
-                    child: Row(
-                      children: [
-                        if (_allMailFromFilter == sender) ...[
-                          const Icon(
-                            Icons.check,
-                            size: 16,
-                            color: Color(0xFF195BAC),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        Expanded(
-                          child: Text(
-                            sender,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-          ],
-          child: _buildAllMailFilterPill(
-            label: _allMailFromFilter ?? 'From',
-            isActive: _allMailFromFilter != null,
+        _buildAllMailFilterPill(
+          key: _fromBtnKey,
+          label: (_allMailFromFilter?.isNotEmpty ?? false)
+              ? _allMailFromFilter!
+              : 'From',
+          isActive: _allMailFromFilter?.isNotEmpty ?? false,
+          isDark: isDark,
+          onTap: () => _showTextFilterPopover(
+            anchorKey: _fromBtnKey,
+            title: 'Filter by sender',
+            hintText: 'Sender name or email...',
+            controller: _fromFilterController,
             isDark: isDark,
+            onChangedValue: (val) {
+              setState(() {
+                _allMailFromFilter = val.trim().isEmpty ? null : val.trim();
+              });
+            },
           ),
         ),
-        PopupMenuButton<String>(
-          tooltip: 'Filter by recipient',
-          onSelected: (value) {
-            setState(() {
-              _allMailToFilter = value == '__ALL__' ? null : value;
-            });
-          },
-          itemBuilder: (ctx) => [
-            const PopupMenuItem<String>(
-              value: '__ALL__',
-              child: Text('All Recipients'),
-            ),
-            ...toChoices.take(25).map(
-                  (recipient) => PopupMenuItem<String>(
-                    value: recipient,
-                    child: Row(
-                      children: [
-                        if (_allMailToFilter == recipient) ...[
-                          const Icon(
-                            Icons.check,
-                            size: 16,
-                            color: Color(0xFF195BAC),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        Expanded(
-                          child: Text(
-                            recipient,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-          ],
-          child: _buildAllMailFilterPill(
-            label: _allMailToFilter ?? 'To',
-            isActive: _allMailToFilter != null,
+        _buildAllMailFilterPill(
+          key: _toBtnKey,
+          label: (_allMailToFilter?.isNotEmpty ?? false)
+              ? _allMailToFilter!
+              : 'To',
+          isActive: _allMailToFilter?.isNotEmpty ?? false,
+          isDark: isDark,
+          onTap: () => _showTextFilterPopover(
+            anchorKey: _toBtnKey,
+            title: 'Filter by recipient',
+            hintText: 'Recipient name or email...',
+            controller: _toFilterController,
             isDark: isDark,
+            onChangedValue: (val) {
+              setState(() {
+                _allMailToFilter = val.trim().isEmpty ? null : val.trim();
+              });
+            },
           ),
         ),
-        PopupMenuButton<EmailDateFilterOption>(
-          tooltip: 'Filter by date',
-          onSelected: (option) async {
-            if (option == EmailDateFilterOption.custom) {
-              final picked = await showDateRangePicker(
-                context: context,
-                firstDate: DateTime(2020),
-                lastDate: DateTime.now().add(const Duration(days: 365)),
-                initialDateRange: dateFilter.customRange ??
-                    DateTimeRange(
-                      start: DateTime.now().subtract(const Duration(days: 7)),
-                      end: DateTime.now(),
-                    ),
-              );
-              if (!mounted || picked == null) return;
-              ref.read(emailDateFilterProvider.notifier).state =
-                  EmailDateFilterState(
-                    option: EmailDateFilterOption.custom,
-                    customRange: picked,
-                  );
-            } else {
-              ref.read(emailDateFilterProvider.notifier).state =
-                  EmailDateFilterState(option: option);
-            }
-          },
-          itemBuilder: (ctx) => const [
-            PopupMenuItem(
-              value: EmailDateFilterOption.allTime,
-              child: Text('All Time'),
-            ),
-            PopupMenuItem(
-              value: EmailDateFilterOption.last1Day,
-              child: Text('Last 1 Day'),
-            ),
-            PopupMenuItem(
-              value: EmailDateFilterOption.last1Week,
-              child: Text('Last 1 Week'),
-            ),
-            PopupMenuItem(
-              value: EmailDateFilterOption.last1Month,
-              child: Text('Last 1 Month'),
-            ),
-            PopupMenuItem(
-              value: EmailDateFilterOption.custom,
-              child: Text('Custom Date...'),
-            ),
-          ],
-          child: _buildAllMailFilterPill(
-            label: dateLabel,
-            isActive: dateFilter.option != EmailDateFilterOption.allTime,
-            isDark: isDark,
-          ),
+        _buildAllMailFilterPill(
+          key: _dateBtnKey,
+          label: dateLabel,
+          isActive: dateFilter.option != EmailDateFilterOption.allTime,
+          isDark: isDark,
+          onTap: () => _showDateFilterPopover(isDark: isDark),
         ),
-        PopupMenuButton<String>(
-          tooltip: 'More filters',
-          onSelected: (action) {
-            setState(() {
-              switch (action) {
-                case 'unread':
-                  _allMailUnreadOnly = !_allMailUnreadOnly;
-                  break;
-                case 'attachment':
-                  _allMailHasAttachmentOnly = !_allMailHasAttachmentOnly;
-                  break;
-                case 'starred':
-                  _allMailStarredOnly = !_allMailStarredOnly;
-                  break;
-                case 'reset':
-                  _allMailFromFilter = null;
-                  _allMailToFilter = null;
-                  _allMailUnreadOnly = false;
-                  _allMailHasAttachmentOnly = false;
-                  _allMailStarredOnly = false;
-                  ref.read(emailDateFilterProvider.notifier).state =
-                      const EmailDateFilterState(
-                        option: EmailDateFilterOption.allTime,
-                      );
-                  break;
-              }
-            });
-          },
-          itemBuilder: (ctx) => [
-            CheckedPopupMenuItem<String>(
-              value: 'unread',
-              checked: _allMailUnreadOnly,
-              child: const Text('Unread only'),
-            ),
-            CheckedPopupMenuItem<String>(
-              value: 'attachment',
-              checked: _allMailHasAttachmentOnly,
-              child: const Text('Has attachment'),
-            ),
-            CheckedPopupMenuItem<String>(
-              value: 'starred',
-              checked: _allMailStarredOnly,
-              child: const Text('Starred only'),
-            ),
-            const PopupMenuDivider(),
-            const PopupMenuItem<String>(
-              value: 'reset',
-              child: Text('Clear all filters'),
-            ),
-          ],
-          child: _buildAllMailFilterPill(
-            label: extraFilterCount > 0
-                ? 'More Filters ($extraFilterCount)'
-                : 'More Filters',
-            isActive: extraFilterCount > 0,
-            isDark: isDark,
-          ),
+        _buildAllMailFilterPill(
+          key: _moreFiltersBtnKey,
+          label: extraFilterCount > 0
+              ? 'More Filters ($extraFilterCount)'
+              : 'More Filters',
+          isActive: extraFilterCount > 0,
+          isDark: isDark,
+          onTap: () => _showMoreFiltersPopover(isDark: isDark),
         ),
       ],
     );
@@ -1716,9 +1588,11 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
   }
 
   Widget _buildAllMailFilterPill({
+    Key? key,
     required String label,
     required bool isActive,
     required bool isDark,
+    required VoidCallback onTap,
   }) {
     final Color borderColor = isActive
         ? const Color(0xFF195BAC)
@@ -1732,36 +1606,522 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         ? const Color(0xFF195BAC)
         : (isDark ? Colors.white70 : const Color(0xFF334155));
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: bgColor,
+    return Material(
+      key: key,
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: borderColor, width: 1),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 110),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: borderColor, width: 1),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 110),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 12.5,
+                    fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.arrow_drop_down_rounded,
+                size: 16,
                 color: textColor,
-                fontSize: 12.5,
-                fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showAnchoredFilterPopover({
+    required GlobalKey anchorKey,
+    required double desiredWidth,
+    required bool isDark,
+    required Widget Function(BuildContext dialogCtx) builder,
+  }) async {
+    final RenderBox? box =
+        anchorKey.currentContext?.findRenderObject() as RenderBox?;
+    final Size screenSize = MediaQuery.of(context).size;
+    final double width = desiredWidth.clamp(180.0, screenSize.width - 24.0);
+
+    double top = 112.0;
+    double left = screenSize.width - width - 16.0;
+    if (box != null) {
+      final Offset pos = box.localToGlobal(Offset.zero);
+      top = (pos.dy + box.size.height + 8.0)
+          .clamp(8.0, (screenSize.height - 220.0).clamp(8.0, screenSize.height));
+      left = (pos.dx + box.size.width - width)
+          .clamp(12.0, (screenSize.width - width - 12.0).clamp(12.0, screenSize.width));
+    }
+
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss filter popover',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 120),
+      pageBuilder: (dialogCtx, _, _) {
+        return Stack(
+          children: [
+            Positioned(
+              top: top,
+              left: left,
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  width: width,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: isDark
+                          ? BNXColors.darkBorder
+                          : const Color(0xFFE2E8F0),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.12),
+                        blurRadius: 24,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: builder(dialogCtx),
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 4),
-          Icon(
-            Icons.keyboard_arrow_down_rounded,
-            size: 16,
-            color: textColor,
-          ),
-        ],
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _showTextFilterPopover({
+    required GlobalKey anchorKey,
+    required String title,
+    required String hintText,
+    required TextEditingController controller,
+    required bool isDark,
+    required ValueChanged<String> onChangedValue,
+  }) async {
+    await _showAnchoredFilterPopover(
+      anchorKey: anchorKey,
+      desiredWidth: 265,
+      isDark: isDark,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : const Color(0xFF1E293B),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: isDark ? Colors.white : const Color(0xFF1E293B),
+                ),
+                decoration: InputDecoration(
+                  hintText: hintText,
+                  hintStyle: TextStyle(
+                    fontSize: 12.5,
+                    color: isDark ? Colors.white54 : const Color(0xFF94A3B8),
+                  ),
+                  filled: true,
+                  fillColor: isDark
+                      ? const Color(0xFF0F172A)
+                      : const Color(0xFFF8FAFC),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                  suffixIcon: controller.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 16),
+                          color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                          onPressed: () {
+                            controller.clear();
+                            onChangedValue('');
+                            setDialogState(() {});
+                          },
+                        )
+                      : null,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(
+                      color: isDark
+                          ? BNXColors.darkBorder
+                          : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(
+                      color: isDark
+                          ? BNXColors.darkBorder
+                          : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(
+                      color: Color(0xFF195BAC),
+                      width: 1.3,
+                    ),
+                  ),
+                ),
+                onChanged: (val) {
+                  onChangedValue(val);
+                  setDialogState(() {});
+                },
+                onSubmitted: (_) => Navigator.of(dialogCtx).pop(),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showDateFilterPopover({required bool isDark}) async {
+    const List<(EmailDateFilterOption, String)> dateChoices = [
+      (EmailDateFilterOption.allTime, 'Any time'),
+      (EmailDateFilterOption.today, 'Today'),
+      (EmailDateFilterOption.yesterday, 'Yesterday'),
+      (EmailDateFilterOption.last1Week, 'Last 7 days'),
+      (EmailDateFilterOption.last1Month, 'Last 30 days'),
+      (EmailDateFilterOption.thisMonth, 'This month'),
+      (EmailDateFilterOption.custom, 'Custom date range'),
+    ];
+
+    await _showAnchoredFilterPopover(
+      anchorKey: _dateBtnKey,
+      desiredWidth: 235,
+      isDark: isDark,
+      builder: (dialogCtx) {
+        final current = ref.read(emailDateFilterProvider);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Filter by date',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: isDark ? Colors.white : const Color(0xFF1E293B),
+              ),
+            ),
+            const SizedBox(height: 10),
+            ...dateChoices.map((entry) {
+              final EmailDateFilterOption option = entry.$1;
+              final String title = entry.$2;
+              final bool isSelected = current.option == option;
+              return InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () async {
+                  Navigator.of(dialogCtx).pop();
+                  if (option == EmailDateFilterOption.custom) {
+                    final picked = await showDateRangePicker(
+                      context: context,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime.now().add(const Duration(days: 365)),
+                      initialDateRange: current.customRange ??
+                          DateTimeRange(
+                            start:
+                                DateTime.now().subtract(const Duration(days: 7)),
+                            end: DateTime.now(),
+                          ),
+                    );
+                    if (!mounted || picked == null) return;
+                    ref.read(emailDateFilterProvider.notifier).state =
+                        EmailDateFilterState(
+                          option: EmailDateFilterOption.custom,
+                          customRange: picked,
+                        );
+                  } else {
+                    ref.read(emailDateFilterProvider.notifier).state =
+                        EmailDateFilterState(option: option);
+                  }
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 16,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isSelected
+                                ? const Color(0xFF195BAC)
+                                : (isDark
+                                      ? Colors.white38
+                                      : const Color(0xFF94A3B8)),
+                            width: isSelected ? 4.5 : 1.5,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: isSelected
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF1E293B),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _showMoreFiltersPopover({required bool isDark}) async {
+    await _showAnchoredFilterPopover(
+      anchorKey: _moreFiltersBtnKey,
+      desiredWidth: 255,
+      isDark: isDark,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final bool anyExtraActive = _allMailStarredOnly ||
+              _allMailHasAttachmentOnly ||
+              _allMailReadStatus != 'all';
+
+          Widget buildCheckboxRow({
+            required String label,
+            required bool value,
+            required ValueChanged<bool> onChanged,
+          }) {
+            return InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () {
+                onChanged(!value);
+                setDialogState(() {});
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 18,
+                      height: 18,
+                      decoration: BoxDecoration(
+                        color: value
+                            ? const Color(0xFF195BAC)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(5),
+                        border: Border.all(
+                          color: value
+                              ? const Color(0xFF195BAC)
+                              : (isDark
+                                    ? Colors.white38
+                                    : const Color(0xFF94A3B8)),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: value
+                          ? const Icon(
+                              Icons.check,
+                              size: 13,
+                              color: Colors.white,
+                            )
+                          : null,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF1E293B),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'More filters',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? Colors.white : const Color(0xFF1E293B),
+                      ),
+                    ),
+                  if (anyExtraActive ||
+                      (_allMailFromFilter?.isNotEmpty ?? false) ||
+                      (_allMailToFilter?.isNotEmpty ?? false) ||
+                      ref.read(emailDateFilterProvider).option !=
+                          EmailDateFilterOption.allTime)
+                    InkWell(
+                      onTap: () {
+                        _fromFilterController.clear();
+                        _toFilterController.clear();
+                        setState(() {
+                          _allMailFromFilter = null;
+                          _allMailToFilter = null;
+                          _allMailStarredOnly = false;
+                          _allMailHasAttachmentOnly = false;
+                          _allMailReadStatus = 'all';
+                        });
+                        ref.read(emailDateFilterProvider.notifier).state =
+                            const EmailDateFilterState(
+                              option: EmailDateFilterOption.allTime,
+                            );
+                        setDialogState(() {});
+                      },
+                      child: const Text(
+                        'Clear all',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF195BAC),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              buildCheckboxRow(
+                label: 'Starred messages only',
+                value: _allMailStarredOnly,
+                onChanged: (v) {
+                  setState(() => _allMailStarredOnly = v);
+                },
+              ),
+              buildCheckboxRow(
+                label: 'Has attachment',
+                value: _allMailHasAttachmentOnly,
+                onChanged: (v) {
+                  setState(() => _allMailHasAttachmentOnly = v);
+                },
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'MESSAGE STATUS',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                  color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF0F172A)
+                      : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isDark
+                        ? BNXColors.darkBorder
+                        : const Color(0xFFE2E8F0),
+                  ),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _allMailReadStatus,
+                    isExpanded: true,
+                    borderRadius: BorderRadius.circular(12),
+                    dropdownColor: isDark
+                        ? const Color(0xFF1E293B)
+                        : Colors.white,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: isDark ? Colors.white : const Color(0xFF1E293B),
+                    ),
+                    icon: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 18,
+                      color: isDark ? Colors.white70 : const Color(0xFF475569),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'all',
+                        child: Text('All Messages'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'unread',
+                        child: Text('Unread only'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'read',
+                        child: Text('Read only'),
+                      ),
+                    ],
+                    onChanged: (val) {
+                      if (val == null) return;
+                      setState(() {
+                        _allMailReadStatus = val;
+                      });
+                      setDialogState(() {});
+                    },
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

@@ -485,9 +485,12 @@ final desktopRightRailVisibleProvider = StateProvider<bool>((ref) => false);
 
 enum EmailDateFilterOption {
   allTime,
+  today,
+  yesterday,
   last1Day,
   last1Week,
   last1Month,
+  thisMonth,
   custom,
 }
 

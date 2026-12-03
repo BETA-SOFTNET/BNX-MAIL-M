@@ -348,14 +348,63 @@ void main() {
         expect(dateX, greaterThan(toX));
         expect(moreX, greaterThan(dateX));
 
-        // Filter via More Filters -> Unread only
+        // 1. From popover: Filter by sender input
+        await tester.tap(find.text('From'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('Filter by sender'), findsOneWidget);
+        expect(find.text('Sender name or email...'), findsOneWidget);
+        await tester.enterText(find.byType(TextField).last, 'chandran');
+        await tester.pump();
+        expect(find.text('ALL MAIL (1)'), findsOneWidget);
+        await tester.tapAt(const Offset(40, 40));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        // 2. To popover: Filter by recipient input
+        await tester.tap(find.text('To'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('Filter by recipient'), findsOneWidget);
+        expect(find.text('Recipient name or email...'), findsOneWidget);
+        await tester.tapAt(const Offset(40, 40));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        // 3. Date popover: Filter by date radio options
+        await tester.tap(find.text('Date'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('Filter by date'), findsOneWidget);
+        expect(find.text('Any time'), findsOneWidget);
+        expect(find.text('Today'), findsOneWidget);
+        expect(find.text('Yesterday'), findsOneWidget);
+        expect(find.text('Last 7 days'), findsOneWidget);
+        expect(find.text('Last 30 days'), findsOneWidget);
+        expect(find.text('This month'), findsOneWidget);
+        expect(find.text('Custom date range'), findsOneWidget);
+        await tester.tap(find.text('Any time'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        // 4. More Filters popover: Starred, Has attachment, MESSAGE STATUS dropdown
         await tester.tap(find.text('More Filters'));
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('More filters'), findsOneWidget);
+        expect(find.text('Starred messages only'), findsOneWidget);
+        expect(find.text('Has attachment'), findsOneWidget);
+        expect(find.text('MESSAGE STATUS'), findsOneWidget);
+        expect(find.text('All Messages'), findsOneWidget);
+        await tester.tap(find.text('All Messages'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.text('Unread only'), findsOneWidget);
+        expect(find.text('Read only'), findsOneWidget);
         await tester.tap(find.text('Unread only').last);
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 300));
-        expect(find.text('ALL MAIL (1)'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.text('More Filters (1)'), findsOneWidget);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
