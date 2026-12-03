@@ -25,6 +25,7 @@ import '../../../core/widgets/virtual_keyboard.dart';
 
 final isEditingPinsProvider = StateProvider<bool>((ref) => false);
 final isVirtualKeyboardOpenProvider = StateProvider<bool>((ref) => false);
+final isDesktopHeaderSearchOpenProvider = StateProvider<bool>((ref) => false);
 final globalNotesListProvider = StateProvider<List<Map<String, String>>>(
   (ref) => [],
 );
@@ -51,6 +52,7 @@ class DashboardShell extends ConsumerWidget {
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
     final bool isMobile = isMobileDevice || (screenWidth < 600 && !isDesktopOS);
+    final bool isDrawerMode = isDesktopOS && screenWidth < 820;
     final bool isTablet =
         screenWidth >= 600 && screenWidth < BNXConstants.desktopBreakpoint;
 
@@ -68,15 +70,19 @@ class DashboardShell extends ConsumerWidget {
     final bool isProfile = currentRoute == '/profile';
     final bool isManageAccount = currentRoute == '/manage-account';
 
-    final double activeSidebarWidth = (isMobile || isProfile || isManageAccount)
-        ? 0.0
-        : (isDesktopOS
-              ? BNXConstants.sidebarExpandedWidth
-              : (uiState.isSidebarCollapsed
-                    ? (uiState.activeLeftUtility != null
-                          ? BNXConstants.sidebarCollapsedWidth + 280.0
-                          : BNXConstants.sidebarCollapsedWidth)
-                    : BNXConstants.sidebarExpandedWidth));
+    final double desktopSidebarWidth =
+        screenWidth < 1020 ? 220.0 : BNXConstants.sidebarExpandedWidth;
+
+    final double activeSidebarWidth =
+        (isMobile || isDrawerMode || isProfile || isManageAccount)
+            ? 0.0
+            : (isDesktopOS
+                  ? desktopSidebarWidth
+                  : (uiState.isSidebarCollapsed
+                        ? (uiState.activeLeftUtility != null
+                              ? BNXConstants.sidebarCollapsedWidth + 280.0
+                              : BNXConstants.sidebarCollapsedWidth)
+                        : BNXConstants.sidebarExpandedWidth));
 
     final bool showRightRail = !isMobile;
     final bool isRightRailVisible =
@@ -174,7 +180,12 @@ class DashboardShell extends ConsumerWidget {
         child: Scaffold(
           backgroundColor: isDark ? BNXColors.darkBg : BNXColors.lightBg,
           extendBody: true,
-          drawer: isMobile ? const Drawer(child: Sidebar()) : null,
+          drawer: (isMobile || isDrawerMode)
+              ? Drawer(
+                  width: 268,
+                  child: Sidebar(isDrawer: isDrawerMode),
+                )
+              : null,
           bottomNavigationBar:
               (isMobile &&
                   !isSettings &&
@@ -296,6 +307,43 @@ class DashboardShell extends ConsumerWidget {
                           );
                   })(),
                 )
+              : (isDesktopOS &&
+                    screenWidth < 980 &&
+                    uiState.composeStatus == ComposeStatus.closed &&
+                    (currentRoute == '/home' ||
+                        currentRoute == '/' ||
+                        (currentRoute == '/colab' &&
+                            uiState.activeFolder == 'Casbox' &&
+                            ref.watch(selectedCasboxThreadProvider) == null)) &&
+                    uiState.activeFolder != 'Templates' &&
+                    uiState.activeFolder != 'Settings')
+              ? Padding(
+                  padding: EdgeInsets.only(
+                    bottom: currentRoute == '/home' || currentRoute == '/' ? 48.0 : 12.0,
+                    right: isRightRailVisible ? 64.0 : 4.0,
+                  ),
+                  child: FloatingActionButton.extended(
+                    onPressed: () {
+                      ref
+                          .read(appUiProvider.notifier)
+                          .setComposeStatus(ComposeStatus.normal);
+                    },
+                    backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+                    foregroundColor: isDark ? Colors.white : const Color(0xFF1E293B),
+                    elevation: 6,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(28),
+                      side: BorderSide(
+                        color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text(
+                      'Compose',
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                    ),
+                  ),
+                )
               : null,
           body: Stack(
             children: [
@@ -309,6 +357,15 @@ class DashboardShell extends ConsumerWidget {
                       currentRoute,
                       isDark,
                     ),
+                    if (screenWidth < 1060 &&
+                        ref.watch(isDesktopHeaderSearchOpenProvider))
+                      _buildCompactHeaderSearchBar(
+                        context,
+                        ref,
+                        uiState,
+                        currentRoute == '/colab',
+                        isDark,
+                      ),
                     Expanded(
                       child: Container(
                         color: isDark
@@ -316,7 +373,7 @@ class DashboardShell extends ConsumerWidget {
                             : const Color(0xFFE9F4FF),
                         child: Row(
                           children: [
-                            if (!isProfile && !isManageAccount)
+                            if (!isDrawerMode && !isProfile && !isManageAccount)
                               AnimatedContainer(
                                 duration: BNXConstants.animationDurationFast,
                                 width: activeSidebarWidth,
@@ -332,10 +389,12 @@ class DashboardShell extends ConsumerWidget {
                                         color: isDark
                                             ? BNXColors.darkSurface
                                             : Colors.white,
-                                        borderRadius: const BorderRadius.only(
-                                          topLeft: Radius.circular(20),
-                                          bottomLeft: Radius.circular(20),
-                                        ),
+                                        borderRadius: isDrawerMode
+                                            ? BorderRadius.zero
+                                            : const BorderRadius.only(
+                                                topLeft: Radius.circular(20),
+                                                bottomLeft: Radius.circular(20),
+                                              ),
                                         boxShadow: [
                                           BoxShadow(
                                             color: Colors.black.withValues(
@@ -521,369 +580,609 @@ class DashboardShell extends ConsumerWidget {
   ) {
     final activeAccount = ref.watch(activeAccountProvider);
     final isColab = currentRoute == '/colab';
+    final bool isProfileOrAccount =
+        currentRoute == '/profile' || currentRoute == '/manage-account';
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final double maxW = constraints.maxWidth;
-        final bool isCompact = maxW < 960;
-        final bool isVeryCompact = maxW < 800;
+        final bool isDrawerMode = maxW < 820;
+        final bool showBrandTitle = maxW >= 620;
+        final bool showComposeInHeader = maxW >= 980;
+        final bool showInlineSearch = maxW >= 1060;
+        final bool showFilterInHeader = maxW >= 460;
+        final bool showProfileName = maxW >= 880;
+        final bool isSuperCompact = maxW < 460;
+        final bool isSearchOverlayOpen = ref.watch(
+          isDesktopHeaderSearchOpenProvider,
+        );
+        final bool hasSearchQuery = uiState.searchQuery.isNotEmpty;
+
+        final double switcherHPad = isSuperCompact ? 11 : (maxW < 640 ? 15 : 20);
+        final double switcherFontSize = isSuperCompact ? 12 : 13;
+        final double avatarBtnSize = isSuperCompact ? 28 : 30;
+        final double toolBtnSize = isSuperCompact ? 30 : 34;
 
         return Container(
           height: 58,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(horizontal: isSuperCompact ? 10 : 16),
           color: const Color(0xFF195BAC),
           child: Row(
             children: [
+              // 0. Hamburger Drawer Button on compact desktop widths (< 820px)
+              if (isDrawerMode && !isProfileOrAccount) ...[
+                Builder(
+                  builder: (menuCtx) => IconButton(
+                    icon: const Icon(
+                      Icons.menu_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                    tooltip: 'Menu',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                    onPressed: () {
+                      final scaffold = Scaffold.maybeOf(menuCtx);
+                      if (scaffold != null && scaffold.hasDrawer) {
+                        scaffold.openDrawer();
+                      }
+                    },
+                  ),
+                ),
+                SizedBox(width: isSuperCompact ? 4 : 8),
+              ],
+
               // 1. Logo + Brand
-          Container(
-            width: 34,
-            height: 34,
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Image.asset(
-              'assets/bnx_mail_logo.png',
-              fit: BoxFit.contain,
-              errorBuilder: (c, e, s) => Container(
+              Container(
+                width: isSuperCompact ? 30 : 34,
+                height: isSuperCompact ? 30 : 34,
+                padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(9),
                 ),
-                child: const Icon(
-                  Icons.mail_rounded,
-                  color: Color(0xFF195BAC),
-                  size: 20,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          const Text(
-            'Bnx Mail',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 19,
-              fontWeight: FontWeight.bold,
-              letterSpacing: -0.5,
-            ),
-          ),
-          SizedBox(width: isVeryCompact ? 10 : (isCompact ? 20 : 48)),
-
-          // 2. Compose Pill Button
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () {
-                ref
-                    .read(appUiProvider.notifier)
-                    .setComposeStatus(ComposeStatus.normal);
-              },
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.08),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.edit_outlined,
-                      color: Color(0xFF202124),
-                      size: 16,
-                    ),
-                    SizedBox(width: 8),
-                    Text(
-                      'Compose',
-                      style: TextStyle(
-                        color: Color(0xFF202124),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          const Spacer(),
-
-          // 3. Center Mail / Chat pill switcher
-          Container(
-            height: 36,
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Mail tab
-                InkWell(
-                  onTap: () {
-                    context.go('/home');
-                    ref.read(appUiProvider.notifier).selectFolder('Inbox');
-                  },
-                  borderRadius: BorderRadius.circular(16),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 5,
-                    ),
+                child: Image.asset(
+                  'assets/bnx_mail_logo.png',
+                  fit: BoxFit.contain,
+                  errorBuilder: (c, e, s) => Container(
                     decoration: BoxDecoration(
-                      color: !isColab ? Colors.white : Colors.transparent,
-                      borderRadius: BorderRadius.circular(16),
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(9),
                     ),
-                    child: Text(
-                      'Mail',
-                      style: TextStyle(
-                        color: !isColab
-                            ? const Color(0xFF195BAC)
-                            : Colors.white,
-                        fontWeight: !isColab
-                            ? FontWeight.bold
-                            : FontWeight.w500,
-                        fontSize: 13,
-                      ),
+                    child: const Icon(
+                      Icons.mail_rounded,
+                      color: Color(0xFF195BAC),
+                      size: 20,
                     ),
                   ),
                 ),
-                // Casbox tab
-                InkWell(
-                  onTap: () {
-                    context.go('/colab');
-                    ref.read(appUiProvider.notifier).selectFolder('Casbox');
-                  },
-                  borderRadius: BorderRadius.circular(16),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isColab ? Colors.white : Colors.transparent,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Text(
-                      'Casbox',
-                      style: TextStyle(
-                        color: isColab ? const Color(0xFF195BAC) : Colors.white,
-                        fontWeight: isColab ? FontWeight.bold : FontWeight.w500,
-                        fontSize: 13,
-                      ),
-                    ),
+              ),
+              if (showBrandTitle) ...[
+                const SizedBox(width: 10),
+                const Text(
+                  'Bnx Mail',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: -0.5,
                   ),
                 ),
               ],
-            ),
-          ),
 
-          const Spacer(),
-
-          // 4. Search mail...
-          if (maxW >= 720)
-            Container(
-              width: maxW < 850 ? 120 : (isCompact ? 160 : 200),
-              height: 34,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(17),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.search_rounded,
-                  color: Colors.white70,
-                  size: 16,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                    decoration: InputDecoration(
-                      hintText: isColab
-                          ? 'Search mail... Colab Chat...'
-                          : 'Search mail...',
-                      hintStyle:
-                          const TextStyle(color: Colors.white60, fontSize: 13),
-                      border: InputBorder.none,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 6),
-                    ),
-                    onChanged: (val) {
-                      ref.read(appUiProvider.notifier).setSearchQuery(val);
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-
-          // 4b. Filter Option near Search (Date filter dropdown)
-          Builder(
-            builder: (btnContext) {
-              final activeDateFilter = ref.watch(emailDateFilterProvider);
-              final bool isFiltered =
-                  activeDateFilter.option != EmailDateFilterOption.allTime;
-              return Tooltip(
-                message: 'Filter emails by date',
-                child: Material(
+              // 2. Compose Pill Button (only on wide header; collapses to FAB below 980px)
+              if (showComposeInHeader) ...[
+                SizedBox(width: maxW < 1140 ? 20 : 44),
+                Material(
                   color: Colors.transparent,
                   child: InkWell(
-                    onTap: () => _showFilterDropdown(context, ref, isDark),
-                    borderRadius: BorderRadius.circular(17),
+                    onTap: () {
+                      ref
+                          .read(appUiProvider.notifier)
+                          .setComposeStatus(ComposeStatus.normal);
+                    },
+                    borderRadius: BorderRadius.circular(20),
                     child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: isFiltered
-                            ? Colors.white.withValues(alpha: 0.35)
-                            : Colors.white.withValues(alpha: 0.18),
-                        shape: BoxShape.circle,
-                        border: isFiltered
-                            ? Border.all(color: Colors.white, width: 1.2)
-                            : null,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 7,
                       ),
-                      alignment: Alignment.center,
-                      child: Stack(
-                        alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.08),
+                            blurRadius: 4,
+                            offset: const Offset(0, 1),
+                          ),
+                        ],
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
-                            Icons.tune_rounded,
-                            color: Colors.white,
+                          Icon(
+                            Icons.edit_outlined,
+                            color: Color(0xFF202124),
                             size: 16,
                           ),
-                          if (isFiltered)
-                            Positioned(
-                              top: 5,
-                              right: 5,
-                              child: Container(
-                                width: 6,
-                                height: 6,
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFF60A5FA),
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
+                          SizedBox(width: 8),
+                          Text(
+                            'Compose',
+                            style: TextStyle(
+                              color: Color(0xFF202124),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
                             ),
+                          ),
                         ],
                       ),
                     ),
                   ),
                 ),
-              );
-            },
-          ),
-          const SizedBox(width: 14),
+              ],
 
-          // 5. User Profile (Highlighted Account Tab)
-          InkWell(
-            onTap: () =>
-                _showAccountMenuPopup(context, ref, activeAccount, isDark),
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AvatarWidget(
-                    name: activeAccount.name.isNotEmpty
-                        ? activeAccount.name
-                        : 'ravinew2004',
-                    avatarUrl: activeAccount.avatarUrl,
-                    size: 26,
-                    fontSize: 11,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    activeAccount.name.isNotEmpty
-                        ? activeAccount.name
-                        : 'ravinew2004',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+              const Spacer(),
+
+              // 3. Center Mail / Casbox pill switcher
+              Flexible(
+                fit: FlexFit.loose,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(20),
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  const Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    color: Colors.white70,
-                    size: 16,
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // Vertical divider between account and bit tool button
-          Container(
-            height: 20,
-            width: 1.2,
-            color: Colors.white.withValues(alpha: 0.35),
-            margin: const EdgeInsets.symmetric(horizontal: 10),
-          ),
-
-          // 6. Bit Tool Round Toggle Button with bit_tool_logo.png
-          Tooltip(
-            message: 'Toggle Bit Tool Rail',
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () {
-                  ref
-                      .read(desktopRightRailVisibleProvider.notifier)
-                      .update((v) => !v);
-                },
-                borderRadius: BorderRadius.circular(18),
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: Image.asset(
-                    'assets/bit_tool_logo.png',
-                    width: 22,
-                    height: 22,
-                    fit: BoxFit.contain,
-                    errorBuilder: (context, error, stackTrace) => const Icon(
-                      Icons.tune_rounded,
-                      color: Color(0xFF195BAC),
-                      size: 18,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Mail tab
+                        InkWell(
+                          onTap: () {
+                            context.go('/home');
+                            ref.read(appUiProvider.notifier).selectFolder('Inbox');
+                          },
+                          borderRadius: BorderRadius.circular(16),
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: switcherHPad,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: !isColab ? Colors.white : Colors.transparent,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Text(
+                              'Mail',
+                              style: TextStyle(
+                                color: !isColab
+                                    ? const Color(0xFF195BAC)
+                                    : Colors.white,
+                                fontWeight: !isColab
+                                    ? FontWeight.bold
+                                    : FontWeight.w500,
+                                fontSize: switcherFontSize,
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Casbox tab
+                        InkWell(
+                          onTap: () {
+                            context.go('/colab');
+                            ref
+                                .read(appUiProvider.notifier)
+                                .selectFolder('Casbox');
+                          },
+                          borderRadius: BorderRadius.circular(16),
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: switcherHPad,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isColab ? Colors.white : Colors.transparent,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Text(
+                              'Casbox',
+                              style: TextStyle(
+                                color: isColab
+                                    ? const Color(0xFF195BAC)
+                                    : Colors.white,
+                                fontWeight:
+                                    isColab ? FontWeight.bold : FontWeight.w500,
+                                fontSize: switcherFontSize,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ),
+
+              const Spacer(),
+
+              // 4. Search (Full input when wide, clean search icon button when compact)
+              if (showInlineSearch)
+                Container(
+                  width: maxW < 1200 ? 170 : 210,
+                  height: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(17),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.search_rounded,
+                        color: Colors.white70,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: isColab
+                                ? 'Search mail... Colab Chat...'
+                                : 'Search mail...',
+                            hintStyle: const TextStyle(
+                              color: Colors.white60,
+                              fontSize: 13,
+                            ),
+                            border: InputBorder.none,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 6,
+                            ),
+                          ),
+                          onChanged: (val) {
+                            ref.read(appUiProvider.notifier).setSearchQuery(val);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Tooltip(
+                  message: 'Search',
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () {
+                        ref
+                            .read(isDesktopHeaderSearchOpenProvider.notifier)
+                            .update((v) => !v);
+                      },
+                      borderRadius: BorderRadius.circular(17),
+                      child: Container(
+                        width: toolBtnSize,
+                        height: toolBtnSize,
+                        decoration: BoxDecoration(
+                          color: (isSearchOverlayOpen || hasSearchQuery)
+                              ? Colors.white.withValues(alpha: 0.34)
+                              : Colors.white.withValues(alpha: 0.18),
+                          shape: BoxShape.circle,
+                          border: (isSearchOverlayOpen || hasSearchQuery)
+                              ? Border.all(color: Colors.white, width: 1.1)
+                              : null,
+                        ),
+                        alignment: Alignment.center,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            const Icon(
+                              Icons.search_rounded,
+                              color: Colors.white,
+                              size: 17,
+                            ),
+                            if (hasSearchQuery)
+                              Positioned(
+                                top: 5,
+                                right: 5,
+                                child: Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFF60A5FA),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+              // 4b. Filter Option near Search (Date filter dropdown)
+              if (showFilterInHeader) ...[
+                SizedBox(width: isSuperCompact ? 4 : 8),
+                Builder(
+                  builder: (btnContext) {
+                    final activeDateFilter = ref.watch(emailDateFilterProvider);
+                    final bool isFiltered =
+                        activeDateFilter.option != EmailDateFilterOption.allTime;
+                    return Tooltip(
+                      message: 'Filter emails by date',
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: () => _showFilterDropdown(context, ref, isDark),
+                          borderRadius: BorderRadius.circular(17),
+                          child: Container(
+                            width: toolBtnSize,
+                            height: toolBtnSize,
+                            decoration: BoxDecoration(
+                              color: isFiltered
+                                  ? Colors.white.withValues(alpha: 0.35)
+                                  : Colors.white.withValues(alpha: 0.18),
+                              shape: BoxShape.circle,
+                              border: isFiltered
+                                  ? Border.all(color: Colors.white, width: 1.2)
+                                  : null,
+                            ),
+                            alignment: Alignment.center,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                const Icon(
+                                  Icons.tune_rounded,
+                                  color: Colors.white,
+                                  size: 16,
+                                ),
+                                if (isFiltered)
+                                  Positioned(
+                                    top: 5,
+                                    right: 5,
+                                    child: Container(
+                                      width: 6,
+                                      height: 6,
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xFF60A5FA),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+              SizedBox(width: isSuperCompact ? 6 : (showProfileName ? 14 : 8)),
+
+              // 5. User Profile (Full pill when wide, avatar-only circle when compact)
+              InkWell(
+                onTap: () =>
+                    _showAccountMenuPopup(context, ref, activeAccount, isDark),
+                borderRadius: BorderRadius.circular(20),
+                child: showProfileName
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AvatarWidget(
+                              name: activeAccount.name.isNotEmpty
+                                  ? activeAccount.name
+                                  : 'ravinew2004',
+                              avatarUrl: activeAccount.avatarUrl,
+                              size: 26,
+                              fontSize: 11,
+                            ),
+                            const SizedBox(width: 8),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 120),
+                              child: Text(
+                                activeAccount.name.isNotEmpty
+                                    ? activeAccount.name
+                                    : 'ravinew2004',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: Colors.white70,
+                              size: 16,
+                            ),
+                          ],
+                        ),
+                      )
+                    : AvatarWidget(
+                        name: activeAccount.name.isNotEmpty
+                            ? activeAccount.name
+                            : 'ravinew2004',
+                        avatarUrl: activeAccount.avatarUrl,
+                        size: avatarBtnSize,
+                        fontSize: 12,
+                      ),
+              ),
+
+              // Vertical divider between account and bit tool button
+              Container(
+                height: 20,
+                width: 1.2,
+                color: Colors.white.withValues(alpha: 0.35),
+                margin: EdgeInsets.symmetric(
+                  horizontal: isSuperCompact ? 6 : 10,
+                ),
+              ),
+
+              // 6. Bit Tool Round Toggle Button with bit_tool_logo.png
+              Tooltip(
+                message: 'Toggle Bit Tool Rail',
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () {
+                      ref
+                          .read(desktopRightRailVisibleProvider.notifier)
+                          .update((v) => !v);
+                    },
+                    borderRadius: BorderRadius.circular(18),
+                    child: Container(
+                      width: toolBtnSize,
+                      height: toolBtnSize,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: Image.asset(
+                        'assets/bit_tool_logo.png',
+                        width: isSuperCompact ? 18 : 20,
+                        height: isSuperCompact ? 18 : 20,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stackTrace) =>
+                            const Icon(
+                              Icons.tune_rounded,
+                              color: Color(0xFF195BAC),
+                              size: 18,
+                            ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCompactHeaderSearchBar(
+    BuildContext context,
+    WidgetRef ref,
+    AppUiState uiState,
+    bool isColab,
+    bool isDark,
+  ) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+      color: const Color(0xFF195BAC),
+      child: Row(
+        children: [
+          Expanded(
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.search_rounded,
+                    color: Colors.white70,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextFormField(
+                      initialValue: uiState.searchQuery,
+                      autofocus: true,
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      decoration: InputDecoration(
+                        hintText: isColab
+                            ? 'Search mail or Colab...'
+                            : 'Search mail...',
+                        hintStyle: const TextStyle(
+                          color: Colors.white60,
+                          fontSize: 13,
+                        ),
+                        border: InputBorder.none,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                      ),
+                      onChanged: (val) {
+                        ref.read(appUiProvider.notifier).setSearchQuery(val);
+                      },
+                    ),
+                  ),
+                  if (uiState.searchQuery.isNotEmpty)
+                    GestureDetector(
+                      onTap: () {
+                        ref.read(appUiProvider.notifier).setSearchQuery('');
+                      },
+                      child: const Icon(
+                        Icons.close_rounded,
+                        color: Colors.white70,
+                        size: 16,
+                      ),
+                    ),
+                ],
+              ),
             ),
+          ),
+          const SizedBox(width: 8),
+          Tooltip(
+            message: 'Filter by date',
+            child: InkWell(
+              onTap: () => _showFilterDropdown(context, ref, isDark),
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.tune_rounded,
+                  color: Colors.white,
+                  size: 16,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            icon: const Icon(Icons.close_rounded, color: Colors.white, size: 18),
+            tooltip: 'Close search',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            onPressed: () {
+              ref.read(isDesktopHeaderSearchOpenProvider.notifier).state = false;
+            },
           ),
         ],
       ),
-    );
-      },
     );
   }
 
@@ -2773,13 +3072,19 @@ class DashboardShell extends ConsumerWidget {
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.15),
       builder: (ctx) {
+        final double sw = MediaQuery.of(ctx).size.width;
         return Dialog(
           alignment: Alignment.topRight,
-          insetPadding: const EdgeInsets.only(top: 52, right: 60),
+          insetPadding: EdgeInsets.only(
+            top: 52,
+            right: sw < 500 ? 12 : 48,
+            left: 12,
+          ),
           backgroundColor: Colors.transparent,
           elevation: 0,
           child: Container(
-            width: 320,
+            constraints: const BoxConstraints(maxWidth: 320),
+            width: double.infinity,
             padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
               color: isDark ? const Color(0xFF1E293B) : Colors.white,
@@ -3002,13 +3307,19 @@ class DashboardShell extends ConsumerWidget {
         return Consumer(
           builder: (context, ref, child) {
             final activeFilter = ref.watch(emailDateFilterProvider);
+            final double sw = MediaQuery.of(context).size.width;
             return Dialog(
               alignment: Alignment.topRight,
-              insetPadding: const EdgeInsets.only(top: 52, right: 210),
+              insetPadding: EdgeInsets.only(
+                top: 52,
+                right: sw < 600 ? 12 : (sw < 1060 ? 72 : 210),
+                left: 12,
+              ),
               backgroundColor: Colors.transparent,
               elevation: 0,
               child: Container(
-                width: 240,
+                constraints: const BoxConstraints(maxWidth: 240),
+                width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
                 decoration: BoxDecoration(
                   color: isDark ? const Color(0xFF1E293B) : Colors.white,

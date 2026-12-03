@@ -28,7 +28,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   final _passwordController = TextEditingController();
   final _loginNotifier = LoginNotifier();
   bool _staySignedIn = false;
-  final bool _obscurePassword = true;
+  bool _obscurePassword = true;
 
   late AnimationController _fadeController;
   late AnimationController _slideController;
@@ -390,6 +390,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                             child: TextField(
                               controller: _passwordController,
                               obscureText: _obscurePassword,
+                              textAlignVertical: TextAlignVertical.center,
                               autofillHints: const [AutofillHints.password],
                               style: GoogleFonts.inter(
                                 fontSize: 13.5,
@@ -404,9 +405,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   letterSpacing: 2,
                                 ),
                                 border: InputBorder.none,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 14,
+                                contentPadding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  14,
+                                  8,
+                                  14,
+                                ),
+                                suffixIcon: IconButton(
+                                  tooltip: _obscurePassword
+                                      ? 'Show password'
+                                      : 'Hide password',
+                                  onPressed: () {
+                                    setState(() {
+                                      _obscurePassword = !_obscurePassword;
+                                    });
+                                  },
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_off_outlined
+                                        : Icons.visibility_outlined,
+                                    color: const Color(0xFF64748B),
+                                    size: 19,
+                                  ),
                                 ),
                               ),
                               onSubmitted: (_) => _handleSignIn(),
@@ -426,79 +446,85 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                             ),
                           ],
                           const SizedBox(height: 18),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              MouseRegion(
-                                cursor: SystemMouseCursors.click,
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () => setState(
-                                      () => _staySignedIn = !_staySignedIn),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 17,
-                                        height: 17,
-                                        decoration: BoxDecoration(
-                                          color: _staySignedIn
-                                              ? const Color(0xFF2563EB)
-                                              : Colors.white,
-                                          borderRadius:
-                                              BorderRadius.circular(4.5),
-                                          border: Border.all(
+                          SizedBox(
+                            width: double.infinity,
+                            child: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                MouseRegion(
+                                  cursor: SystemMouseCursors.click,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => setState(
+                                        () => _staySignedIn = !_staySignedIn),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 17,
+                                          height: 17,
+                                          decoration: BoxDecoration(
                                             color: _staySignedIn
                                                 ? const Color(0xFF2563EB)
-                                                : const Color(0xFFCBD5E1),
-                                            width: 1.4,
+                                                : Colors.white,
+                                            borderRadius:
+                                                BorderRadius.circular(4.5),
+                                            border: Border.all(
+                                              color: _staySignedIn
+                                                  ? const Color(0xFF2563EB)
+                                                  : const Color(0xFFCBD5E1),
+                                              width: 1.4,
+                                            ),
+                                          ),
+                                          child: _staySignedIn
+                                              ? const Icon(
+                                                  Icons.check,
+                                                  size: 12,
+                                                  color: Colors.white,
+                                                )
+                                              : null,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'Stay signed in',
+                                          style: GoogleFonts.inter(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: const Color(0xFF475569),
                                           ),
                                         ),
-                                        child: _staySignedIn
-                                            ? const Icon(
-                                                Icons.check,
-                                                size: 12,
-                                                color: Colors.white,
-                                              )
-                                            : null,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        'Stay signed in',
-                                        style: GoogleFonts.inter(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w500,
-                                          color: const Color(0xFF475569),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              MouseRegion(
-                                cursor: SystemMouseCursors.click,
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                            'Password reset instructions will be sent to your email.'),
-                                        duration: Duration(seconds: 3),
-                                      ),
-                                    );
-                                  },
-                                  child: Text(
-                                    'Forgot password?',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: const Color(0xFF2563EB),
+                                      ],
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
+                                MouseRegion(
+                                  cursor: SystemMouseCursors.click,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                              'Password reset instructions will be sent to your email.'),
+                                          duration: Duration(seconds: 3),
+                                        ),
+                                      );
+                                    },
+                                    child: Text(
+                                      'Forgot password?',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: const Color(0xFF2563EB),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                           const SizedBox(height: 24),
                           SizedBox(
@@ -551,32 +577,36 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                             ),
                           ),
                           const SizedBox(height: 28),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                "Don't have an account? ",
-                                style: GoogleFonts.inter(
-                                  fontSize: 12.5,
-                                  color: const Color(0xFF64748B),
+                          Center(
+                            child: Wrap(
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              runSpacing: 4,
+                              children: [
+                                Text(
+                                  "Don't have an account? ",
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12.5,
+                                    color: const Color(0xFF64748B),
+                                  ),
                                 ),
-                              ),
-                              MouseRegion(
-                                cursor: SystemMouseCursors.click,
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () => context.go('/register'),
-                                  child: Text(
-                                    'Create one for free',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: const Color(0xFF2563EB),
+                                MouseRegion(
+                                  cursor: SystemMouseCursors.click,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => context.go('/register'),
+                                    child: Text(
+                                      'Create one for free',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: const Color(0xFF2563EB),
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ],
                       );

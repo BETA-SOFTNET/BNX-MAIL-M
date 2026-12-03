@@ -249,9 +249,6 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = ref.watch(appUiProvider).isDarkMode;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isMobile = screenWidth < 700;
-    final isTwoColumn = screenWidth >= 950;
 
     final filteredFaqs = _searchFilter.isEmpty
         ? _allFaqs
@@ -268,77 +265,85 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
       color: isDark ? BNXColors.darkBg : const Color(0xFFF1F5F9),
       child: SafeArea(
         top: false,
-        child: Column(
-          children: [
-            // ── Secondary Sub-Bar (BNX Mail | Help Center + Search + Contact Support) ──
-            _buildSubHeaderBar(isDark, isMobile, screenWidth),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final double availW = constraints.maxWidth;
+            final bool compactMobile = availW < 680;
+            final bool compactTwoCol = availW >= 900;
 
-            // ── Scrollable Body ──────────────────────────────────────────────
-            Expanded(
-              child: SingleChildScrollView(
-                controller: _scrollController,
-                physics: const BouncingScrollPhysics(),
-                padding: EdgeInsets.symmetric(
-                  horizontal: isMobile ? 14.0 : 28.0,
-                  vertical: 20.0,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 1. Hero Search Banner
-                    _buildHeroBanner(isDark, isMobile),
-                    const SizedBox(height: 20),
+            return Column(
+              children: [
+                // ── Secondary Sub-Bar (BNX Mail | Help Center + Search + Contact Support) ──
+                _buildSubHeaderBar(isDark, compactMobile, availW),
 
-                    // 2. Quick Action Cards (3 Cards)
-                    _buildQuickActionCards(isDark, isMobile),
-                    const SizedBox(height: 24),
+                // ── Scrollable Body ──────────────────────────────────────────────
+                Expanded(
+                  child: SingleChildScrollView(
+                    controller: _scrollController,
+                    physics: const BouncingScrollPhysics(),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: compactMobile ? 14.0 : 28.0,
+                      vertical: 20.0,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // 1. Hero Search Banner
+                        _buildHeroBanner(isDark, compactMobile),
+                        const SizedBox(height: 20),
 
-                    // 3. Two-Column Split (Left: Ticket & Log, Right: FAQ & Channels)
-                    if (isTwoColumn)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            flex: 5,
-                            child: Column(
-                              children: [
-                                _buildRaiseTicketCard(isDark, isMobile),
-                                const SizedBox(height: 24),
-                                _buildSupportLogCard(isDark, isMobile),
-                              ],
-                            ),
+                        // 2. Quick Action Cards (3 Cards)
+                        _buildQuickActionCards(isDark, compactMobile),
+                        const SizedBox(height: 24),
+
+                        // 3. Two-Column Split (Left: Ticket & Log, Right: FAQ & Channels)
+                        if (compactTwoCol)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 5,
+                                child: Column(
+                                  children: [
+                                    _buildRaiseTicketCard(isDark, compactMobile),
+                                    const SizedBox(height: 24),
+                                    _buildSupportLogCard(isDark, compactMobile),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 24),
+                              Expanded(
+                                flex: 5,
+                                child: Column(
+                                  children: [
+                                    _buildFaqCard(filteredFaqs, isDark, compactMobile),
+                                    const SizedBox(height: 24),
+                                    _buildDirectChannelsCard(isDark, compactMobile),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          )
+                        else
+                          Column(
+                            children: [
+                              _buildRaiseTicketCard(isDark, compactMobile),
+                              const SizedBox(height: 24),
+                              _buildSupportLogCard(isDark, compactMobile),
+                              const SizedBox(height: 24),
+                              _buildFaqCard(filteredFaqs, isDark, compactMobile),
+                              const SizedBox(height: 24),
+                              _buildDirectChannelsCard(isDark, compactMobile),
+                            ],
                           ),
-                          const SizedBox(width: 24),
-                          Expanded(
-                            flex: 5,
-                            child: Column(
-                              children: [
-                                _buildFaqCard(filteredFaqs, isDark, isMobile),
-                                const SizedBox(height: 24),
-                                _buildDirectChannelsCard(isDark, isMobile),
-                              ],
-                            ),
-                          ),
-                        ],
-                      )
-                    else
-                      Column(
-                        children: [
-                          _buildRaiseTicketCard(isDark, isMobile),
-                          const SizedBox(height: 24),
-                          _buildSupportLogCard(isDark, isMobile),
-                          const SizedBox(height: 24),
-                          _buildFaqCard(filteredFaqs, isDark, isMobile),
-                          const SizedBox(height: 24),
-                          _buildDirectChannelsCard(isDark, isMobile),
-                        ],
-                      ),
-                    const SizedBox(height: 40),
-                  ],
+                        const SizedBox(height: 40),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ],
+              ],
+            );
+          },
         ),
       ),
     );
@@ -364,44 +369,50 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           // Left: Brand + Help Center
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Transform.rotate(
-                angle: -0.4,
-                child: const Icon(
-                  Icons.send_rounded,
-                  color: Color(0xFF4F46E5),
-                  size: 20,
+          Expanded(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Transform.rotate(
+                  angle: -0.4,
+                  child: const Icon(
+                    Icons.send_rounded,
+                    color: Color(0xFF4F46E5),
+                    size: 20,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                'BNX Mail',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : const Color(0xFF1E293B),
+                const SizedBox(width: 10),
+                Text(
+                  'BNX Mail',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.white : const Color(0xFF1E293B),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                '|',
-                style: TextStyle(
-                  fontSize: 16,
-                  color: isDark ? Colors.white24 : const Color(0xFFCBD5E1),
+                const SizedBox(width: 10),
+                Text(
+                  '|',
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: isDark ? Colors.white24 : const Color(0xFFCBD5E1),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                'Help Center',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    'Help Center',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
 
           // Right: Search Input + Contact Support

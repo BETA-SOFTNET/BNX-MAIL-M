@@ -19,7 +19,8 @@ import 'create_label_dialog.dart';
 import 'bnx_calculator.dart';
 
 class Sidebar extends ConsumerStatefulWidget {
-  const Sidebar({super.key});
+  final bool isDrawer;
+  const Sidebar({super.key, this.isDrawer = false});
 
   @override
   ConsumerState<Sidebar> createState() => _SidebarState();
@@ -869,6 +870,62 @@ class _SidebarState extends ConsumerState<Sidebar> {
         bottom: false,
         child: Column(
           children: [
+            if (widget.isDrawer)
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 14, 10, 12),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF195BAC),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 30,
+                      height: 30,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Image.asset(
+                        'assets/bnx_mail_logo.png',
+                        fit: BoxFit.contain,
+                        errorBuilder: (c, e, s) => const Icon(
+                          Icons.mail_rounded,
+                          color: Color(0xFF195BAC),
+                          size: 18,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'Bnx Mail',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: -0.3,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
+                      tooltip: 'Close menu',
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 6),
             Expanded(
               child: ListView(
@@ -1213,6 +1270,10 @@ class _SidebarState extends ConsumerState<Sidebar> {
       child: InkWell(
         onTap: () {
           ref.read(appUiProvider.notifier).selectLabel(l.name);
+          final scaffold = Scaffold.maybeOf(context);
+          if (scaffold != null && scaffold.isDrawerOpen) {
+            Navigator.pop(context);
+          }
           context.go('/home');
         },
         borderRadius: BorderRadius.circular(24),

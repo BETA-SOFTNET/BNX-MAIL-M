@@ -275,37 +275,41 @@ class _ManageLabelsScreenState extends ConsumerState<ManageLabelsScreen> {
     final uiState = ref.watch(appUiProvider);
     final isDark = uiState.isDarkMode;
     final customLabels = ref.watch(customLabelsProvider);
-    final isMobile = MediaQuery.of(context).size.width < 700;
 
     return Container(
       color: isDark ? BNXColors.darkBg : const Color(0xFFF1F5F9),
       child: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          padding: EdgeInsets.symmetric(
-            horizontal: isMobile ? 14.0 : 28.0,
-            vertical: 24.0,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── Header Area ───────────────────────────────────────────────
-              _buildHeader(isDark, isMobile),
-              const SizedBox(height: 24),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isMobile = constraints.maxWidth < 680;
+            return SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: EdgeInsets.symmetric(
+                horizontal: isMobile ? 14.0 : 28.0,
+                vertical: 24.0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // ── Header Area ───────────────────────────────────────────────
+                  _buildHeader(isDark, isMobile),
+                  const SizedBox(height: 24),
 
-              // ── Section 1: System labels ──────────────────────────────────
-              _buildSystemLabelsCard(isDark, isMobile),
-              const SizedBox(height: 24),
+                  // ── Section 1: System labels ──────────────────────────────────
+                  _buildSystemLabelsCard(isDark, isMobile),
+                  const SizedBox(height: 24),
 
-              // ── Section 2: Categories ─────────────────────────────────────
-              _buildCategoriesCard(isDark, isMobile),
-              const SizedBox(height: 24),
+                  // ── Section 2: Categories ─────────────────────────────────────
+                  _buildCategoriesCard(isDark, isMobile),
+                  const SizedBox(height: 24),
 
-              // ── Section 3: Labels ─────────────────────────────────────────
-              _buildCustomLabelsCard(context, customLabels, isDark, isMobile),
-              const SizedBox(height: 36),
-            ],
-          ),
+                  // ── Section 3: Labels ─────────────────────────────────────────
+                  _buildCustomLabelsCard(context, customLabels, isDark, isMobile),
+                  const SizedBox(height: 36),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );
@@ -477,12 +481,16 @@ class _ManageLabelsScreenState extends ConsumerState<ManageLabelsScreen> {
                           flex: 4,
                           child: Row(
                             children: [
-                              Text(
-                                'Show in IMAP',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: isDark ? Colors.white70 : const Color(0xFF334155),
+                              Flexible(
+                                child: Text(
+                                  'Show in IMAP',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark ? Colors.white70 : const Color(0xFF334155),
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 4),
@@ -576,12 +584,12 @@ class _ManageLabelsScreenState extends ConsumerState<ManageLabelsScreen> {
                 ],
               );
 
-              if (constraints.maxWidth < 560) {
+              if (constraints.maxWidth < 650) {
                 return SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   physics: const BouncingScrollPhysics(),
                   child: SizedBox(
-                    width: 560,
+                    width: 650,
                     child: content,
                   ),
                 );
@@ -743,12 +751,12 @@ class _ManageLabelsScreenState extends ConsumerState<ManageLabelsScreen> {
                 ],
               );
 
-              if (constraints.maxWidth < 560) {
+              if (constraints.maxWidth < 650) {
                 return SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   physics: const BouncingScrollPhysics(),
                   child: SizedBox(
-                    width: 560,
+                    width: 650,
                     child: content,
                   ),
                 );
@@ -795,14 +803,19 @@ class _ManageLabelsScreenState extends ConsumerState<ManageLabelsScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Labels',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : const Color(0xFF1E293B),
+              Expanded(
+                child: Text(
+                  'Labels',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.white : const Color(0xFF1E293B),
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               createButton,
             ],
           ),

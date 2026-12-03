@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -556,14 +557,22 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     final mq = MediaQuery.of(context);
     final sw = mq.size.width;
     final sh = mq.size.height;
+    final bool isDesktopOS = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.macOS ||
+            defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.linux);
     final isMobile = sw < 600;
+    final bool useMobileBottomInset = !isDesktopOS && isMobile;
 
     // ── Minimised pill ────────────────────────────
     if (!isComposeRoute && status == ComposeStatus.minimized) {
       return Align(
         alignment: Alignment.bottomRight,
         child: Padding(
-          padding: EdgeInsets.only(right: 16, bottom: isMobile ? 88 : 20),
+          padding: EdgeInsets.only(
+            right: 16,
+            bottom: useMobileBottomInset ? 88 : 20,
+          ),
           child: GestureDetector(
             onTap: () => ref
                 .read(appUiProvider.notifier)
@@ -607,7 +616,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
 
     // On desktop (macOS/Windows/Linux) clamp the card width so it never
     // exceeds the visible area (right padding is 72 px; add 4 px buffer).
-    final double desktopMaxW = sw - 76.0;
+    final double desktopMaxW = sw < 760 ? (sw - 24.0) : (sw - 76.0);
     final double desktopCardW = desktopMaxW < 520.0 ? desktopMaxW : 520.0;
     final double cardW = (status == ComposeStatus.maximized || isComposeRoute)
         ? sw
@@ -655,8 +664,8 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       child: Padding(
         padding: EdgeInsets.only(
           left: isMobile ? sideMargin : 0,
-          right: isMobile ? sideMargin : 72,
-          bottom: isMobile ? 80 : 0,
+          right: isMobile ? sideMargin : (sw < 760 ? 12 : 72),
+          bottom: useMobileBottomInset ? 80 : 0,
         ),
         child: card,
       ),

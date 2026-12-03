@@ -119,10 +119,7 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
     final bool isMobile = isMobileDevice ||
-        (MediaQuery.of(context).size.width < 800 &&
-            defaultTargetPlatform != TargetPlatform.macOS &&
-            defaultTargetPlatform != TargetPlatform.windows &&
-            defaultTargetPlatform != TargetPlatform.linux);
+        MediaQuery.of(context).size.width < 760;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -833,12 +830,16 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
                 ),
               ),
               const SizedBox(width: 12),
-              Text(
-                title,
-                style: GoogleFonts.inter(
-                  fontSize: 12.5,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  color: isSelected ? Colors.white : const Color(0xFF334155),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 12.5,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: isSelected ? Colors.white : const Color(0xFF334155),
+                  ),
                 ),
               ),
             ],
@@ -2041,94 +2042,99 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
       quota: quota,
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // ─── 1. TOP ECOSYSTEM STORAGE HERO CARD ───
-        _buildTotalEcosystemStorageCard(
-          usedGbStr: ecosystemUsedGbStr,
-          totalGbStr: totalCapacityGbStr,
-          availableGbStr: availableGbStr,
-          usedPercentageIntStr: usedPercentageIntStr,
-          isMobile: isMobile,
-        ),
-        SizedBox(height: isMobile ? 22 : 32),
-
-        // ─── 2. APPLICATION STORAGE SECTION ───
-        Column(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bool stackCards = isMobile || constraints.maxWidth < 780;
+        return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Application Storage',
-              style: GoogleFonts.inter(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: const Color(0xFF0F172A),
-                letterSpacing: -0.3,
-              ),
+            // ─── 1. TOP ECOSYSTEM STORAGE HERO CARD ───
+            _buildTotalEcosystemStorageCard(
+              usedGbStr: ecosystemUsedGbStr,
+              totalGbStr: totalCapacityGbStr,
+              availableGbStr: availableGbStr,
+              usedPercentageIntStr: usedPercentageIntStr,
+              isMobile: stackCards,
             ),
-            const SizedBox(height: 3),
-            Text(
-              'Track allocated storage limits across applications',
-              style: GoogleFonts.inter(
-                fontSize: 13,
-                color: const Color(0xFF64748B),
-              ),
+            SizedBox(height: stackCards ? 22 : 32),
+
+            // ─── 2. APPLICATION STORAGE SECTION ───
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Application Storage',
+                  style: GoogleFonts.inter(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: const Color(0xFF0F172A),
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Track allocated storage limits across applications',
+                  style: GoogleFonts.inter(
+                    fontSize: 13,
+                    color: const Color(0xFF64748B),
+                  ),
+                ),
+              ],
             ),
+            const SizedBox(height: 18),
+
+            // 3 App Cards (Column on compact/mobile, Row on wide desktop)
+            if (stackCards)
+              Column(
+                children: [
+                  appCardBnx,
+                  const SizedBox(height: 14),
+                  appCardCliks,
+                  const SizedBox(height: 14),
+                  appCardCliksBiz,
+                ],
+              )
+            else
+              Row(
+                children: [
+                  Expanded(child: appCardBnx),
+                  const SizedBox(width: 18),
+                  Expanded(child: appCardCliks),
+                  const SizedBox(width: 18),
+                  Expanded(child: appCardCliksBiz),
+                ],
+              ),
+            SizedBox(height: stackCards ? 20 : 28),
+
+            // ─── 3. LOWER TRIO: STORAGE DISTRIBUTION, STORAGE BY CATEGORY, STORAGE HEALTH ───
+            if (stackCards)
+              Column(
+                children: [
+                  trioCard1,
+                  const SizedBox(height: 16),
+                  trioCard2,
+                  const SizedBox(height: 16),
+                  trioCard3,
+                ],
+              )
+            else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: trioCard1),
+                  const SizedBox(width: 18),
+                  Expanded(child: trioCard2),
+                  const SizedBox(width: 18),
+                  Expanded(child: trioCard3),
+                ],
+              ),
+            SizedBox(height: stackCards ? 20 : 28),
+
+            // ─── 4. RECENT ACTIVITY (FULL WIDTH CARD) ───
+            _buildRecentActivityCard(),
           ],
-        ),
-        const SizedBox(height: 18),
-
-        // 3 App Cards (Column on mobile, Row on desktop)
-        if (isMobile)
-          Column(
-            children: [
-              appCardBnx,
-              const SizedBox(height: 14),
-              appCardCliks,
-              const SizedBox(height: 14),
-              appCardCliksBiz,
-            ],
-          )
-        else
-          Row(
-            children: [
-              Expanded(child: appCardBnx),
-              const SizedBox(width: 18),
-              Expanded(child: appCardCliks),
-              const SizedBox(width: 18),
-              Expanded(child: appCardCliksBiz),
-            ],
-          ),
-        SizedBox(height: isMobile ? 20 : 28),
-
-        // ─── 3. LOWER TRIO: STORAGE DISTRIBUTION, STORAGE BY CATEGORY, STORAGE HEALTH ───
-        if (isMobile)
-          Column(
-            children: [
-              trioCard1,
-              const SizedBox(height: 16),
-              trioCard2,
-              const SizedBox(height: 16),
-              trioCard3,
-            ],
-          )
-        else
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: trioCard1),
-              const SizedBox(width: 18),
-              Expanded(child: trioCard2),
-              const SizedBox(width: 18),
-              Expanded(child: trioCard3),
-            ],
-          ),
-        SizedBox(height: isMobile ? 20 : 28),
-
-        // ─── 4. RECENT ACTIVITY (FULL WIDTH CARD) ───
-        _buildRecentActivityCard(),
-      ],
+        );
+      },
     );
   }
 
@@ -2283,41 +2289,51 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'TOTAL ECOSYSTEM STORAGE',
-                      style: GoogleFonts.inter(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.5,
-                        color: const Color(0xFF64748B),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'TOTAL ECOSYSTEM STORAGE',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.5,
+                          color: const Color(0xFF64748B),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      usedGbStr, // e.g. "0.01 GB"
-                      style: GoogleFonts.inter(
-                        fontSize: 38,
-                        fontWeight: FontWeight.w900,
-                        color: const Color(0xFF2563EB),
-                        letterSpacing: -1.0,
+                      const SizedBox(height: 6),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          usedGbStr, // e.g. "0.01 GB"
+                          style: GoogleFonts.inter(
+                            fontSize: 38,
+                            fontWeight: FontWeight.w900,
+                            color: const Color(0xFF2563EB),
+                            letterSpacing: -1.0,
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'of $totalGbStr Used',
-                      style: GoogleFonts.inter(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: const Color(0xFF64748B),
+                      const SizedBox(height: 3),
+                      Text(
+                        'of $totalGbStr Used',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: const Color(0xFF64748B),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-                const SizedBox(width: 28),
+                const SizedBox(width: 16),
 
                 // Circular percentage badge "0% USED"
                 Container(
@@ -2367,11 +2383,15 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
           // Right side: 3 Stat columns
           Expanded(
             flex: 6,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
+            child: Wrap(
+              alignment: WrapAlignment.spaceAround,
+              runAlignment: WrapAlignment.center,
+              spacing: 16,
+              runSpacing: 14,
               children: [
                 // 1. Used Storage
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
                       width: 36,
@@ -2409,6 +2429,7 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
 
                 // 2. Available Storage
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
                       width: 36,
@@ -2446,6 +2467,7 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
 
                 // 3. Total Capacity
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
                       width: 36,
@@ -2723,12 +2745,16 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    'View Details',
-                    style: GoogleFonts.inter(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: accentColor,
+                  Flexible(
+                    child: Text(
+                      'View Details',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: accentColor,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 4),
@@ -2839,19 +2865,28 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
           ),
           const SizedBox(height: 22),
 
-          if (isMobile) ...[
-            Center(child: donutGauge),
-            const SizedBox(height: 18),
-            legendColumn,
-          ] else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                donutGauge,
-                const SizedBox(width: 18),
-                Expanded(child: legendColumn),
-              ],
-            ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (isMobile || constraints.maxWidth < 290) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(child: donutGauge),
+                    const SizedBox(height: 18),
+                    legendColumn,
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  donutGauge,
+                  const SizedBox(width: 18),
+                  Expanded(child: legendColumn),
+                ],
+              );
+            },
+          ),
         ],
       ),
     );
@@ -2874,6 +2909,7 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
         ),
         const SizedBox(width: 8),
         Expanded(
+          flex: 3,
           child: Text(
             title,
             style: GoogleFonts.inter(
@@ -2886,15 +2922,19 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
           ),
         ),
         const SizedBox(width: 8),
-        Text(
-          value,
-          style: GoogleFonts.inter(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: const Color(0xFF0F172A),
+        Flexible(
+          flex: 3,
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: GoogleFonts.inter(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: const Color(0xFF0F172A),
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
         ),
       ],
     );

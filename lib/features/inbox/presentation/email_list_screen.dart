@@ -1207,74 +1207,84 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
           ),
-          const SizedBox(width: 14),
-          // Enabled tabs list (All, Important, Promotions, Social, etc.)
-          ..._allAvailableTabs
-              .where((t) => _enabledTabs.contains(t['key']))
-              .map((tab) {
-                final String key = tab['key'];
-                final String label = tab['label'];
-                final IconData icon = tab['icon'];
-                final bool isSelected = _selectedDesktopTab == key;
-                final Color tabColor = isSelected
-                    ? const Color(0xFF195BAC)
-                    : (isDark ? Colors.white70 : const Color(0xFF475569));
+          const SizedBox(width: 10),
+          // Enabled tabs list (All, Important, Promotions, Social, etc.) - horizontally scrollable to prevent overflow
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: _allAvailableTabs
+                    .where((t) => _enabledTabs.contains(t['key']))
+                    .map((tab) {
+                      final String key = tab['key'];
+                      final String label = tab['label'];
+                      final IconData icon = tab['icon'];
+                      final bool isSelected = _selectedDesktopTab == key;
+                      final Color tabColor = isSelected
+                          ? const Color(0xFF195BAC)
+                          : (isDark ? Colors.white70 : const Color(0xFF475569));
 
-                return InkWell(
-                  onTap: () {
-                    setState(() {
-                      _selectedDesktopTab = key;
-                    });
-                    if (key == 'All') {
-                      ref.read(appUiProvider.notifier).selectFolder('Inbox');
-                    } else if (key == 'Drafts') {
-                      ref.read(appUiProvider.notifier).selectFolder('Draft');
-                    } else {
-                      ref.read(appUiProvider.notifier).selectFolder(key);
-                    }
-                  },
-                  child: Container(
-                    height: 48,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: isSelected
-                              ? const Color(0xFF195BAC)
-                              : Colors.transparent,
-                          width: 2.5,
-                        ),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (key == 'All') ...[
-                          Icon(
-                            Icons.check_box_outlined,
-                            size: 16,
-                            color: tabColor,
+                      return InkWell(
+                        onTap: () {
+                          setState(() {
+                            _selectedDesktopTab = key;
+                          });
+                          if (key == 'All') {
+                            ref.read(appUiProvider.notifier).selectFolder('Inbox');
+                          } else if (key == 'Drafts') {
+                            ref.read(appUiProvider.notifier).selectFolder('Draft');
+                          } else {
+                            ref.read(appUiProvider.notifier).selectFolder(key);
+                          }
+                        },
+                        child: Container(
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                color: isSelected
+                                    ? const Color(0xFF195BAC)
+                                    : Colors.transparent,
+                                width: 2.5,
+                              ),
+                            ),
                           ),
-                          const SizedBox(width: 6),
-                        ] else ...[
-                          Icon(icon, size: 16, color: tabColor),
-                          const SizedBox(width: 6),
-                        ],
-                        Text(
-                          label,
-                          style: TextStyle(
-                            color: tabColor,
-                            fontWeight: isSelected
-                                ? FontWeight.bold
-                                : FontWeight.w500,
-                            fontSize: 13.5,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (key == 'All') ...[
+                                Icon(
+                                  Icons.check_box_outlined,
+                                  size: 16,
+                                  color: tabColor,
+                                ),
+                                const SizedBox(width: 6),
+                              ] else ...[
+                                Icon(icon, size: 16, color: tabColor),
+                                const SizedBox(width: 6),
+                              ],
+                              Text(
+                                label,
+                                style: TextStyle(
+                                  color: tabColor,
+                                  fontWeight: isSelected
+                                      ? FontWeight.bold
+                                      : FontWeight.w500,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                );
-              }),
+                      );
+                    })
+                    .toList(),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -1414,13 +1424,18 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            'Showing $startItem to $endItem of $totalCount emails',
-            style: TextStyle(
-              fontSize: 12,
-              color: isDark ? Colors.white54 : Colors.grey.shade600,
+          Expanded(
+            child: Text(
+              'Showing $startItem to $endItem of $totalCount emails',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? Colors.white54 : Colors.grey.shade600,
+              ),
             ),
           ),
+          const SizedBox(width: 8),
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [

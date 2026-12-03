@@ -390,18 +390,38 @@ class _EmailTileState extends ConsumerState<EmailTile> {
             defaultTargetPlatform == TargetPlatform.linux);
 
     if (isDesktopOS) {
-      return _buildDesktopEmailTile(
-        context: context,
-        ref: ref,
-        uiState: uiState,
-        email: email,
-        isDark: isDark,
-        textWeight: textWeight,
-        textColor: textColor,
-        isSelectedForBulk: isSelectedForBulk,
-        tileSenderName: tileSenderName,
-        isDraftItem: isDraftItem,
-        isScheduledItem: isScheduledItem,
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final double maxW = constraints.maxWidth;
+          if (maxW < 520) {
+            return _buildCompactDesktopEmailTile(
+              context: context,
+              ref: ref,
+              uiState: uiState,
+              email: email,
+              isDark: isDark,
+              textWeight: textWeight,
+              textColor: textColor,
+              isSelectedForBulk: isSelectedForBulk,
+              tileSenderName: tileSenderName,
+              avatarName: avatarName,
+            );
+          }
+          return _buildDesktopEmailTile(
+            context: context,
+            ref: ref,
+            uiState: uiState,
+            email: email,
+            isDark: isDark,
+            textWeight: textWeight,
+            textColor: textColor,
+            isSelectedForBulk: isSelectedForBulk,
+            tileSenderName: tileSenderName,
+            isDraftItem: isDraftItem,
+            isScheduledItem: isScheduledItem,
+            maxWidth: maxW,
+          );
+        },
       );
     }
 
@@ -780,6 +800,180 @@ class _EmailTileState extends ConsumerState<EmailTile> {
     );
   }
 
+  Widget _buildCompactDesktopEmailTile({
+    required BuildContext context,
+    required WidgetRef ref,
+    required AppUiState uiState,
+    required EmailModel email,
+    required bool isDark,
+    required FontWeight textWeight,
+    required Color textColor,
+    required bool isSelectedForBulk,
+    required String tileSenderName,
+    required String avatarName,
+  }) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      cursor: SystemMouseCursors.click,
+      child: InkWell(
+        onTap: () {
+          if (uiState.selectedEmailIds.isNotEmpty) {
+            ref.read(appUiProvider.notifier).toggleEmailSelection(email.id);
+          } else {
+            widget.onTap();
+          }
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: widget.isSelected || isSelectedForBulk
+                ? (isDark ? const Color(0xFF1E293B) : const Color(0xFFEAF2FF))
+                : (_isHovered
+                    ? (isDark
+                        ? const Color(0xFF1E293B)
+                        : const Color(0xFFF8FAFC))
+                    : Colors.transparent),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              GestureDetector(
+                onTap: () {
+                  ref
+                      .read(appUiProvider.notifier)
+                      .toggleEmailSelection(email.id);
+                },
+                child: SizedBox(
+                  width: 32,
+                  height: 32,
+                  child: isSelectedForBulk
+                      ? Container(
+                          decoration: const BoxDecoration(
+                            color: BNXColors.lightPrimary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.check,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                        )
+                      : AvatarWidget(
+                          name: avatarName,
+                          size: 32,
+                          fontSize: 12,
+                        ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            tileSenderName,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: textWeight,
+                              color: textColor,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        if (email.hasAttachment) ...[
+                          Icon(
+                            Icons.attach_file_rounded,
+                            size: 14,
+                            color: isDark ? Colors.white38 : Colors.grey.shade500,
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        Text(
+                          _formatDate(email.date),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: textWeight,
+                            color: isDark
+                                ? BNXColors.darkTextSecondary
+                                : Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: RichText(
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            text: TextSpan(
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: isDark
+                                    ? Colors.white
+                                    : BNXColors.lightTextPrimary,
+                              ),
+                              children: [
+                                TextSpan(
+                                  text: email.subject.isNotEmpty
+                                      ? email.subject
+                                      : '(No Subject)',
+                                  style: TextStyle(
+                                    fontWeight: textWeight,
+                                    color: isDark ? Colors.white : Colors.black87,
+                                  ),
+                                ),
+                                TextSpan(
+                                  text: ' — ${email.body}',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.normal,
+                                    color: isDark
+                                        ? BNXColors.darkTextSecondary
+                                        : BNXColors.lightTextSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        GestureDetector(
+                          onTap: () {
+                            ref
+                                .read(emailProvider.notifier)
+                                .toggleStar(email.id, 'Inbox');
+                          },
+                          child: Icon(
+                            email.isStarred
+                                ? Icons.star_rounded
+                                : Icons.star_border_rounded,
+                            color: email.isStarred
+                                ? const Color(0xFFF59E0B)
+                                : (isDark
+                                    ? Colors.white38
+                                    : Colors.grey.shade400),
+                            size: 18,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildDesktopEmailTile({
     required BuildContext context,
     required WidgetRef ref,
@@ -792,7 +986,11 @@ class _EmailTileState extends ConsumerState<EmailTile> {
     required String tileSenderName,
     required bool isDraftItem,
     required bool isScheduledItem,
+    double maxWidth = 900,
   }) {
+    final bool isTight = maxWidth < 680;
+    final double senderWidth = isTight ? 105.0 : 150.0;
+    final double dateWidth = isTight ? 84.0 : 110.0;
     return MouseRegion(
       onEnter: (_) => setState(() => _isHovered = true),
       onExit: (_) => setState(() => _isHovered = false),
@@ -859,7 +1057,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
 
               // 3. Sender Name
               SizedBox(
-                width: 150,
+                width: senderWidth,
                 child: Text(
                   tileSenderName,
                   style: TextStyle(
@@ -871,7 +1069,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const SizedBox(width: 16),
+              SizedBox(width: isTight ? 10 : 16),
 
               // 4. Subject + Body snippet
               Expanded(
@@ -915,11 +1113,11 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                 ),
               ],
 
-              const SizedBox(width: 16),
+              SizedBox(width: isTight ? 8 : 16),
 
               // 6. Right side: Date or Quick Actions on Hover
               SizedBox(
-                width: 110,
+                width: dateWidth,
                 child: Align(
                   alignment: Alignment.centerRight,
                   child: _isHovered

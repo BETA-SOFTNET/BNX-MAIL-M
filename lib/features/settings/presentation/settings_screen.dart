@@ -6514,10 +6514,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const SizedBox(height: 14),
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final isMobile = defaultTargetPlatform != TargetPlatform.macOS &&
-                      (constraints.maxWidth < 550 ||
-                          defaultTargetPlatform == TargetPlatform.android ||
-                          defaultTargetPlatform == TargetPlatform.iOS);
+                  final isMobile = constraints.maxWidth < 550 ||
+                      defaultTargetPlatform == TargetPlatform.android ||
+                      defaultTargetPlatform == TargetPlatform.iOS;
                   final descText = Text(
                     'Review and manage currently authenticated sessions and devices.',
                     style: TextStyle(
@@ -6681,10 +6680,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       child: LayoutBuilder(
                         builder: (context, cardConstraints) {
-                          final isMobile = defaultTargetPlatform != TargetPlatform.macOS &&
-                              (cardConstraints.maxWidth < 480 ||
-                                  defaultTargetPlatform == TargetPlatform.android ||
-                                  defaultTargetPlatform == TargetPlatform.iOS);
+                          final isMobile = cardConstraints.maxWidth < 480 ||
+                              defaultTargetPlatform == TargetPlatform.android ||
+                              defaultTargetPlatform == TargetPlatform.iOS;
 
                           final iconWidget = Container(
                             width: 46,
@@ -7011,10 +7009,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     child: LayoutBuilder(
                       builder: (context, cardConstraints) {
-                        final isMobile = defaultTargetPlatform != TargetPlatform.macOS &&
-                            (cardConstraints.maxWidth < 480 ||
-                                defaultTargetPlatform == TargetPlatform.android ||
-                                defaultTargetPlatform == TargetPlatform.iOS);
+                        final isMobile = cardConstraints.maxWidth < 480 ||
+                            defaultTargetPlatform == TargetPlatform.android ||
+                            defaultTargetPlatform == TargetPlatform.iOS;
 
                         final iconWidget = Container(
                           width: 46,
@@ -7315,10 +7312,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       child: LayoutBuilder(
                         builder: (context, itemConstraints) {
-                          final isMobile = defaultTargetPlatform != TargetPlatform.macOS &&
-                              (itemConstraints.maxWidth < 500 ||
-                                  defaultTargetPlatform == TargetPlatform.android ||
-                                  defaultTargetPlatform == TargetPlatform.iOS);
+                          final isMobile = itemConstraints.maxWidth < 500 ||
+                              defaultTargetPlatform == TargetPlatform.android ||
+                              defaultTargetPlatform == TargetPlatform.iOS;
                           final displayTime = _formatActivityTimestamp(timestamp);
 
                           final iconWidget = Container(

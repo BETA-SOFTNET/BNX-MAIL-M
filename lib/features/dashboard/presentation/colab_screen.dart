@@ -156,11 +156,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
     final bool isMobile =
-        isMobileDevice ||
-        (screenWidth < 800 &&
-            defaultTargetPlatform != TargetPlatform.macOS &&
-            defaultTargetPlatform != TargetPlatform.windows &&
-            defaultTargetPlatform != TargetPlatform.linux);
+        isMobileDevice || screenWidth < 700;
 
     Widget content;
     final selectedGroupId = ref.watch(selectedColabIdProvider);
@@ -203,6 +199,11 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
   ) {
     final allGroups = ref.watch(colabListProvider);
     final activeGroups = allGroups.where((g) => !g.isArchived).toList();
+    final bool isDesktopOS =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.macOS ||
+            defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.linux);
 
     final query = _colabSearchQuery.trim().toLowerCase();
     final displayedGroups = query.isEmpty
@@ -242,7 +243,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                     Expanded(
                       child: Row(
                         children: [
-                          if (isMobile) ...[
+                          if (isMobile && !isDesktopOS) ...[
                             IconButton(
                               icon: const Icon(Icons.menu_rounded),
                               onPressed: () =>
@@ -4824,80 +4825,84 @@ class _CasboxInteractiveWidgetState
     List<CasboxMessage> allMessages,
     AccountModel activeAccount,
   ) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isNarrow = screenWidth < 680;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double paneWidth = constraints.maxWidth;
+        final isNarrow = paneWidth < 620;
 
-    if (_selectedDesktopMessage != null) {
-      if (_activeTab == 'Combine' || _activeTab == 'Combined Chat') {
+        if (_selectedDesktopMessage != null) {
+          if (_activeTab == 'Combine' || _activeTab == 'Combined Chat') {
+            return Container(
+              color: isDark ? BNXColors.darkSurface : Colors.white,
+              child: _buildCombineChatConversationView(
+                isDark,
+                _selectedDesktopMessage!,
+                allMessages,
+                activeAccount,
+              ),
+            );
+          }
+          return Container(
+            color: isDark ? BNXColors.darkSurface : Colors.white,
+            child: _buildDesktopChatConversationView(
+              isDark,
+              _selectedDesktopMessage!,
+              allMessages,
+              activeAccount,
+            ),
+          );
+        }
+
         return Container(
           color: isDark ? BNXColors.darkSurface : Colors.white,
-          child: _buildCombineChatConversationView(
-            isDark,
-            _selectedDesktopMessage!,
-            allMessages,
-            activeAccount,
-          ),
-        );
-      }
-      return Container(
-        color: isDark ? BNXColors.darkSurface : Colors.white,
-        child: _buildDesktopChatConversationView(
-          isDark,
-          _selectedDesktopMessage!,
-          allMessages,
-          activeAccount,
-        ),
-      );
-    }
-
-    return Container(
-      color: isDark ? BNXColors.darkSurface : Colors.white,
-      child: Stack(
-        children: [
-          Column(
+          child: Stack(
             children: [
-              _buildDesktopCasboxHeader(isDark, screenWidth),
-              _buildCasboxSearchBar(isDark, screenWidth),
-              Expanded(
-                child: _buildDesktopMessageList(
-                  isDark,
-                  messages,
-                  isSplit: false,
-                ),
+              Column(
+                children: [
+                  _buildDesktopCasboxHeader(isDark, paneWidth),
+                  _buildCasboxSearchBar(isDark, paneWidth),
+                  Expanded(
+                    child: _buildDesktopMessageList(
+                      isDark,
+                      messages,
+                      isSplit: false,
+                    ),
+                  ),
+                ],
               ),
+              if (_showFilterMenu) ...[
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: () => setState(() => _showFilterMenu = false),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+                Positioned(
+                  top: isNarrow ? 98 : 64,
+                  right: isNarrow ? 12 : 20,
+                  child: _buildFilterDropdownMenu(isDark, paneWidth),
+                ),
+              ],
+              if (_showConnectionsPopup) ...[
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: () => setState(() => _showConnectionsPopup = false),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+                Positioned(
+                  top: isNarrow ? 94 : 52,
+                  right: isNarrow ? 12 : 80,
+                  left: isNarrow ? 12 : null,
+                  child: _buildConnectionsPopup(isDark, paneWidth),
+                ),
+              ],
             ],
           ),
-          if (_showFilterMenu) ...[
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: () => setState(() => _showFilterMenu = false),
-                child: const SizedBox.expand(),
-              ),
-            ),
-            Positioned(
-              top: isNarrow ? 104 : 64,
-              right: isNarrow ? 12 : 20,
-              child: _buildFilterDropdownMenu(isDark, screenWidth),
-            ),
-          ],
-          if (_showConnectionsPopup) ...[
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: () => setState(() => _showConnectionsPopup = false),
-                child: const SizedBox.expand(),
-              ),
-            ),
-            Positioned(
-              top: isNarrow ? 98 : 52,
-              right: isNarrow ? 12 : 80,
-              left: isNarrow ? 12 : null,
-              child: _buildConnectionsPopup(isDark, screenWidth),
-            ),
-          ],
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -4931,12 +4936,106 @@ class _CasboxInteractiveWidgetState
     );
   }
 
-  Widget _buildDesktopCasboxHeader(bool isDark, double screenWidth) {
-    final isNarrow = screenWidth < 720;
+  Widget _buildDesktopCasboxHeader(bool isDark, double paneWidth) {
+    final bool isMobileDevice = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
+    final isCompactButtons = paneWidth < 620;
+    final isVeryNarrow = paneWidth < 430;
     final isArchiveVisible =
         _showArchiveTab || _activeTab == 'Archive' || _activeTab == 'Archived';
 
-    if (isNarrow) {
+    final segmentedTabs = Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+          width: 0.5,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildDesktopSegment(
+            'Messages',
+            _activeTab == 'Received' || _activeTab == 'Messages',
+            () {
+              setState(() {
+                _activeTab = 'Messages';
+                _selectedDesktopMessage = null;
+                _clearSelection();
+              });
+              ref.read(selectedCasboxThreadProvider.notifier).state = null;
+            },
+            isDark,
+            isCompact: isCompactButtons,
+          ),
+          _buildDesktopSegment(
+            'Combine',
+            _activeTab == 'Combine' || _activeTab == 'Combined Chat',
+            () {
+              setState(() {
+                _activeTab = 'Combine';
+                _selectedDesktopMessage = null;
+                _clearSelection();
+              });
+              ref.read(selectedCasboxThreadProvider.notifier).state = null;
+            },
+            isDark,
+            isCompact: isCompactButtons,
+          ),
+          _buildDesktopSegment(
+            'Requests',
+            _activeTab == 'Requests',
+            () {
+              setState(() {
+                _activeTab = 'Requests';
+                _selectedDesktopMessage = null;
+                _clearSelection();
+              });
+              ref.read(selectedCasboxThreadProvider.notifier).state = null;
+            },
+            isDark,
+            isCompact: isCompactButtons,
+          ),
+          _buildArchiveToggleArrow(
+            isExpanded: isArchiveVisible,
+            isDark: isDark,
+            onTap: () {
+              setState(() {
+                if (isArchiveVisible) {
+                  _showArchiveTab = false;
+                  if (_activeTab == 'Archive' || _activeTab == 'Archived') {
+                    _activeTab = 'Messages';
+                  }
+                } else {
+                  _showArchiveTab = true;
+                }
+              });
+            },
+          ),
+          if (isArchiveVisible)
+            _buildDesktopSegment(
+              'Archive',
+              _activeTab == 'Archive' || _activeTab == 'Archived',
+              () {
+                setState(() {
+                  _activeTab = 'Archive';
+                  _selectedDesktopMessage = null;
+                  _clearSelection();
+                });
+                ref.read(selectedCasboxThreadProvider.notifier).state = null;
+              },
+              isDark,
+              isCompact: isCompactButtons,
+            ),
+        ],
+      ),
+    );
+
+    if (isMobileDevice) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
@@ -4974,7 +5073,6 @@ class _CasboxInteractiveWidgetState
                   ),
                 ),
                 const Spacer(),
-                // Button 1: Connections icon button on mobile
                 MouseRegion(
                   cursor: SystemMouseCursors.click,
                   child: GestureDetector(
@@ -5000,7 +5098,6 @@ class _CasboxInteractiveWidgetState
                   ),
                 ),
                 const SizedBox(width: 6),
-                // Button 2: Block Users list icon
                 Container(
                   width: 32,
                   height: 32,
@@ -5021,7 +5118,6 @@ class _CasboxInteractiveWidgetState
                   ),
                 ),
                 const SizedBox(width: 6),
-                // Button 3: Refresh icon
                 Container(
                   width: 32,
                   height: 32,
@@ -5058,111 +5154,19 @@ class _CasboxInteractiveWidgetState
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               physics: const BouncingScrollPhysics(),
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-                    width: 0.5,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildDesktopSegment(
-                      'Messages',
-                      _activeTab == 'Received' || _activeTab == 'Messages',
-                      () {
-                        setState(() {
-                          _activeTab = 'Messages';
-                          _selectedDesktopMessage = null;
-                          _clearSelection();
-                        });
-                        ref.read(selectedCasboxThreadProvider.notifier).state =
-                            null;
-                      },
-                      isDark,
-                      isCompact: true,
-                    ),
-                    _buildDesktopSegment(
-                      'Combine',
-                      _activeTab == 'Combine' || _activeTab == 'Combined Chat',
-                      () {
-                        setState(() {
-                          _activeTab = 'Combine';
-                          _selectedDesktopMessage = null;
-                          _clearSelection();
-                        });
-                        ref.read(selectedCasboxThreadProvider.notifier).state =
-                            null;
-                      },
-                      isDark,
-                      isCompact: true,
-                    ),
-                    _buildDesktopSegment(
-                      'Requests',
-                      _activeTab == 'Requests',
-                      () {
-                        setState(() {
-                          _activeTab = 'Requests';
-                          _selectedDesktopMessage = null;
-                          _clearSelection();
-                        });
-                        ref.read(selectedCasboxThreadProvider.notifier).state =
-                            null;
-                      },
-                      isDark,
-                      isCompact: true,
-                    ),
-                    _buildArchiveToggleArrow(
-                      isExpanded: isArchiveVisible,
-                      isDark: isDark,
-                      onTap: () {
-                        setState(() {
-                          if (isArchiveVisible) {
-                            _showArchiveTab = false;
-                            if (_activeTab == 'Archive' ||
-                                _activeTab == 'Archived') {
-                              _activeTab = 'Messages';
-                            }
-                          } else {
-                            _showArchiveTab = true;
-                          }
-                        });
-                      },
-                    ),
-                    if (isArchiveVisible) ...[
-                      _buildDesktopSegment(
-                        'Archive',
-                        _activeTab == 'Archive' || _activeTab == 'Archived',
-                        () {
-                          setState(() {
-                            _activeTab = 'Archive';
-                            _selectedDesktopMessage = null;
-                            _clearSelection();
-                          });
-                          ref
-                              .read(selectedCasboxThreadProvider.notifier)
-                              .state =
-                              null;
-                        },
-                        isDark,
-                        isCompact: true,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+              child: segmentedTabs,
             ),
           ],
         ),
       );
     }
 
+    // Desktop / Web single-row adaptive Casbox header (matches Web Images 2 & 3)
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      padding: EdgeInsets.symmetric(
+        horizontal: isCompactButtons ? 12 : 20,
+        vertical: 10,
+      ),
       decoration: BoxDecoration(
         color: isDark ? BNXColors.darkSurface : Colors.white,
         border: Border(
@@ -5174,140 +5178,90 @@ class _CasboxInteractiveWidgetState
       ),
       child: Row(
         children: [
-          // Segmented switcher: Messages / Combine / Requests / Arrow / (Archive)
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-                width: 0.5,
+          // Scrollable segmented tabs so they never overflow on narrow widths
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: segmentedTabs,
               ),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildDesktopSegment(
-                  'Messages',
-                  _activeTab == 'Received' || _activeTab == 'Messages',
-                  () {
-                    setState(() {
-                      _activeTab = 'Messages';
-                      _selectedDesktopMessage = null;
-                      _clearSelection();
-                    });
-                    ref.read(selectedCasboxThreadProvider.notifier).state =
-                        null;
-                  },
-                  isDark,
-                ),
-                _buildDesktopSegment(
-                  'Combine',
-                  _activeTab == 'Combine' || _activeTab == 'Combined Chat',
-                  () {
-                    setState(() {
-                      _activeTab = 'Combine';
-                      _selectedDesktopMessage = null;
-                      _clearSelection();
-                    });
-                    ref.read(selectedCasboxThreadProvider.notifier).state =
-                        null;
-                  },
-                  isDark,
-                ),
-                _buildDesktopSegment('Requests', _activeTab == 'Requests', () {
-                  setState(() {
-                    _activeTab = 'Requests';
-                    _selectedDesktopMessage = null;
-                    _clearSelection();
-                  });
-                  ref.read(selectedCasboxThreadProvider.notifier).state = null;
-                }, isDark),
-                _buildArchiveToggleArrow(
-                  isExpanded: isArchiveVisible,
-                  isDark: isDark,
-                  onTap: () {
-                    setState(() {
-                      if (isArchiveVisible) {
-                        _showArchiveTab = false;
-                        if (_activeTab == 'Archive' ||
-                            _activeTab == 'Archived') {
-                          _activeTab = 'Messages';
-                        }
-                      } else {
-                        _showArchiveTab = true;
-                      }
-                    });
-                  },
-                ),
-                if (isArchiveVisible) ...[
-                  _buildDesktopSegment(
-                    'Archive',
-                    _activeTab == 'Archive' || _activeTab == 'Archived',
-                    () {
-                      setState(() {
-                        _activeTab = 'Archive';
-                        _selectedDesktopMessage = null;
-                        _clearSelection();
-                      });
-                      ref.read(selectedCasboxThreadProvider.notifier).state =
-                          null;
-                    },
-                    isDark,
-                  ),
-                ],
-              ],
-            ),
           ),
-          const Spacer(),
-          // Button 1: + Connections (Filled blue pill button with white text and icon matching Image 1)
-          MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              onTap: _toggleConnectionsPopup,
-              child: Container(
-                height: 38,
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF195BAC),
-                  borderRadius: BorderRadius.circular(19),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF195BAC).withValues(alpha: 0.3),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+          const SizedBox(width: 8),
+          // Button 1: + Connections pill (wide) or circular icon (compact)
+          if (!isCompactButtons)
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                onTap: _toggleConnectionsPopup,
+                child: Container(
+                  height: 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF195BAC),
+                    borderRadius: BorderRadius.circular(19),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF195BAC).withValues(alpha: 0.3),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.person_add_alt_1_rounded,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                      SizedBox(width: 7),
+                      Text(
+                        '+ Connections',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: const [
-                    Icon(
+              ),
+            )
+          else
+            Tooltip(
+              message: 'Connections',
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  onTap: _toggleConnectionsPopup,
+                  child: Container(
+                    width: isVeryNarrow ? 30 : 34,
+                    height: isVeryNarrow ? 30 : 34,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Color(0xFF195BAC),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
                       Icons.person_add_alt_1_rounded,
-                      size: 16,
+                      size: isVeryNarrow ? 15 : 17,
                       color: Colors.white,
                     ),
-                    SizedBox(width: 7),
-                    Text(
-                      '+ Connections',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                        letterSpacing: 0.2,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 10),
+          SizedBox(width: isCompactButtons ? 6 : 10),
           // Button 2: Block icon button
           Container(
-            width: 36,
-            height: 36,
+            width: isVeryNarrow ? 30 : (isCompactButtons ? 34 : 36),
+            height: isVeryNarrow ? 30 : (isCompactButtons ? 34 : 36),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
@@ -5315,7 +5269,7 @@ class _CasboxInteractiveWidgetState
             child: IconButton(
               icon: Icon(
                 Icons.block_outlined,
-                size: 19,
+                size: isVeryNarrow ? 16 : 18,
                 color: isDark ? Colors.white70 : const Color(0xFF475569),
               ),
               tooltip: 'Blocked Users',
@@ -5324,11 +5278,11 @@ class _CasboxInteractiveWidgetState
               onPressed: () => _showBlockedUsersDialog(context, isDark),
             ),
           ),
-          const SizedBox(width: 10),
+          SizedBox(width: isCompactButtons ? 6 : 10),
           // Button 3: Refresh icon button
           Container(
-            width: 36,
-            height: 36,
+            width: isVeryNarrow ? 30 : (isCompactButtons ? 34 : 36),
+            height: isVeryNarrow ? 30 : (isCompactButtons ? 34 : 36),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
@@ -5336,8 +5290,8 @@ class _CasboxInteractiveWidgetState
             child: IconButton(
               icon: _isRefreshing
                   ? const SizedBox(
-                      width: 16,
-                      height: 16,
+                      width: 15,
+                      height: 15,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         color: Color(0xFF195BAC),
@@ -5345,7 +5299,7 @@ class _CasboxInteractiveWidgetState
                     )
                   : Icon(
                       Icons.refresh_rounded,
-                      size: 19,
+                      size: isVeryNarrow ? 16 : 18,
                       color: isDark ? Colors.white70 : const Color(0xFF475569),
                     ),
               tooltip: 'Refresh',
@@ -6576,12 +6530,16 @@ class _CasboxInteractiveWidgetState
     final sortedMessages = List<CasboxMessage>.from(messages)
       ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
 
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isMobile = screenWidth < 680;
     final isCombineTab =
         _activeTab == 'Combine' || _activeTab == 'Combined Chat';
 
-    return ListView.separated(
+    return LayoutBuilder(
+      builder: (context, listConstraints) {
+        final double listWidth = listConstraints.maxWidth;
+        final bool isMobile = listWidth < 600;
+        final bool isTightDesktop = listWidth < 760;
+
+        return ListView.separated(
       itemCount: sortedMessages.length,
       padding: const EdgeInsets.symmetric(vertical: 2),
       separatorBuilder: (context, idx) => Divider(
@@ -6646,31 +6604,39 @@ class _CasboxInteractiveWidgetState
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         if (!isCombineTab) ...[
-                          Transform.scale(
-                            scale: 0.85,
-                            child: Checkbox(
-                              value: isChecked,
-                              activeColor: const Color(0xFF2563EB),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(4),
+                          SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: Transform.scale(
+                              scale: 0.8,
+                              child: Checkbox(
+                                value: isChecked,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                visualDensity: VisualDensity.compact,
+                                activeColor: const Color(0xFF2563EB),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                side: BorderSide(
+                                  color: isDark
+                                      ? Colors.white24
+                                      : const Color(0xFFCBD5E1),
+                                  width: 1.2,
+                                ),
+                                onChanged: (val) {
+                                  setState(() {
+                                    if (val == true) {
+                                      _selectedIds.add(msg.id);
+                                    } else {
+                                      _selectedIds.remove(msg.id);
+                                    }
+                                  });
+                                },
                               ),
-                              side: BorderSide(
-                                color: isDark
-                                    ? Colors.white24
-                                    : const Color(0xFFCBD5E1),
-                                width: 1.2,
-                              ),
-                              onChanged: (val) {
-                                setState(() {
-                                  if (val == true) {
-                                    _selectedIds.add(msg.id);
-                                  } else {
-                                    _selectedIds.remove(msg.id);
-                                  }
-                                });
-                              },
                             ),
                           ),
+                          const SizedBox(width: 4),
                         ],
                         Container(
                           width: 28,
@@ -6696,7 +6662,7 @@ class _CasboxInteractiveWidgetState
                             children: [
                               Row(
                                 children: [
-                                  Expanded(
+                                  Flexible(
                                     child: Text(
                                       contactName,
                                       style: TextStyle(
@@ -6737,7 +6703,7 @@ class _CasboxInteractiveWidgetState
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
+                                  const SizedBox(width: 8),
                                   Text(
                                     timeStr,
                                     style: TextStyle(
@@ -6905,9 +6871,9 @@ class _CasboxInteractiveWidgetState
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
                         SizedBox(
-                          width: 130,
+                          width: isTightDesktop ? 105 : 130,
                           child: Text(
                             contactName,
                             style: TextStyle(
@@ -6921,7 +6887,7 @@ class _CasboxInteractiveWidgetState
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        SizedBox(width: isTightDesktop ? 8 : 12),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
@@ -7082,6 +7048,8 @@ class _CasboxInteractiveWidgetState
                     ),
             ),
           ),
+        );
+      },
         );
       },
     );
@@ -9959,12 +9927,7 @@ class _CasboxDetailPageState extends ConsumerState<_CasboxDetailPage> {
         !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
-    final isMobile =
-        isMobileDevice ||
-        (screenWidth < 800 &&
-            defaultTargetPlatform != TargetPlatform.macOS &&
-            defaultTargetPlatform != TargetPlatform.windows &&
-            defaultTargetPlatform != TargetPlatform.linux);
+    final isMobile = isMobileDevice || screenWidth < 700;
 
     final subjectText = initialMsg.subject.trim().isNotEmpty
         ? initialMsg.subject

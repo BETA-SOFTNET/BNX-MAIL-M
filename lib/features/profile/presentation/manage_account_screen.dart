@@ -1257,11 +1257,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     final bool isMobileDevice = !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
-    final isMobile = isMobileDevice ||
-        (screenWidth < 800 &&
-            defaultTargetPlatform != TargetPlatform.macOS &&
-            defaultTargetPlatform != TargetPlatform.windows &&
-            defaultTargetPlatform != TargetPlatform.linux);
+    final isMobile = isMobileDevice || screenWidth < 760;
 
     final bgColor = isDark ? const Color(0xFF1E2022) : Colors.white;
 
@@ -1976,12 +1972,16 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
               size: 16,
             ),
             const SizedBox(width: 6),
-            Text(
-              '${(account.accountType.isNotEmpty ? account.accountType : "BUSINESS").toUpperCase()} Account',
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF1A73E8),
+            Flexible(
+              child: Text(
+                '${(account.accountType.isNotEmpty ? account.accountType : "BUSINESS").toUpperCase()} Account',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF1A73E8),
+                ),
               ),
             ),
           ],
