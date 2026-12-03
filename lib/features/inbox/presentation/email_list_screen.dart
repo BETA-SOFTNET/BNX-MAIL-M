@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,6 +30,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
   static const List<String> _tabs = ['Primary', 'Unread', 'Sent', 'Draft'];
   late TabController _tabController;
   final ScrollController _desktopScrollController = ScrollController();
+  final ScrollController _headerTabsScrollController = ScrollController();
   int _desktopCurrentPage = 1;
   String? _lastTrackedFolder;
   String? _lastTrackedLabel;
@@ -40,6 +42,18 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
   bool _isCustomizeTabsOpen = false;
   final Set<String> _enabledTabs = {'All', 'Important', 'Promotions', 'Social'};
   String _selectedDesktopTab = 'All';
+
+  // All Mail filter state (Web toolbar: From, To, Date, More Filters)
+  String? _allMailFromFilter;
+  String? _allMailToFilter;
+  bool _allMailUnreadOnly = false;
+  bool _allMailHasAttachmentOnly = false;
+  bool _allMailStarredOnly = false;
+  String? _lastTrackedFromFilter;
+  String? _lastTrackedToFilter;
+  bool _lastTrackedUnreadOnly = false;
+  bool _lastTrackedHasAttachmentOnly = false;
+  bool _lastTrackedStarredOnly = false;
 
   static const List<Map<String, dynamic>> _allAvailableTabs = [
     {
@@ -135,6 +149,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
   @override
   void dispose() {
     _desktopScrollController.dispose();
+    _headerTabsScrollController.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -617,6 +632,38 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       }).toList();
     }
 
+    // Snapshot base emails for All Mail From/To dropdown choices before applying them
+    final List<EmailModel> allMailBaseEmails = List<EmailModel>.from(filtered);
+    final bool isAllMailView =
+        effectiveFolder == 'All Mail' && uiState.activeLabel == null;
+    if (isAllMailView) {
+      if (_allMailFromFilter != null && _allMailFromFilter!.isNotEmpty) {
+        final targetFrom = _allMailFromFilter!.toLowerCase();
+        filtered = filtered.where((e) {
+          final email = e.senderEmail.trim().toLowerCase();
+          final name = e.senderName.trim().toLowerCase();
+          return email == targetFrom || name == targetFrom;
+        }).toList();
+      }
+      if (_allMailToFilter != null && _allMailToFilter!.isNotEmpty) {
+        final targetTo = _allMailToFilter!.toLowerCase();
+        filtered = filtered.where((e) {
+          return e.recipient.trim().toLowerCase() == targetTo;
+        }).toList();
+      }
+      if (_allMailUnreadOnly) {
+        filtered = filtered.where((e) => !e.isRead).toList();
+      }
+      if (_allMailHasAttachmentOnly) {
+        filtered = filtered
+            .where((e) => e.hasAttachment || e.attachments.isNotEmpty)
+            .toList();
+      }
+      if (_allMailStarredOnly) {
+        filtered = filtered.where((e) => e.isStarred).toList();
+      }
+    }
+
     // 3. SORT EMAILS CHRONOLOGICALLY (Newest at top)
     filtered = List<EmailModel>.from(filtered)
       ..sort((a, b) => b.date.compareTo(a.date));
@@ -625,7 +672,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     final seenIds = <String>{};
     filtered = filtered.where((e) => seenIds.add(e.id)).toList();
 
-    // Reset desktop pagination to page 1 if folder, label, search, subtab, or date filter changes
+    // Reset desktop pagination to page 1 if folder, label, search, subtab, or filters change
     final String currentFolder = effectiveFolder;
     final String? currentLabel = uiState.activeLabel;
     final String currentSearch = uiState.searchQuery;
@@ -636,13 +683,23 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         _lastTrackedSearch != currentSearch ||
         _lastTrackedTab != currentTabIndex ||
         _lastTrackedDateFilter != currentDateFilter ||
-        _lastTrackedCustomRange != currentCustomRange) {
+        _lastTrackedCustomRange != currentCustomRange ||
+        _lastTrackedFromFilter != _allMailFromFilter ||
+        _lastTrackedToFilter != _allMailToFilter ||
+        _lastTrackedUnreadOnly != _allMailUnreadOnly ||
+        _lastTrackedHasAttachmentOnly != _allMailHasAttachmentOnly ||
+        _lastTrackedStarredOnly != _allMailStarredOnly) {
       _lastTrackedFolder = currentFolder;
       _lastTrackedLabel = currentLabel;
       _lastTrackedSearch = currentSearch;
       _lastTrackedTab = currentTabIndex;
       _lastTrackedDateFilter = currentDateFilter;
       _lastTrackedCustomRange = currentCustomRange;
+      _lastTrackedFromFilter = _allMailFromFilter;
+      _lastTrackedToFilter = _allMailToFilter;
+      _lastTrackedUnreadOnly = _allMailUnreadOnly;
+      _lastTrackedHasAttachmentOnly = _allMailHasAttachmentOnly;
+      _lastTrackedStarredOnly = _allMailStarredOnly;
       _desktopCurrentPage = 1;
     }
 
@@ -650,9 +707,17 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     const int pageSize = 20;
     final int serverReported =
         MailRepository.serverFolderCounts[effectiveFolder] ?? 0;
+    final bool hasActiveAllMailFilter = isAllMailView &&
+        (_allMailFromFilter != null ||
+            _allMailToFilter != null ||
+            dateFilter.option != EmailDateFilterOption.allTime ||
+            _allMailUnreadOnly ||
+            _allMailHasAttachmentOnly ||
+            _allMailStarredOnly);
     final int totalEmailCount = (serverReported > filtered.length &&
             uiState.searchQuery.isEmpty &&
-            uiState.activeLabel == null)
+            uiState.activeLabel == null &&
+            !hasActiveAllMailFilter)
         ? serverReported
         : filtered.length;
     final int maxAvailablePages = filtered.isEmpty
@@ -694,7 +759,22 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         children: [
           // --- INBOX TAB / ACTION BAR ---
           if (isDesktopOS)
-            _buildDesktopEmailHeaderBar(context, ref, uiState, isDark, filtered)
+            isAllMailView
+                ? _buildDesktopAllMailHeaderBar(
+                    context: context,
+                    ref: ref,
+                    isDark: isDark,
+                    totalCount: totalEmailCount,
+                    baseEmails: allMailBaseEmails,
+                    dateFilter: dateFilter,
+                  )
+                : _buildDesktopEmailHeaderBar(
+                    context,
+                    ref,
+                    uiState,
+                    isDark,
+                    filtered,
+                  )
           else if ((effectiveFolder == 'Inbox' ||
                   effectiveFolder == 'Primary') &&
               uiState.activeLabel == null &&
@@ -1208,82 +1288,478 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
           ),
           const SizedBox(width: 10),
-          // Enabled tabs list (All, Important, Promotions, Social, etc.) - horizontally scrollable to prevent overflow
+          // Enabled tabs list (All, Important, Promotions, Social, etc.) - horizontally scrollable on all desktop OSes (mouse drag, wheel, trackpad)
           Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: _allAvailableTabs
-                    .where((t) => _enabledTabs.contains(t['key']))
-                    .map((tab) {
-                      final String key = tab['key'];
-                      final String label = tab['label'];
-                      final IconData icon = tab['icon'];
-                      final bool isSelected = _selectedDesktopTab == key;
-                      final Color tabColor = isSelected
-                          ? const Color(0xFF195BAC)
-                          : (isDark ? Colors.white70 : const Color(0xFF475569));
+            child: Listener(
+              onPointerSignal: (event) {
+                if (event is PointerScrollEvent &&
+                    _headerTabsScrollController.hasClients) {
+                  final double delta = event.scrollDelta.dy != 0
+                      ? event.scrollDelta.dy
+                      : event.scrollDelta.dx;
+                  final double maxExtent =
+                      _headerTabsScrollController.position.maxScrollExtent;
+                  if (maxExtent > 0) {
+                    final double target =
+                        (_headerTabsScrollController.offset + delta)
+                            .clamp(0.0, maxExtent);
+                    _headerTabsScrollController.jumpTo(target);
+                  }
+                }
+              },
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context).copyWith(
+                  dragDevices: {
+                    PointerDeviceKind.touch,
+                    PointerDeviceKind.mouse,
+                    PointerDeviceKind.trackpad,
+                    PointerDeviceKind.stylus,
+                  },
+                ),
+                child: SingleChildScrollView(
+                  controller: _headerTabsScrollController,
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: _allAvailableTabs
+                        .where((t) => _enabledTabs.contains(t['key']))
+                        .map((tab) {
+                          final String key = tab['key'];
+                          final String label = tab['label'];
+                          final IconData icon = tab['icon'];
+                          final bool isSelected = _selectedDesktopTab == key;
+                          final Color tabColor = isSelected
+                              ? const Color(0xFF195BAC)
+                              : (isDark ? Colors.white70 : const Color(0xFF475569));
 
-                      return InkWell(
-                        onTap: () {
-                          setState(() {
-                            _selectedDesktopTab = key;
-                          });
-                          if (key == 'All') {
-                            ref.read(appUiProvider.notifier).selectFolder('Inbox');
-                          } else if (key == 'Drafts') {
-                            ref.read(appUiProvider.notifier).selectFolder('Draft');
-                          } else {
-                            ref.read(appUiProvider.notifier).selectFolder(key);
-                          }
-                        },
-                        child: Container(
-                          height: 48,
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(
-                                color: isSelected
-                                    ? const Color(0xFF195BAC)
-                                    : Colors.transparent,
-                                width: 2.5,
+                          return InkWell(
+                            onTap: () {
+                              setState(() {
+                                _selectedDesktopTab = key;
+                              });
+                              if (key == 'All') {
+                                ref.read(appUiProvider.notifier).selectFolder('Inbox');
+                              } else if (key == 'Drafts') {
+                                ref.read(appUiProvider.notifier).selectFolder('Draft');
+                              } else {
+                                ref.read(appUiProvider.notifier).selectFolder(key);
+                              }
+                            },
+                            child: Container(
+                              height: 48,
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: isSelected
+                                        ? const Color(0xFF195BAC)
+                                        : Colors.transparent,
+                                    width: 2.5,
+                                  ),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (key == 'All') ...[
+                                    Icon(
+                                      Icons.check_box_outlined,
+                                      size: 16,
+                                      color: tabColor,
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ] else ...[
+                                    Icon(icon, size: 16, color: tabColor),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  Text(
+                                    label,
+                                    style: TextStyle(
+                                      color: tabColor,
+                                      fontWeight: isSelected
+                                          ? FontWeight.bold
+                                          : FontWeight.w500,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (key == 'All') ...[
-                                Icon(
-                                  Icons.check_box_outlined,
-                                  size: 16,
-                                  color: tabColor,
-                                ),
-                                const SizedBox(width: 6),
-                              ] else ...[
-                                Icon(icon, size: 16, color: tabColor),
-                                const SizedBox(width: 6),
-                              ],
-                              Text(
-                                label,
-                                style: TextStyle(
-                                  color: tabColor,
-                                  fontWeight: isSelected
-                                      ? FontWeight.bold
-                                      : FontWeight.w500,
-                                  fontSize: 13.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    })
-                    .toList(),
+                          );
+                        })
+                        .toList(),
+                  ),
+                ),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDesktopAllMailHeaderBar({
+    required BuildContext context,
+    required WidgetRef ref,
+    required bool isDark,
+    required int totalCount,
+    required List<EmailModel> baseEmails,
+    required EmailDateFilterState dateFilter,
+  }) {
+    final List<String> fromChoices = baseEmails
+        .map((e) => e.senderEmail.trim().isNotEmpty
+            ? e.senderEmail.trim()
+            : e.senderName.trim())
+        .where((s) => s.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
+    final List<String> toChoices = baseEmails
+        .map((e) => e.recipient.trim())
+        .where((s) => s.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
+    final int extraFilterCount = (_allMailUnreadOnly ? 1 : 0) +
+        (_allMailHasAttachmentOnly ? 1 : 0) +
+        (_allMailStarredOnly ? 1 : 0);
+
+    String dateLabel = 'Date';
+    switch (dateFilter.option) {
+      case EmailDateFilterOption.last1Day:
+        dateLabel = 'Last 1 Day';
+        break;
+      case EmailDateFilterOption.last1Week:
+        dateLabel = 'Last 1 Week';
+        break;
+      case EmailDateFilterOption.last1Month:
+        dateLabel = 'Last 1 Month';
+        break;
+      case EmailDateFilterOption.custom:
+        if (dateFilter.customRange != null) {
+          final r = dateFilter.customRange!;
+          dateLabel = '${r.start.month}/${r.start.day}-${r.end.month}/${r.end.day}';
+        } else {
+          dateLabel = 'Custom Date';
+        }
+        break;
+      case EmailDateFilterOption.allTime:
+        dateLabel = 'Date';
+        break;
+    }
+
+    final Widget leftCluster = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: const Color(0xFF195BAC),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            'ALL MAIL ($totalCount)',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11.5,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.3,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconButton(
+          icon: const Icon(Icons.refresh_rounded, size: 19),
+          color: isDark ? Colors.white70 : const Color(0xFF475569),
+          tooltip: 'Refresh All Mail',
+          onPressed: () {
+            ref.read(emailProvider.notifier).forceRefreshFolder('All Mail');
+          },
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+        ),
+      ],
+    );
+
+    final Widget rightFilters = Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        PopupMenuButton<String>(
+          tooltip: 'Filter by sender',
+          onSelected: (value) {
+            setState(() {
+              _allMailFromFilter = value == '__ALL__' ? null : value;
+            });
+          },
+          itemBuilder: (ctx) => [
+            const PopupMenuItem<String>(
+              value: '__ALL__',
+              child: Text('All Senders'),
+            ),
+            ...fromChoices.take(25).map(
+                  (sender) => PopupMenuItem<String>(
+                    value: sender,
+                    child: Row(
+                      children: [
+                        if (_allMailFromFilter == sender) ...[
+                          const Icon(
+                            Icons.check,
+                            size: 16,
+                            color: Color(0xFF195BAC),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Expanded(
+                          child: Text(
+                            sender,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+          ],
+          child: _buildAllMailFilterPill(
+            label: _allMailFromFilter ?? 'From',
+            isActive: _allMailFromFilter != null,
+            isDark: isDark,
+          ),
+        ),
+        PopupMenuButton<String>(
+          tooltip: 'Filter by recipient',
+          onSelected: (value) {
+            setState(() {
+              _allMailToFilter = value == '__ALL__' ? null : value;
+            });
+          },
+          itemBuilder: (ctx) => [
+            const PopupMenuItem<String>(
+              value: '__ALL__',
+              child: Text('All Recipients'),
+            ),
+            ...toChoices.take(25).map(
+                  (recipient) => PopupMenuItem<String>(
+                    value: recipient,
+                    child: Row(
+                      children: [
+                        if (_allMailToFilter == recipient) ...[
+                          const Icon(
+                            Icons.check,
+                            size: 16,
+                            color: Color(0xFF195BAC),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Expanded(
+                          child: Text(
+                            recipient,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+          ],
+          child: _buildAllMailFilterPill(
+            label: _allMailToFilter ?? 'To',
+            isActive: _allMailToFilter != null,
+            isDark: isDark,
+          ),
+        ),
+        PopupMenuButton<EmailDateFilterOption>(
+          tooltip: 'Filter by date',
+          onSelected: (option) async {
+            if (option == EmailDateFilterOption.custom) {
+              final picked = await showDateRangePicker(
+                context: context,
+                firstDate: DateTime(2020),
+                lastDate: DateTime.now().add(const Duration(days: 365)),
+                initialDateRange: dateFilter.customRange ??
+                    DateTimeRange(
+                      start: DateTime.now().subtract(const Duration(days: 7)),
+                      end: DateTime.now(),
+                    ),
+              );
+              if (!mounted || picked == null) return;
+              ref.read(emailDateFilterProvider.notifier).state =
+                  EmailDateFilterState(
+                    option: EmailDateFilterOption.custom,
+                    customRange: picked,
+                  );
+            } else {
+              ref.read(emailDateFilterProvider.notifier).state =
+                  EmailDateFilterState(option: option);
+            }
+          },
+          itemBuilder: (ctx) => const [
+            PopupMenuItem(
+              value: EmailDateFilterOption.allTime,
+              child: Text('All Time'),
+            ),
+            PopupMenuItem(
+              value: EmailDateFilterOption.last1Day,
+              child: Text('Last 1 Day'),
+            ),
+            PopupMenuItem(
+              value: EmailDateFilterOption.last1Week,
+              child: Text('Last 1 Week'),
+            ),
+            PopupMenuItem(
+              value: EmailDateFilterOption.last1Month,
+              child: Text('Last 1 Month'),
+            ),
+            PopupMenuItem(
+              value: EmailDateFilterOption.custom,
+              child: Text('Custom Date...'),
+            ),
+          ],
+          child: _buildAllMailFilterPill(
+            label: dateLabel,
+            isActive: dateFilter.option != EmailDateFilterOption.allTime,
+            isDark: isDark,
+          ),
+        ),
+        PopupMenuButton<String>(
+          tooltip: 'More filters',
+          onSelected: (action) {
+            setState(() {
+              switch (action) {
+                case 'unread':
+                  _allMailUnreadOnly = !_allMailUnreadOnly;
+                  break;
+                case 'attachment':
+                  _allMailHasAttachmentOnly = !_allMailHasAttachmentOnly;
+                  break;
+                case 'starred':
+                  _allMailStarredOnly = !_allMailStarredOnly;
+                  break;
+                case 'reset':
+                  _allMailFromFilter = null;
+                  _allMailToFilter = null;
+                  _allMailUnreadOnly = false;
+                  _allMailHasAttachmentOnly = false;
+                  _allMailStarredOnly = false;
+                  ref.read(emailDateFilterProvider.notifier).state =
+                      const EmailDateFilterState(
+                        option: EmailDateFilterOption.allTime,
+                      );
+                  break;
+              }
+            });
+          },
+          itemBuilder: (ctx) => [
+            CheckedPopupMenuItem<String>(
+              value: 'unread',
+              checked: _allMailUnreadOnly,
+              child: const Text('Unread only'),
+            ),
+            CheckedPopupMenuItem<String>(
+              value: 'attachment',
+              checked: _allMailHasAttachmentOnly,
+              child: const Text('Has attachment'),
+            ),
+            CheckedPopupMenuItem<String>(
+              value: 'starred',
+              checked: _allMailStarredOnly,
+              child: const Text('Starred only'),
+            ),
+            const PopupMenuDivider(),
+            const PopupMenuItem<String>(
+              value: 'reset',
+              child: Text('Clear all filters'),
+            ),
+          ],
+          child: _buildAllMailFilterPill(
+            label: extraFilterCount > 0
+                ? 'More Filters ($extraFilterCount)'
+                : 'More Filters',
+            isActive: extraFilterCount > 0,
+            isDark: isDark,
+          ),
+        ),
+      ],
+    );
+
+    return Container(
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: isDark ? BNXColors.darkBg : Colors.white,
+        border: Border(
+          bottom: BorderSide(
+            color: isDark ? BNXColors.darkBorder : const Color(0xFFF1F5F9),
+            width: 1,
+          ),
+        ),
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            leftCluster,
+            rightFilters,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAllMailFilterPill({
+    required String label,
+    required bool isActive,
+    required bool isDark,
+  }) {
+    final Color borderColor = isActive
+        ? const Color(0xFF195BAC)
+        : (isDark ? BNXColors.darkBorder : const Color(0xFFE2E8F0));
+    final Color bgColor = isActive
+        ? (isDark
+            ? const Color(0xFF1E3A8A).withValues(alpha: 0.35)
+            : const Color(0xFFEFF6FF))
+        : (isDark ? const Color(0xFF1E293B) : Colors.white);
+    final Color textColor = isActive
+        ? const Color(0xFF195BAC)
+        : (isDark ? Colors.white70 : const Color(0xFF334155));
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: borderColor, width: 1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 110),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: textColor,
+                fontSize: 12.5,
+                fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Icon(
+            Icons.keyboard_arrow_down_rounded,
+            size: 16,
+            color: textColor,
           ),
         ],
       ),

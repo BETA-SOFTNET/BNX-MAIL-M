@@ -2088,36 +2088,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ],
               );
 
-              final actionsWidget = Row(
-                mainAxisSize: isNarrow ? MainAxisSize.max : MainAxisSize.min,
-                mainAxisAlignment: isNarrow ? MainAxisAlignment.spaceBetween : MainAxisAlignment.end,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.refresh_rounded, size: 20),
-                    color: isDark ? Colors.white70 : const Color(0xFF64748B),
-                    tooltip: 'Refresh Storage Quota',
-                    onPressed: () {
-                      ref.read(storageQuotaProvider.notifier).refresh();
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF155EEF),
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
+              final actionsWidget = SizedBox(
+                width: isNarrow ? double.infinity : null,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: isNarrow ? WrapAlignment.spaceBetween : WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.refresh_rounded, size: 20),
+                      color: isDark ? Colors.white70 : const Color(0xFF64748B),
+                      tooltip: 'Refresh Storage Quota',
+                      onPressed: () {
+                        ref.read(storageQuotaProvider.notifier).refresh();
+                      },
+                    ),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF155EEF),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                       ),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      onPressed: () => context.go('/storage'),
+                      child: const Text(
+                        'Manage Storage',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                      ),
                     ),
-                    onPressed: () => context.go('/storage'),
-                    child: const Text(
-                      'Manage Storage',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               );
 
               if (isNarrow) {

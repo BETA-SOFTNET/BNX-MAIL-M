@@ -177,15 +177,16 @@ class _SidebarState extends ConsumerState<Sidebar> {
         )
         .length;
 
-    final bool isMobile = MediaQuery.of(context).size.width < 600;
+    final double screenWidth = MediaQuery.of(context).size.width;
+    final bool isMobile = screenWidth < 600;
     final bool isDesktopOS =
         !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.macOS ||
             defaultTargetPlatform == TargetPlatform.windows ||
             defaultTargetPlatform == TargetPlatform.linux);
-    // On macOS and Windows desktop, the sidebar is always fully elaborated
+    // On desktop OS (macOS, Windows, Linux), resize < 840px collapses sidebar into icon rail instead of closing
     final bool isCollapsed = isDesktopOS
-        ? false
+        ? (screenWidth < 840 || uiState.isSidebarCollapsed)
         : (!isMobile && uiState.isSidebarCollapsed);
 
     final currentRoute = GoRouterState.of(context).uri.toString();
@@ -411,7 +412,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
         context,
         uiState,
         isDark,
-        false,
+        isCollapsed,
         customLabels,
         allInboxesCount: allInboxesCount,
       );
@@ -868,396 +869,469 @@ class _SidebarState extends ConsumerState<Sidebar> {
       child: SafeArea(
         top: false,
         bottom: false,
-        child: Column(
-          children: [
-            if (widget.isDrawer)
-              Container(
-                padding: const EdgeInsets.fromLTRB(16, 14, 10, 12),
-                decoration: const BoxDecoration(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final bool effectiveCollapsed =
+                isCollapsed || constraints.maxWidth < 140;
+
+            return Column(
+              children: [
+                if (widget.isDrawer && !effectiveCollapsed)
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 10, 12),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF195BAC),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Image.asset(
+                            'assets/bnx_mail_logo.png',
+                            fit: BoxFit.contain,
+                            errorBuilder: (c, e, s) => const Icon(
+                              Icons.mail_rounded,
+                              color: Color(0xFF195BAC),
+                              size: 18,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Bnx Mail',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: -0.3,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 32,
+                          ),
+                          tooltip: 'Close menu',
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 6),
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.zero,
+                    physics: const BouncingScrollPhysics(),
+                    children: isColab
+                        ? [
+                            _buildPillTile(
+                              icon: Icons.chat_bubble_outline_rounded,
+                              title: 'Casbox',
+                              isSelected: uiState.activeFolder == 'Casbox',
+                              hasLeftBar: effectiveCollapsed,
+                              collapsed: effectiveCollapsed,
+                              onTap: () {
+                                ref.read(selectedColabIdProvider.notifier).state = null;
+                                ref.read(selectedCasboxThreadProvider.notifier).state = null;
+                                navigateToFolder('Casbox', '/colab');
+                              },
+                            ),
+                            _buildPillTile(
+                              icon: Icons.people_alt_outlined,
+                              title: 'Colab',
+                              isSelected:
+                                  uiState.activeFolder == 'Chat' ||
+                                  uiState.activeFolder == 'Colab',
+                              hasLeftBar: effectiveCollapsed,
+                              collapsed: effectiveCollapsed,
+                              trailing: effectiveCollapsed
+                                  ? null
+                                  : InkWell(
+                                      onTap: () {
+                                        setState(() {
+                                          _isColabExpanded = !_isColabExpanded;
+                                        });
+                                      },
+                                      child: Icon(
+                                        _isColabExpanded
+                                            ? Icons.keyboard_arrow_up_rounded
+                                            : Icons.keyboard_arrow_down_rounded,
+                                        size: 18,
+                                        color: (uiState.activeFolder == 'Chat' ||
+                                                uiState.activeFolder == 'Colab')
+                                            ? const Color(0xFF195BAC)
+                                            : (isDark ? Colors.white60 : Colors.grey),
+                                      ),
+                                    ),
+                              onTap: () {
+                                ref.read(selectedColabIdProvider.notifier).state = null;
+                                ref.read(selectedCasboxThreadProvider.notifier).state = null;
+                                if (!_isColabExpanded) {
+                                  setState(() => _isColabExpanded = true);
+                                }
+                                navigateToFolder('Colab', '/colab');
+                              },
+                            ),
+                            if (_isColabExpanded) ...[
+                              _buildPillTile(
+                                icon: Icons.archive_outlined,
+                                title: 'Archive',
+                                isSelected:
+                                    uiState.activeFolder == 'ColabArchive' ||
+                                        uiState.activeFolder == 'Archive',
+                                hasLeftBar: true,
+                                indent: effectiveCollapsed ? 0.0 : 14.0,
+                                collapsed: effectiveCollapsed,
+                                onTap: () {
+                                  ref.read(selectedColabIdProvider.notifier).state = null;
+                                  ref.read(selectedCasboxThreadProvider.notifier).state = null;
+                                  navigateToFolder('ColabArchive', '/colab');
+                                },
+                              ),
+                              _buildPillTile(
+                                icon: Icons.star_border_rounded,
+                                title: 'Star',
+                                isSelected: uiState.activeFolder == 'ColabStar' ||
+                                    uiState.activeFolder == 'Star',
+                                hasLeftBar: true,
+                                indent: effectiveCollapsed ? 0.0 : 14.0,
+                                collapsed: effectiveCollapsed,
+                                onTap: () {
+                                  ref.read(selectedColabIdProvider.notifier).state = null;
+                                  ref.read(selectedCasboxThreadProvider.notifier).state = null;
+                                  navigateToFolder('ColabStar', '/colab');
+                                },
+                              ),
+                            ],
+                          ]
+                        : [
+                            if (labelsVis['Inbox'] ?? true)
+                              _buildPillTile(
+                                icon: Icons.inbox_rounded,
+                                title: 'Inbox',
+                                isSelected:
+                                    uiState.activeFolder == 'Inbox' &&
+                                    uiState.activeLabel == null,
+                                hasLeftBar: effectiveCollapsed,
+                                collapsed: effectiveCollapsed,
+                                onTap: () => navigateToFolder('Inbox', '/home'),
+                              ),
+                            if (labelsVis['Starred'] ?? true)
+                              _buildPillTile(
+                                icon: Icons.star_border_rounded,
+                                title: 'Starred',
+                                isSelected:
+                                    uiState.activeFolder == 'Starred' &&
+                                    uiState.activeLabel == null,
+                                hasLeftBar: effectiveCollapsed,
+                                collapsed: effectiveCollapsed,
+                                onTap: () => navigateToFolder('Starred', '/home'),
+                              ),
+                            if (labelsVis['Sent'] ?? true)
+                              _buildPillTile(
+                                icon: Icons.send_outlined,
+                                title: 'Sent',
+                                isSelected:
+                                    uiState.activeFolder == 'Sent' &&
+                                    uiState.activeLabel == null,
+                                hasLeftBar: effectiveCollapsed,
+                                collapsed: effectiveCollapsed,
+                                onTap: () => navigateToFolder('Sent', '/home'),
+                              ),
+                            if (labelsVis['Draft'] ?? true)
+                              _buildPillTile(
+                                icon: Icons.description_outlined,
+                                title: 'Draft',
+                                isSelected:
+                                    uiState.activeFolder == 'Draft' &&
+                                    uiState.activeLabel == null,
+                                hasLeftBar: effectiveCollapsed,
+                                collapsed: effectiveCollapsed,
+                                onTap: () => navigateToFolder('Draft', '/home'),
+                              ),
+                            if (labelsVis['Trash'] ?? true)
+                              _buildPillTile(
+                                icon: Icons.delete_outline_rounded,
+                                title: 'Trash',
+                                isSelected:
+                                    uiState.activeFolder == 'Trash' &&
+                                    uiState.activeLabel == null,
+                                hasLeftBar: effectiveCollapsed,
+                                collapsed: effectiveCollapsed,
+                                onTap: () => navigateToFolder('Trash', '/home'),
+                              ),
+                            if (labelsVis['Snoozed'] ?? true)
+                              _buildPillTile(
+                                icon: Icons.access_time_rounded,
+                                title: 'Snoozed',
+                                isSelected:
+                                    uiState.activeFolder == 'Snoozed' &&
+                                    uiState.activeLabel == null,
+                                hasLeftBar: effectiveCollapsed,
+                                collapsed: effectiveCollapsed,
+                                onTap: () => navigateToFolder('Snoozed', '/home'),
+                              ),
+                            if (!_isMoreExpanded)
+                              _buildPillTile(
+                                icon: Icons.keyboard_arrow_down_rounded,
+                                title: 'More',
+                                isSelected: false,
+                                collapsed: effectiveCollapsed,
+                                onTap: () => setState(() => _isMoreExpanded = true),
+                              )
+                            else ...[
+                              _buildPillTile(
+                                icon: Icons.keyboard_arrow_up_rounded,
+                                title: 'Less',
+                                isSelected: false,
+                                collapsed: effectiveCollapsed,
+                                onTap: () =>
+                                    setState(() => _isMoreExpanded = false),
+                              ),
+                              if (labelsVis['Scheduled'] ?? true)
+                                _buildPillTile(
+                                  icon: Icons.schedule_rounded,
+                                  title: 'Scheduled',
+                                  isSelected: uiState.activeFolder == 'Scheduled',
+                                  hasLeftBar: effectiveCollapsed,
+                                  collapsed: effectiveCollapsed,
+                                  onTap: () => navigateToFolder('Scheduled', '/home'),
+                                ),
+                              if (labelsVis['Important'] ?? true)
+                                _buildPillTile(
+                                  icon: Icons.label_important_outline_rounded,
+                                  title: 'Important',
+                                  isSelected: uiState.activeFolder == 'Important',
+                                  hasLeftBar: effectiveCollapsed,
+                                  collapsed: effectiveCollapsed,
+                                  onTap: () => navigateToFolder('Important', '/home'),
+                                ),
+                              if ((labelsVis['Spam'] ?? true) && (labelsVis['Bulk Mail'] ?? true))
+                                _buildPillTile(
+                                  icon: Icons.error_outline_rounded,
+                                  title: 'Spam',
+                                  isSelected: uiState.activeFolder == 'Spam',
+                                  hasLeftBar: effectiveCollapsed,
+                                  collapsed: effectiveCollapsed,
+                                  onTap: () => navigateToFolder('Spam', '/home'),
+                                ),
+                              if (labelsVis['All Mail'] ?? true)
+                                _buildPillTile(
+                                  icon: Icons.mail_outline_rounded,
+                                  title: 'All Mail',
+                                  isSelected: uiState.activeFolder == 'All Mail',
+                                  hasLeftBar: effectiveCollapsed,
+                                  collapsed: effectiveCollapsed,
+                                  onTap: () => navigateToFolder('All Mail', '/home'),
+                                ),
+                              if (labelsVis['Archive'] ?? true)
+                                _buildPillTile(
+                                  icon: Icons.archive_outlined,
+                                  title: 'Archive',
+                                  isSelected: uiState.activeFolder == 'Archive',
+                                  hasLeftBar: effectiveCollapsed,
+                                  collapsed: effectiveCollapsed,
+                                  onTap: () => navigateToFolder('Archive', '/home'),
+                                ),
+                              if (labelsVis['Unread'] ?? true)
+                                _buildPillTile(
+                                  icon: Icons.mark_email_unread_outlined,
+                                  title: 'Unread',
+                                  isSelected: uiState.activeFolder == 'Unread',
+                                  hasLeftBar: effectiveCollapsed,
+                                  collapsed: effectiveCollapsed,
+                                  onTap: () => navigateToFolder('Unread', '/home'),
+                                ),
+                              _buildPillTile(
+                                icon: Icons.assignment_outlined,
+                                title: 'Templates',
+                                isSelected: uiState.activeFolder == 'Templates',
+                                hasLeftBar: effectiveCollapsed,
+                                collapsed: effectiveCollapsed,
+                                onTap: () => navigateToFolder('Templates', '/home'),
+                              ),
+                              if ((labelsVis['Subscriptions'] ?? true) && (labelsVis['Notifications'] ?? true))
+                                _buildPillTile(
+                                  icon: Icons.notifications_none_rounded,
+                                  title: 'Subscriptions',
+                                  isSelected: uiState.activeFolder == 'Subscriptions',
+                                  hasLeftBar: effectiveCollapsed,
+                                  collapsed: effectiveCollapsed,
+                                  onTap: () =>
+                                      navigateToFolder('Subscriptions', '/home'),
+                                ),
+                              _buildPillTile(
+                                icon: Icons.label_outline_rounded,
+                                title: 'Manage Labels',
+                                isSelected: uiState.activeFolder == 'Manage Labels' ||
+                                    currentRoute == '/manage-labels',
+                                hasLeftBar: true,
+                                collapsed: effectiveCollapsed,
+                                onTap: () =>
+                                    navigateToFolder('Manage Labels', '/manage-labels'),
+                              ),
+                              _buildPillTile(
+                                icon: Icons.bar_chart_outlined,
+                                title: 'Analytics',
+                                isSelected: uiState.activeFolder == 'Analytics',
+                                hasLeftBar: effectiveCollapsed,
+                                collapsed: effectiveCollapsed,
+                                onTap: () =>
+                                    navigateToFolder('Analytics', '/analytics'),
+                              ),
+                              _buildPillTile(
+                                icon: Icons.cloud_upload_outlined,
+                                title: 'Mail Backup',
+                                isSelected: uiState.activeFolder == 'Mail Backup',
+                                hasLeftBar: effectiveCollapsed,
+                                collapsed: effectiveCollapsed,
+                                onTap: () =>
+                                    navigateToFolder('Mail Backup', '/backup'),
+                              ),
+                            ],
+                            if (!effectiveCollapsed) ...[
+                              const SizedBox(height: 6),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(20, 4, 16, 2),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'LABELS',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark
+                                            ? Colors.white60
+                                            : const Color(0xFF8DA4C4),
+                                        letterSpacing: 1.1,
+                                      ),
+                                    ),
+                                    GestureDetector(
+                                      onTap: () => _showCreateLabelDialog(context),
+                                      child: Icon(
+                                        Icons.add,
+                                        size: 17,
+                                        color: isDark
+                                            ? Colors.white70
+                                            : const Color(0xFF195BAC),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              ...customLabels
+                                  .where((l) => labelsVis[l.name] ?? true)
+                                  .map(
+                                (l) => _buildDesktopLabelTile(l, uiState, isDark),
+                              ),
+                            ],
+                          ],
+                  ),
+                ),
+                if (!effectiveCollapsed)
+                  SidebarStorageCardWidget(
+                    isDark: isDark,
+                    onTap: () => navigateToFolder('Storage', '/storage'),
+                  )
+                else
+                  _buildCollapsedStorageTile(
+                    isDark: isDark,
+                    isSelected: currentRoute == '/storage',
+                    onTap: () => navigateToFolder('Storage', '/storage'),
+                  ),
+                _buildPillTile(
+                  icon: Icons.settings_outlined,
+                  iconColor: const Color(0xFF195BAC),
+                  title: 'Settings',
+                  isSelected: uiState.activeFolder == 'Settings' || currentRoute == '/settings',
+                  hasLeftBar: effectiveCollapsed,
+                  collapsed: effectiveCollapsed,
+                  onTap: () => navigateToFolder('Settings', '/settings'),
+                ),
+                _buildPillTile(
+                  icon: Icons.help_outline_rounded,
+                  iconColor: const Color(0xFF195BAC),
+                  title: 'Support & Help',
+                  isSelected: uiState.activeFolder == 'Help' || currentRoute == '/help',
+                  hasLeftBar: effectiveCollapsed,
+                  collapsed: effectiveCollapsed,
+                  onTap: () => navigateToFolder('Help', '/help'),
+                ),
+                const SizedBox(height: 6),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCollapsedStorageTile({
+    required bool isDark,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    final quotaAsync = ref.watch(storageQuotaProvider);
+    final quota = quotaAsync.valueOrNull;
+    final String pct = quota != null ? quota.percentageFormatted : '0.0%';
+    final String tooltipText = quota != null
+        ? 'Storage: ${quota.usedFormatted} of ${quota.limitFormatted} ($pct)'
+        : 'Storage';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      child: Tooltip(
+        message: tooltipText,
+        preferBelow: false,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? (isDark ? const Color(0xFF1E293B) : const Color(0xFFD6E8FD))
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.cloud_outlined,
+                  size: 19,
                   color: Color(0xFF195BAC),
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 30,
-                      height: 30,
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Image.asset(
-                        'assets/bnx_mail_logo.png',
-                        fit: BoxFit.contain,
-                        errorBuilder: (c, e, s) => const Icon(
-                          Icons.mail_rounded,
-                          color: Color(0xFF195BAC),
-                          size: 18,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Text(
-                        'Bnx Mail',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: -0.3,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 32,
-                        minHeight: 32,
-                      ),
-                      tooltip: 'Close menu',
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
+                const SizedBox(height: 2),
+                Text(
+                  pct,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white70 : const Color(0xFF195BAC),
+                  ),
                 ),
-              ),
-            const SizedBox(height: 6),
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.zero,
-                physics: const BouncingScrollPhysics(),
-                children: isColab
-                    ? [
-                        _buildPillTile(
-                          icon: Icons.chat_bubble_outline_rounded,
-                          title: 'Casbox',
-                          isSelected: uiState.activeFolder == 'Casbox',
-                          collapsed: isCollapsed,
-                          onTap: () {
-                            ref.read(selectedColabIdProvider.notifier).state = null;
-                            ref.read(selectedCasboxThreadProvider.notifier).state = null;
-                            navigateToFolder('Casbox', '/colab');
-                          },
-                        ),
-                        _buildPillTile(
-                          icon: Icons.people_alt_outlined,
-                          title: 'Colab',
-                          isSelected:
-                              uiState.activeFolder == 'Chat' ||
-                              uiState.activeFolder == 'Colab',
-                          collapsed: isCollapsed,
-                          trailing: isCollapsed
-                              ? null
-                              : InkWell(
-                                  onTap: () {
-                                    setState(() {
-                                      _isColabExpanded = !_isColabExpanded;
-                                    });
-                                  },
-                                  child: Icon(
-                                    _isColabExpanded
-                                        ? Icons.keyboard_arrow_up_rounded
-                                        : Icons.keyboard_arrow_down_rounded,
-                                    size: 18,
-                                    color: (uiState.activeFolder == 'Chat' ||
-                                            uiState.activeFolder == 'Colab')
-                                        ? const Color(0xFF195BAC)
-                                        : (isDark ? Colors.white60 : Colors.grey),
-                                  ),
-                                ),
-                          onTap: () {
-                            ref.read(selectedColabIdProvider.notifier).state = null;
-                            ref.read(selectedCasboxThreadProvider.notifier).state = null;
-                            if (!_isColabExpanded) {
-                              setState(() => _isColabExpanded = true);
-                            }
-                            navigateToFolder('Colab', '/colab');
-                          },
-                        ),
-                        if (_isColabExpanded && !isCollapsed) ...[
-                          _buildPillTile(
-                            icon: Icons.archive_outlined,
-                            title: 'Archive',
-                            isSelected:
-                                uiState.activeFolder == 'ColabArchive' ||
-                                    uiState.activeFolder == 'Archive',
-                            hasLeftBar: true,
-                            indent: 14.0,
-                            collapsed: isCollapsed,
-                            onTap: () {
-                              ref.read(selectedColabIdProvider.notifier).state = null;
-                              ref.read(selectedCasboxThreadProvider.notifier).state = null;
-                              navigateToFolder('ColabArchive', '/colab');
-                            },
-                          ),
-                          _buildPillTile(
-                            icon: Icons.star_border_rounded,
-                            title: 'Star',
-                            isSelected: uiState.activeFolder == 'ColabStar' ||
-                                uiState.activeFolder == 'Star',
-                            hasLeftBar: true,
-                            indent: 14.0,
-                            collapsed: isCollapsed,
-                            onTap: () {
-                              ref.read(selectedColabIdProvider.notifier).state = null;
-                              ref.read(selectedCasboxThreadProvider.notifier).state = null;
-                              navigateToFolder('ColabStar', '/colab');
-                            },
-                          ),
-                        ],
-                      ]
-                    : [
-                        if (labelsVis['Inbox'] ?? true)
-                          _buildPillTile(
-                            icon: Icons.inbox_rounded,
-                            title: 'Inbox',
-                            isSelected:
-                                uiState.activeFolder == 'Inbox' &&
-                                uiState.activeLabel == null,
-                            collapsed: isCollapsed,
-                            onTap: () => navigateToFolder('Inbox', '/home'),
-                          ),
-                        if (labelsVis['Starred'] ?? true)
-                          _buildPillTile(
-                            icon: Icons.star_border_rounded,
-                            title: 'Starred',
-                            isSelected:
-                                uiState.activeFolder == 'Starred' &&
-                                uiState.activeLabel == null,
-                            collapsed: isCollapsed,
-                            onTap: () => navigateToFolder('Starred', '/home'),
-                          ),
-                        if (labelsVis['Snoozed'] ?? true)
-                          _buildPillTile(
-                            icon: Icons.access_time_rounded,
-                            title: 'Snoozed',
-                            isSelected:
-                                uiState.activeFolder == 'Snoozed' &&
-                                uiState.activeLabel == null,
-                            collapsed: isCollapsed,
-                            onTap: () => navigateToFolder('Snoozed', '/home'),
-                          ),
-                        if (labelsVis['Sent'] ?? true)
-                          _buildPillTile(
-                            icon: Icons.send_outlined,
-                            title: 'Sent',
-                            isSelected:
-                                uiState.activeFolder == 'Sent' &&
-                                uiState.activeLabel == null,
-                            collapsed: isCollapsed,
-                            onTap: () => navigateToFolder('Sent', '/home'),
-                          ),
-                        if (labelsVis['Draft'] ?? true)
-                          _buildPillTile(
-                            icon: Icons.description_outlined,
-                            title: 'Draft',
-                            isSelected:
-                                uiState.activeFolder == 'Draft' &&
-                                uiState.activeLabel == null,
-                            collapsed: isCollapsed,
-                            onTap: () => navigateToFolder('Draft', '/home'),
-                          ),
-                        if (labelsVis['Trash'] ?? true)
-                          _buildPillTile(
-                            icon: Icons.delete_outline_rounded,
-                            title: 'Trash',
-                            isSelected:
-                                uiState.activeFolder == 'Trash' &&
-                                uiState.activeLabel == null,
-                            collapsed: isCollapsed,
-                            onTap: () => navigateToFolder('Trash', '/home'),
-                          ),
-                        if (!_isMoreExpanded)
-                          _buildPillTile(
-                            icon: Icons.keyboard_arrow_down_rounded,
-                            title: 'More',
-                            isSelected: false,
-                            collapsed: isCollapsed,
-                            onTap: () => setState(() => _isMoreExpanded = true),
-                          )
-                        else ...[
-                          _buildPillTile(
-                            icon: Icons.keyboard_arrow_up_rounded,
-                            title: 'Less',
-                            isSelected: false,
-                            collapsed: isCollapsed,
-                            onTap: () =>
-                                setState(() => _isMoreExpanded = false),
-                          ),
-                          if (labelsVis['Scheduled'] ?? true)
-                            _buildPillTile(
-                              icon: Icons.schedule_rounded,
-                              title: 'Scheduled',
-                              isSelected: uiState.activeFolder == 'Scheduled',
-                              collapsed: isCollapsed,
-                              onTap: () => navigateToFolder('Scheduled', '/home'),
-                            ),
-                          if ((labelsVis['Spam'] ?? true) && (labelsVis['Bulk Mail'] ?? true))
-                            _buildPillTile(
-                              icon: Icons.error_outline_rounded,
-                              title: 'Spam',
-                              isSelected: uiState.activeFolder == 'Spam',
-                              collapsed: isCollapsed,
-                              onTap: () => navigateToFolder('Spam', '/home'),
-                            ),
-                          if (labelsVis['All Mail'] ?? true)
-                            _buildPillTile(
-                              icon: Icons.mail_outline_rounded,
-                              title: 'All Mail',
-                              isSelected: uiState.activeFolder == 'All Mail',
-                              collapsed: isCollapsed,
-                              onTap: () => navigateToFolder('All Mail', '/home'),
-                            ),
-                          if (labelsVis['All Inboxes'] ?? (labelsVis['All inboxes'] ?? true))
-                            _buildPillTile(
-                              icon: Icons.all_inbox_rounded,
-                              title: 'All inboxes',
-                              isSelected:
-                                  uiState.activeFolder == 'All Inboxes' ||
-                                  uiState.activeFolder == 'All inboxes',
-                              badgeText: allInboxesCount > 0
-                                  ? '$allInboxesCount'
-                                  : null,
-                              collapsed: isCollapsed,
-                              onTap: () =>
-                                  navigateToFolder('All Inboxes', '/home'),
-                            ),
-                          if (labelsVis['Archive'] ?? true)
-                            _buildPillTile(
-                              icon: Icons.archive_outlined,
-                              title: 'Archive',
-                              isSelected: uiState.activeFolder == 'Archive',
-                              collapsed: isCollapsed,
-                              onTap: () => navigateToFolder('Archive', '/home'),
-                            ),
-                          if (labelsVis['Unread'] ?? true)
-                            _buildPillTile(
-                              icon: Icons.mark_email_unread_outlined,
-                              title: 'Unread',
-                              isSelected: uiState.activeFolder == 'Unread',
-                              collapsed: isCollapsed,
-                              onTap: () => navigateToFolder('Unread', '/home'),
-                            ),
-                          _buildPillTile(
-                            icon: Icons.assignment_outlined,
-                            title: 'Templates',
-                            isSelected: uiState.activeFolder == 'Templates',
-                            collapsed: isCollapsed,
-                            onTap: () => navigateToFolder('Templates', '/home'),
-                          ),
-                          if ((labelsVis['Subscriptions'] ?? true) && (labelsVis['Notifications'] ?? true))
-                            _buildPillTile(
-                              icon: Icons.notifications_none_rounded,
-                              title: 'Subscriptions',
-                              isSelected: uiState.activeFolder == 'Subscriptions',
-                              collapsed: isCollapsed,
-                              onTap: () =>
-                                  navigateToFolder('Subscriptions', '/home'),
-                            ),
-                          _buildPillTile(
-                            icon: Icons.label_outline_rounded,
-                            title: 'Manage Labels',
-                            isSelected: uiState.activeFolder == 'Manage Labels' ||
-                                currentRoute == '/manage-labels',
-                            hasLeftBar: true,
-                            collapsed: isCollapsed,
-                            onTap: () =>
-                                navigateToFolder('Manage Labels', '/manage-labels'),
-                          ),
-                          _buildPillTile(
-                            icon: Icons.bar_chart_outlined,
-                            title: 'Analytics',
-                            isSelected: uiState.activeFolder == 'Analytics',
-                            collapsed: isCollapsed,
-                            onTap: () =>
-                                navigateToFolder('Analytics', '/analytics'),
-                          ),
-                          _buildPillTile(
-                            icon: Icons.cloud_upload_outlined,
-                            title: 'Mail Backup',
-                            isSelected: uiState.activeFolder == 'Mail Backup',
-                            collapsed: isCollapsed,
-                            onTap: () =>
-                                navigateToFolder('Mail Backup', '/backup'),
-                          ),
-                        ],
-                        if (!isCollapsed) ...[
-                          const SizedBox(height: 6),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 4, 16, 2),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'LABELS',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: isDark
-                                        ? Colors.white60
-                                        : const Color(0xFF8DA4C4),
-                                    letterSpacing: 1.1,
-                                  ),
-                                ),
-                                GestureDetector(
-                                  onTap: () => _showCreateLabelDialog(context),
-                                  child: Icon(
-                                    Icons.add,
-                                    size: 17,
-                                    color: isDark
-                                        ? Colors.white70
-                                        : const Color(0xFF195BAC),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          ...customLabels
-                              .where((l) => labelsVis[l.name] ?? true)
-                              .map(
-                            (l) => _buildDesktopLabelTile(l, uiState, isDark),
-                          ),
-                        ],
-                      ],
-              ),
+              ],
             ),
-            if (!isCollapsed)
-              SidebarStorageCardWidget(
-                isDark: isDark,
-                onTap: () => navigateToFolder('Storage', '/storage'),
-              )
-            else
-              _buildPillTile(
-                icon: Icons.cloud_outlined,
-                iconColor: const Color(0xFF195BAC),
-                title: 'Storage',
-                isSelected: currentRoute == '/storage',
-                collapsed: isCollapsed,
-                onTap: () => navigateToFolder('Storage', '/storage'),
-              ),
-            _buildPillTile(
-              icon: Icons.settings_outlined,
-              iconColor: const Color(0xFF195BAC),
-              title: 'Settings',
-              isSelected: uiState.activeFolder == 'Settings' || currentRoute == '/settings',
-              collapsed: isCollapsed,
-              onTap: () => navigateToFolder('Settings', '/settings'),
-            ),
-            _buildPillTile(
-              icon: Icons.help_outline_rounded,
-              iconColor: const Color(0xFF195BAC),
-              title: 'Support & Help',
-              isSelected: uiState.activeFolder == 'Help' || currentRoute == '/help',
-              collapsed: isCollapsed,
-              onTap: () => navigateToFolder('Help', '/help'),
-            ),
-            const SizedBox(height: 6),
-          ],
+          ),
         ),
       ),
     );
@@ -1541,29 +1615,47 @@ class _SidebarState extends ConsumerState<Sidebar> {
 
     // ── Collapsed (icon-only) variant ───────────────────────────────────────
     if (collapsed) {
-      return Tooltip(
-        message: title,
-        preferBelow: false,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            height: tileHeight + 14,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? activeColor.withValues(alpha: 0.10)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Icon(
-              icon,
-              size: 22,
-              color:
-                  iconColor ??
-                  (isSelected
-                      ? activeColor
-                      : (isDark ? Colors.white70 : Colors.black54)),
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        child: Tooltip(
+          message: title,
+          preferBelow: false,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              height: 40,
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? (isDark ? const Color(0xFF1E293B) : const Color(0xFFD6E8FD))
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (hasLeftBar && isSelected) ...[
+                    Container(
+                      width: 3,
+                      height: 18,
+                      margin: const EdgeInsets.only(right: 4),
+                      decoration: BoxDecoration(
+                        color: activeColor,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ],
+                  Icon(
+                    icon,
+                    size: 20,
+                    color:
+                        iconColor ??
+                        (isSelected
+                            ? activeColor
+                            : (isDark ? Colors.white70 : const Color(0xFF195BAC))),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

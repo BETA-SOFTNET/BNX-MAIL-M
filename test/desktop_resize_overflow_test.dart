@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_bnx_mail/core/router/router.dart';
+import 'package:flutter_bnx_mail/core/widgets/sidebar.dart';
 import 'package:flutter_bnx_mail/data/app_state_provider.dart';
 import 'package:flutter_bnx_mail/data/account_provider.dart';
 import 'package:flutter_bnx_mail/data/email_provider.dart';
@@ -69,7 +70,7 @@ void main() {
     WidgetTester tester,
     String route, {
     String? folder,
-    bool testDrawerOnNarrow = false,
+    bool verifyIconSidebarOnResize = false,
   }) async {
     final List<FlutterErrorDetails> errors = [];
     final oldHandler = FlutterError.onError;
@@ -107,13 +108,13 @@ void main() {
 
         goRouter.go(route);
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pump(const Duration(milliseconds: 250));
 
         if (folder != null) {
           final element = tester.element(find.byType(Scaffold).first);
           ProviderScope.containerOf(element).read(appUiProvider.notifier).selectFolder(folder);
           await tester.pump();
-          await tester.pump(const Duration(milliseconds: 150));
+          await tester.pump(const Duration(milliseconds: 200));
         }
 
         expect(
@@ -123,23 +124,24 @@ void main() {
               'Overflow or layout error on route "$route" at width $width: ${errors.map((e) => e.exceptionAsString()).join('\n')}',
         );
 
-        // Verify hamburger menu appears below 820px and opens Drawer cleanly
-        if (testDrawerOnNarrow && width < 820) {
-          final menuBtn = find.byIcon(Icons.menu_rounded);
-          expect(
-            menuBtn,
-            findsOneWidget,
-            reason: 'Hamburger menu should appear on $route at width $width',
-          );
-          await tester.tap(menuBtn.first);
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 300));
-          expect(
-            errors,
-            isEmpty,
-            reason:
-                'Drawer overflow on "$route" at width $width: ${errors.map((e) => e.exceptionAsString()).join('\n')}',
-          );
+        if (verifyIconSidebarOnResize) {
+          // Sidebar must always stay rendered (never completely closed)
+          final sidebarFinder = find.byType(Sidebar);
+          expect(sidebarFinder, findsOneWidget);
+          final sidebarSize = tester.getSize(sidebarFinder);
+          if (width < 840) {
+            expect(
+              sidebarSize.width,
+              equals(68.0),
+              reason: 'Sidebar should collapse to 68px icon rail at width $width',
+            );
+            // Text labels should be hidden in icon-only mode
+            expect(find.descendant(of: sidebarFinder, matching: find.text('Inbox')), findsNothing);
+            // Storage percentage text should still appear below cloud icon
+            expect(find.descendant(of: sidebarFinder, matching: find.text('0.0%')), findsOneWidget);
+          } else {
+            expect(sidebarSize.width, greaterThanOrEqualTo(220.0));
+          }
         }
       }
     } finally {
@@ -149,30 +151,100 @@ void main() {
     }
   }
 
-  group('Desktop Window Resize Responsiveness & Zero-Overflow Tests', () {
-    testWidgets('Mail (/home) renders with zero overflow across widths 360px - 1200px', (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-      try {
-        await verifyNoOverflowAtSizes(
-          tester,
-          '/home',
-          folder: 'Inbox',
-          testDrawerOnNarrow: true,
-        );
-      } finally {
-        debugDefaultTargetPlatformOverride = null;
-      }
-    });
+  group('Desktop Window Resize, Icon Sidebar & Zero-Overflow Tests', () {
+    for (final platform in [
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    ]) {
+      testWidgets('${platform.name}: Mail (/home) keeps icon sidebar on resize with zero overflow', (tester) async {
+        debugDefaultTargetPlatformOverride = platform;
+        try {
+          await verifyNoOverflowAtSizes(
+            tester,
+            '/home',
+            folder: 'Inbox',
+            verifyIconSidebarOnResize: true,
+          );
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      });
 
-    testWidgets('Casbox (/colab) renders with zero overflow across widths 360px - 1200px', (tester) async {
+      testWidgets('${platform.name}: Casbox (/colab) keeps icon sidebar on resize with zero overflow', (tester) async {
+        debugDefaultTargetPlatformOverride = platform;
+        try {
+          await verifyNoOverflowAtSizes(
+            tester,
+            '/colab',
+            folder: 'Casbox',
+            verifyIconSidebarOnResize: true,
+          );
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      });
+    }
+
+    testWidgets('Sidebar sections follow exact order (Snoozed below Trash, Important under Less)', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       try {
-        await verifyNoOverflowAtSizes(
-          tester,
-          '/colab',
-          folder: 'Casbox',
-          testDrawerOnNarrow: true,
+        tester.view.physicalSize = const Size(1200, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              activeAccountProvider.overrideWithValue(
+                const AccountModel(
+                  id: '1',
+                  name: 'Ravi Kumar C',
+                  email: 'ravinew2004@bnxmail.com',
+                  avatarColor: Color(0xFF195BAC),
+                  isActive: true,
+                ),
+              ),
+            ],
+            child: MaterialApp.router(routerConfig: goRouter),
+          ),
         );
+
+        goRouter.go('/home');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        final sidebar = find.byType(Sidebar);
+        double yOf(String label) => tester.getTopLeft(
+          find.descendant(of: sidebar, matching: find.text(label)),
+        ).dy;
+
+        // Primary order: Inbox < Starred < Sent < Draft < Trash < Snoozed < More
+        expect(yOf('Inbox'), lessThan(yOf('Starred')));
+        expect(yOf('Starred'), lessThan(yOf('Sent')));
+        expect(yOf('Sent'), lessThan(yOf('Draft')));
+        expect(yOf('Draft'), lessThan(yOf('Trash')));
+        expect(yOf('Trash'), lessThan(yOf('Snoozed')));
+        expect(yOf('Snoozed'), lessThan(yOf('More')));
+
+        // Expand More -> Less and check secondary items order
+        await tester.tap(find.descendant(of: sidebar, matching: find.text('More')));
+        await tester.pump();
+
+        expect(yOf('Less'), lessThan(yOf('Scheduled')));
+        expect(yOf('Scheduled'), lessThan(yOf('Important')));
+        expect(yOf('Important'), lessThan(yOf('Spam')));
+        expect(yOf('Spam'), lessThan(yOf('All Mail')));
+        expect(yOf('All Mail'), lessThan(yOf('Archive')));
+        expect(yOf('Archive'), lessThan(yOf('Unread')));
+        expect(yOf('Unread'), lessThan(yOf('Templates')));
+        expect(yOf('Templates'), lessThan(yOf('Subscriptions')));
+        expect(yOf('Subscriptions'), lessThan(yOf('Manage Labels')));
+        expect(yOf('Manage Labels'), lessThan(yOf('Analytics')));
+        expect(yOf('Analytics'), lessThan(yOf('Mail Backup')));
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
@@ -187,6 +259,103 @@ void main() {
         await verifyNoOverflowAtSizes(tester, '/analytics');
         await verifyNoOverflowAtSizes(tester, '/storage');
         await verifyNoOverflowAtSizes(tester, '/manage-account');
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('All Mail keeps icon sidebar and zero overflow across macOS, Windows, Linux widths 360px - 1200px', (tester) async {
+      for (final platform in [
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+      ]) {
+        debugDefaultTargetPlatformOverride = platform;
+        try {
+          await verifyNoOverflowAtSizes(
+            tester,
+            '/home',
+            folder: 'All Mail',
+            verifyIconSidebarOnResize: true,
+          );
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      }
+    });
+
+    testWidgets('Web-style centered header, compact top-right icons, and All Mail right-aligned filter toolbar work interactively', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      try {
+        tester.view.physicalSize = const Size(1200, 720);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              activeAccountProvider.overrideWithValue(
+                const AccountModel(
+                  id: '1',
+                  name: 'Ravi Kumar C',
+                  email: 'ravinew2004@bnxmail.com',
+                  avatarColor: Color(0xFF195BAC),
+                  isActive: true,
+                ),
+              ),
+              emailListProvider.overrideWithValue(sampleEmails),
+            ],
+            child: MaterialApp.router(routerConfig: goRouter),
+          ),
+        );
+
+        goRouter.go('/home');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        final sidebar = find.byType(Sidebar);
+        await tester.tap(find.descendant(of: sidebar, matching: find.text('More')));
+        await tester.pump();
+        await tester.tap(find.descendant(of: sidebar, matching: find.text('All Mail')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+
+        // Top blue header: Mail | Casbox is centered (~600px on 1200px window)
+        final mailCenter = tester.getCenter(find.text('Mail')).dx;
+        final casboxCenter = tester.getCenter(find.text('Casbox')).dx;
+        final switcherCenter = (mailCenter + casboxCenter) / 2;
+        expect((switcherCenter - 600.0).abs(), lessThan(40.0));
+
+        // Top-right Search icon opens compact search bar cleanly
+        expect(find.text('Search mail...'), findsNothing);
+        await tester.tap(find.byTooltip('Search'));
+        await tester.pump();
+        expect(find.text('Search mail...'), findsOneWidget);
+
+        // All Mail toolbar: ALL MAIL (2) on left; From, To, Date, More Filters on right
+        expect(find.text('ALL MAIL (2)'), findsOneWidget);
+        expect(find.text('From'), findsOneWidget);
+        expect(find.text('To'), findsOneWidget);
+        expect(find.text('Date'), findsOneWidget);
+        expect(find.text('More Filters'), findsOneWidget);
+
+        final allMailX = tester.getTopLeft(find.text('ALL MAIL (2)')).dx;
+        final fromX = tester.getTopLeft(find.text('From')).dx;
+        final toX = tester.getTopLeft(find.text('To')).dx;
+        final dateX = tester.getTopLeft(find.text('Date')).dx;
+        final moreX = tester.getTopLeft(find.text('More Filters')).dx;
+        expect(fromX, greaterThan(allMailX));
+        expect(toX, greaterThan(fromX));
+        expect(dateX, greaterThan(toX));
+        expect(moreX, greaterThan(dateX));
+
+        // Filter via More Filters -> Unread only
+        await tester.tap(find.text('More Filters'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.text('Unread only').last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('ALL MAIL (1)'), findsOneWidget);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }

@@ -1376,11 +1376,16 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header with View All toggle
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Row(
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
                       width: 36,
@@ -1396,7 +1401,7 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Expanded(
+                    Flexible(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1421,34 +1426,33 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              InkWell(
-                onTap: () {
-                  setState(() {
-                    if (_expandedFaqIndices.length == faqs.length) {
-                      _expandedFaqIndices.clear();
-                    } else {
-                      _expandedFaqIndices.addAll(List.generate(faqs.length, (i) => i));
-                    }
-                  });
-                },
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  child: Text(
-                    _expandedFaqIndices.length == faqs.length
-                        ? 'Collapse all'
-                        : 'View all (${faqs.length})',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF2563EB),
+                InkWell(
+                  onTap: () {
+                    setState(() {
+                      if (_expandedFaqIndices.length == faqs.length) {
+                        _expandedFaqIndices.clear();
+                      } else {
+                        _expandedFaqIndices.addAll(List.generate(faqs.length, (i) => i));
+                      }
+                    });
+                  },
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    child: Text(
+                      _expandedFaqIndices.length == faqs.length
+                          ? 'Collapse all'
+                          : 'View all (${faqs.length})',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF2563EB),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 18),
 
@@ -1617,170 +1621,152 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
           const SizedBox(height: 18),
 
           // Channel Tile 1: EMAIL SUPPORT
-          InkWell(
+          _buildDirectChannelTile(
             onTap: _openEmailSupport,
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1E293B),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: const Color(0xFF334155),
-                  width: 1,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.06),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.mail_outline_rounded,
-                      color: Color(0xFF94A3B8),
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'EMAIL SUPPORT',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF94A3B8),
-                            letterSpacing: 0.8,
-                          ),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'support@beta-softnet.com',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  // "24/7 Support" Pill Badge
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF312E81).withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: const Color(0xFF4338CA).withValues(alpha: 0.5),
-                        width: 1,
-                      ),
-                    ),
-                    child: const Text(
-                      '24/7 Support',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFFA5B4FC),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            icon: Icons.mail_outline_rounded,
+            eyebrow: 'EMAIL SUPPORT',
+            value: 'support@beta-softnet.com',
+            badgeLabel: '24/7 Support',
+            badgeBgColor: const Color(0xFF312E81).withValues(alpha: 0.6),
+            badgeBorderColor: const Color(0xFF4338CA).withValues(alpha: 0.5),
+            badgeTextColor: const Color(0xFFA5B4FC),
+            badgeHorizontalPadding: 10,
           ),
           const SizedBox(height: 12),
 
           // Channel Tile 2: OFFICIAL PORTAL
-          InkWell(
+          _buildDirectChannelTile(
             onTap: _openPortal,
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1E293B),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: const Color(0xFF334155),
-                  width: 1,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.06),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.language_rounded,
-                      color: Color(0xFF94A3B8),
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'OFFICIAL PORTAL',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF94A3B8),
-                            letterSpacing: 0.8,
-                          ),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'beta-softnet.com',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  // "Visit Portal" Pill Button
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF064E3B).withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: const Color(0xFF059669).withValues(alpha: 0.5),
-                        width: 1,
-                      ),
-                    ),
-                    child: const Text(
-                      'Visit Portal',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF34D399),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            icon: Icons.language_rounded,
+            eyebrow: 'OFFICIAL PORTAL',
+            value: 'beta-softnet.com',
+            badgeLabel: 'Visit Portal',
+            badgeBgColor: const Color(0xFF064E3B).withValues(alpha: 0.4),
+            badgeBorderColor: const Color(0xFF059669).withValues(alpha: 0.5),
+            badgeTextColor: const Color(0xFF34D399),
+            badgeHorizontalPadding: 12,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildDirectChannelTile({
+    required VoidCallback onTap,
+    required IconData icon,
+    required String eyebrow,
+    required String value,
+    required String badgeLabel,
+    required Color badgeBgColor,
+    required Color badgeBorderColor,
+    required Color badgeTextColor,
+    required double badgeHorizontalPadding,
+  }) {
+    final badge = Container(
+      padding: EdgeInsets.symmetric(horizontal: badgeHorizontalPadding, vertical: 5),
+      decoration: BoxDecoration(
+        color: badgeBgColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: badgeBorderColor,
+          width: 1,
+        ),
+      ),
+      child: Text(
+        badgeLabel,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+          color: badgeTextColor,
+        ),
+      ),
+    );
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1E293B),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: const Color(0xFF334155),
+            width: 1,
+          ),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isCompact = constraints.maxWidth < 250;
+            final leadingAndText = Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.06),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    icon,
+                    color: const Color(0xFF94A3B8),
+                    size: 18,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        eyebrow,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF94A3B8),
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        value,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+
+            if (isCompact) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  leadingAndText,
+                  const SizedBox(height: 10),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 50),
+                    child: badge,
+                  ),
+                ],
+              );
+            }
+
+            return Row(
+              children: [
+                Expanded(child: leadingAndText),
+                const SizedBox(width: 8),
+                badge,
+              ],
+            );
+          },
+        ),
       ),
     );
   }

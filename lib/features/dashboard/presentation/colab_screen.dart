@@ -6660,65 +6660,135 @@ class _CasboxInteractiveWidgetState
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      contactName,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.bold,
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF0F172A),
+                              if (listWidth < 360)
+                                Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 6,
+                                  runSpacing: 2,
+                                  children: [
+                                    ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 130,
                                       ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                      child: Text(
+                                        contactName,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.bold,
+                                          color: isDark
+                                              ? Colors.white
+                                              : const Color(0xFF0F172A),
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: sentByMe
-                                          ? (isDark
-                                                ? const Color(0xFF064E3B)
-                                                : const Color(0xFFDCFCE7))
-                                          : (isDark
-                                                ? const Color(0xFF1E3A5F)
-                                                : const Color(0xFFDBEAFE)),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      sentByMe ? 'Sent' : 'Received',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w600,
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
                                         color: sentByMe
-                                            ? const Color(0xFF16A34A)
-                                            : const Color(0xFF2563EB),
+                                            ? (isDark
+                                                  ? const Color(0xFF064E3B)
+                                                  : const Color(0xFFDCFCE7))
+                                            : (isDark
+                                                  ? const Color(0xFF1E3A5F)
+                                                  : const Color(0xFFDBEAFE)),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        sentByMe ? 'Sent' : 'Received',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                          color: sentByMe
+                                              ? const Color(0xFF16A34A)
+                                              : const Color(0xFF2563EB),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    timeStr,
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      color: isDark
-                                          ? Colors.white38
-                                          : Colors.grey.shade500,
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          timeStr,
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            color: isDark
+                                                ? Colors.white38
+                                                : Colors.grey.shade500,
+                                          ),
+                                        ),
+                                        if (sentByMe) ...[
+                                          const SizedBox(width: 4),
+                                          _buildStatusTick(msg, isDark),
+                                        ],
+                                      ],
                                     ),
-                                  ),
-                                  if (sentByMe) ...[
-                                    const SizedBox(width: 4),
-                                    _buildStatusTick(msg, isDark),
                                   ],
-                                ],
-                              ),
+                                )
+                              else
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        contactName,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.bold,
+                                          color: isDark
+                                              ? Colors.white
+                                              : const Color(0xFF0F172A),
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: sentByMe
+                                            ? (isDark
+                                                  ? const Color(0xFF064E3B)
+                                                  : const Color(0xFFDCFCE7))
+                                            : (isDark
+                                                  ? const Color(0xFF1E3A5F)
+                                                  : const Color(0xFFDBEAFE)),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        sentByMe ? 'Sent' : 'Received',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                          color: sentByMe
+                                              ? const Color(0xFF16A34A)
+                                              : const Color(0xFF2563EB),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      timeStr,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        color: isDark
+                                            ? Colors.white38
+                                            : Colors.grey.shade500,
+                                      ),
+                                    ),
+                                    if (sentByMe) ...[
+                                      const SizedBox(width: 4),
+                                      _buildStatusTick(msg, isDark),
+                                    ],
+                                  ],
+                                ),
                               const SizedBox(height: 3),
                               if (isCombineTab) ...[
                                 Text(

@@ -800,11 +800,15 @@ class _ManageLabelsScreenState extends ConsumerState<ManageLabelsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                Text(
                   'Labels',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -814,10 +818,9 @@ class _ManageLabelsScreenState extends ConsumerState<ManageLabelsScreen> {
                     color: isDark ? Colors.white : const Color(0xFF1E293B),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              createButton,
-            ],
+                createButton,
+              ],
+            ),
           ),
           const SizedBox(height: 18),
 
