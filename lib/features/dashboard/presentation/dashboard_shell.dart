@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:bit_tool_module/bit_tool_module.dart';
+import '../../../core/network/token_service.dart';
 import '../../../data/app_state_provider.dart';
 import '../../../data/account_provider.dart';
 import '../../../core/constants/constants.dart';
@@ -39,8 +41,56 @@ class DashboardShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final uiState = ref.watch(appUiProvider);
+    final activeAccount = ref.watch(activeAccountProvider);
     final isDark = uiState.isDarkMode;
     final isVirtualKeyboardOpen = ref.watch(isVirtualKeyboardOpenProvider);
+
+    // Keep Bit Tool token, account, and navigation callback synchronized with host app
+    if (ref.read(bitToolTokenProvider) == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(bitToolTokenProvider.notifier).state =
+            () => TokenService.getAccessToken();
+      });
+    }
+    final currentBitToolAccount = ref.watch(bitToolActiveAccountProvider);
+    if (currentBitToolAccount.id != activeAccount.id ||
+        currentBitToolAccount.email != activeAccount.email ||
+        currentBitToolAccount.name != activeAccount.name) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(bitToolActiveAccountProvider.notifier).state =
+            BitToolHostAccount(
+              id: activeAccount.id,
+              email: activeAccount.email,
+              name: activeAccount.name,
+            );
+      });
+    }
+    if (ref.read(bitToolNavigationCallbackProvider) == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(bitToolNavigationCallbackProvider.notifier).state = (target) {
+          switch (target.toLowerCase()) {
+            case 'mail':
+            case 'bnx mail':
+              context.go('/home');
+              ref.read(appUiProvider.notifier).selectFolder('Inbox');
+              break;
+            case 'casbox':
+              context.go('/colab');
+              ref.read(appUiProvider.notifier).selectFolder('Casbox');
+              break;
+            case 'analytics':
+              context.go('/analytics');
+              break;
+            case 'storage':
+              context.go('/storage');
+              break;
+            case 'settings':
+              context.go('/settings');
+              break;
+          }
+        };
+      });
+    }
 
     final double screenWidth = MediaQuery.of(context).size.width;
     final bool isDesktopOS =
@@ -366,58 +416,53 @@ class DashboardShell extends ConsumerWidget {
                         color: isDark
                             ? BNXColors.darkBg
                             : const Color(0xFFE9F4FF),
-                        child: Row(
+                        child: Stack(
                           children: [
-                            if (!isProfile && !isManageAccount)
-                              AnimatedContainer(
-                                duration: BNXConstants.animationDurationFast,
-                                width: activeSidebarWidth,
-                                child: const Sidebar(),
-                              ),
-                            Expanded(
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Container(
-                                      margin: EdgeInsets.zero,
-                                      decoration: BoxDecoration(
-                                        color: isDark
-                                            ? BNXColors.darkSurface
-                                            : Colors.white,
-                                        borderRadius: const BorderRadius.only(
-                                          topLeft: Radius.circular(20),
-                                          bottomLeft: Radius.circular(20),
-                                        ),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Colors.black.withValues(
-                                              alpha: isDark ? 0.2 : 0.03,
-                                            ),
-                                            blurRadius: 6,
-                                            offset: const Offset(-2, 0),
-                                          ),
-                                        ],
-                                      ),
-                                      clipBehavior: Clip.antiAlias,
-                                      child: child,
-                                    ),
+                            Row(
+                              children: [
+                                if (!isProfile && !isManageAccount)
+                                  AnimatedContainer(
+                                    duration: isIconSidebar
+                                        ? Duration.zero
+                                        : BNXConstants.animationDurationFast,
+                                    width: activeSidebarWidth,
+                                    child: const Sidebar(),
                                   ),
-                                  if (showRightPanel)
-                                    _buildExpandableRightPanel(
-                                      context,
-                                      ref,
-                                      uiState,
-                                      isDark,
+                                Expanded(
+                                  child: Container(
+                                    margin: EdgeInsets.zero,
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? BNXColors.darkSurface
+                                          : Colors.white,
+                                      borderRadius: const BorderRadius.only(
+                                        topLeft: Radius.circular(20),
+                                        bottomLeft: Radius.circular(20),
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: isDark ? 0.2 : 0.03,
+                                          ),
+                                          blurRadius: 6,
+                                          offset: const Offset(-2, 0),
+                                        ),
+                                      ],
                                     ),
-                                ],
-                              ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: child,
+                                  ),
+                                ),
+                                if (isRightRailVisible && screenWidth >= 860)
+                                  const BitToolRightUtilityRail(),
+                              ],
                             ),
-                            if (isRightRailVisible)
-                              _buildRightIconRail(
-                                context,
-                                ref,
-                                uiState,
-                                isDark,
+                            if (isRightRailVisible && screenWidth < 860)
+                              const Positioned(
+                                top: 0,
+                                right: 0,
+                                bottom: 0,
+                                child: BitToolRightUtilityRail(),
                               ),
                           ],
                         ),

@@ -30,6 +30,7 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
   int _calendarAddTab = 0; // 0 = Event, 1 = Note, 2 = Reminder
 
   // Calendar form controllers
+  final TextEditingController _calSearchCtrl = TextEditingController();
   final TextEditingController _calTitleCtrl = TextEditingController();
   final TextEditingController _calDescCtrl = TextEditingController();
   final TextEditingController _calReminderTitleCtrl = TextEditingController();
@@ -38,6 +39,7 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
   TimeOfDay _calEndTime = const TimeOfDay(hour: 10, minute: 0);
   bool _calHasStartTime = false;
   bool _calHasEndTime = false;
+  String _calSelectedCategoryId = 'general';
 
   // Contact form controllers
   final TextEditingController _contactSearchController = TextEditingController();
@@ -81,6 +83,7 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
     _contactSearchController.dispose();
     _noteInputController.dispose();
     _keyboardTextController.dispose();
+    _calSearchCtrl.dispose();
     _calTitleCtrl.dispose();
     _calDescCtrl.dispose();
     _calReminderTitleCtrl.dispose();
@@ -175,6 +178,7 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
         ref.invalidate(bitToolNotesProvider);
         ref.invalidate(bitToolCalendarProvider);
         ref.invalidate(bitToolCalculatorProvider);
+        ref.invalidate(bitToolNotificationsProvider);
         ref.invalidate(bitToolConnectionProvider);
       }
     });
@@ -188,7 +192,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
     });
 
     final hasOpenPanel = _activeTool != null;
-    final panelWidth = 390.0;
+    final double screenW = MediaQuery.of(context).size.width;
+    final double panelWidth = (screenW - 68.0).clamp(240.0, 390.0);
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -304,6 +309,17 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                 tooltip: 'Weather',
                 bgColor: const Color(0xFFE0F2FE),
                 iconColor: const Color(0xFF0284C7),
+              ),
+              const SizedBox(height: 10),
+
+              // 7. Notifications Button (Rose)
+              _buildRailBoxBtn(
+                tool: 'notifications',
+                icon: LucideIcons.bell,
+                tooltip: 'Notifications',
+                bgColor: const Color(0xFFFFE4E6),
+                iconColor: const Color(0xFFE11D48),
+                badgeCount: ref.watch(bitToolNotificationsProvider).unreadCount,
               ),
 
               const Spacer(),
@@ -491,6 +507,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
         return _buildContactsPanel();
       case 'weather':
         return _buildWeatherPanel();
+      case 'notifications':
+        return _buildNotificationsPanel();
       case 'keyboard':
         return _buildKeyboardPanel();
       default:
@@ -994,6 +1012,73 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     ref.read(bitToolCalendarProvider.notifier).selectDate(date);
                   },
                 ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _calSearchCtrl,
+                  style: const TextStyle(fontSize: 12),
+                  decoration: InputDecoration(
+                    hintText: 'Search events, reminders & notes...',
+                    hintStyle: const TextStyle(fontSize: 11.5, color: Color(0xFF9CA3AF)),
+                    prefixIcon: const Icon(LucideIcons.search, size: 14, color: Color(0xFF9CA3AF)),
+                    isDense: true,
+                    filled: true,
+                    fillColor: const Color(0xFFF9FAFB),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    suffixIcon: _calSearchCtrl.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(LucideIcons.x, size: 13),
+                            onPressed: () {
+                              _calSearchCtrl.clear();
+                              ref.read(bitToolCalendarProvider.notifier).searchCalendar('');
+                            },
+                          )
+                        : null,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                    ),
+                  ),
+                  onSubmitted: (val) =>
+                      ref.read(bitToolCalendarProvider.notifier).searchCalendar(val),
+                  onChanged: (val) {
+                    if (val.trim().isEmpty) {
+                      ref.read(bitToolCalendarProvider.notifier).searchCalendar('');
+                    }
+                  },
+                ),
+                if (calendarState.searchQuery.isNotEmpty &&
+                    calendarState.searchResult != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'Search Results (${calendarState.searchResult!.events.length + calendarState.searchResult!.reminders.length})',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                      color: Color(0xFF2563EB),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  ...calendarState.searchResult!.events.map(
+                    (ev) => _buildEventTile(
+                      ev.title,
+                      '${ev.startTime.day}/${ev.startTime.month}',
+                      const Color(0xFF2563EB),
+                      description: ev.description,
+                    ),
+                  ),
+                  ...calendarState.searchResult!.reminders.map(
+                    (r) => _buildEventTile(
+                      r.title,
+                      r.date,
+                      const Color(0xFFD97706),
+                      description: r.description,
+                    ),
+                  ),
+                ],
                 const Divider(height: 20),
 
                 // Reminders
@@ -1078,6 +1163,15 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                               ],
                             ),
                           ),
+                          IconButton(
+                            icon: const Icon(LucideIcons.trash2, size: 13, color: Color(0xFFEF4444)),
+                            onPressed: () => ref
+                                .read(bitToolCalendarProvider.notifier)
+                                .deleteReminder(r.id),
+                            tooltip: 'Delete reminder',
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                          ),
                         ],
                       ),
                     );
@@ -1097,6 +1191,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     '${ev.startTime.day}/${ev.startTime.month} ${ev.startTime.hour}:${ev.startTime.minute.toString().padLeft(2, '0')}',
                     catColor,
                     description: ev.description,
+                    onDelete: () => ref
+                        .read(bitToolCalendarProvider.notifier)
+                        .deleteEvent(ev.id),
                   );
                 }),
               ],
@@ -1107,7 +1204,13 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
     );
   }
 
-  Widget _buildEventTile(String title, String date, Color color, {String? description}) {
+  Widget _buildEventTile(
+    String title,
+    String date,
+    Color color, {
+    String? description,
+    VoidCallback? onDelete,
+  }) {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -1129,6 +1232,13 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                 ),
               ),
               Text(date, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.bold)),
+              if (onDelete != null) ...[
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: onDelete,
+                  child: const Icon(LucideIcons.trash2, size: 12, color: Color(0xFFEF4444)),
+                ),
+              ],
             ],
           ),
           if (description != null && description.isNotEmpty) ...[
@@ -1422,6 +1532,13 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                                   constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
                                 ),
                               IconButton(
+                                icon: const Icon(LucideIcons.pencil, size: 13, color: Color(0xFF6B7280)),
+                                onPressed: () => _showAddContactDialog(contact: c),
+                                tooltip: 'Edit contact',
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                              ),
+                              IconButton(
                                 icon: const Icon(LucideIcons.trash2, size: 14, color: Color(0xFFEF4444)),
                                 onPressed: () {
                                   ref.read(bitToolContactsProvider.notifier).deleteContact(c.id);
@@ -1440,13 +1557,18 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
     );
   }
 
-  void _showAddContactDialog() {
-    final firstCtrl = TextEditingController();
-    final lastCtrl = TextEditingController();
-    final emailCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
-    final compCtrl = TextEditingController(text: 'CLIK BUSINESS');
-    final roleCtrl = TextEditingController();
+  void _showAddContactDialog({ContactModel? contact}) {
+    final isEdit = contact != null;
+    final firstCtrl = TextEditingController(text: contact?.firstName ?? '');
+    final lastCtrl = TextEditingController(text: contact?.lastName ?? '');
+    final emailCtrl = TextEditingController(text: contact?.email ?? '');
+    final phoneCtrl = TextEditingController(text: contact?.phone ?? '');
+    final compCtrl = TextEditingController(
+      text: (contact?.company.isNotEmpty ?? false)
+          ? contact!.company
+          : 'CLIK BUSINESS',
+    );
+    final roleCtrl = TextEditingController(text: contact?.role ?? '');
 
     showDialog(
       context: context,
@@ -1464,9 +1586,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Create New Contact',
-                    style: TextStyle(
+                  Text(
+                    isEdit ? 'Edit Contact' : 'Create New Contact',
+                    style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
                       color: Color(0xFF111827),
@@ -1613,21 +1735,46 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     onPressed: () {
                       final first = firstCtrl.text.trim();
                       if (first.isNotEmpty) {
-                        ref.read(bitToolContactsProvider.notifier).addContact(
-                              firstName: first,
-                              lastName: lastCtrl.text.trim(),
-                              email: emailCtrl.text.trim(),
-                              phone: phoneCtrl.text.trim(),
-                              company: compCtrl.text.trim().isNotEmpty ? compCtrl.text.trim() : 'CLIK BUSINESS',
-                              role: roleCtrl.text.trim(),
-                            );
+                        if (isEdit) {
+                          ref.read(bitToolContactsProvider.notifier).updateContact(
+                                id: contact.id,
+                                firstName: first,
+                                lastName: lastCtrl.text.trim(),
+                                email: emailCtrl.text.trim(),
+                                phone: phoneCtrl.text.trim(),
+                                company: compCtrl.text.trim().isNotEmpty
+                                    ? compCtrl.text.trim()
+                                    : 'CLIK BUSINESS',
+                                role: roleCtrl.text.trim(),
+                              );
+                        } else {
+                          ref.read(bitToolContactsProvider.notifier).addContact(
+                                firstName: first,
+                                lastName: lastCtrl.text.trim(),
+                                email: emailCtrl.text.trim(),
+                                phone: phoneCtrl.text.trim(),
+                                company: compCtrl.text.trim().isNotEmpty
+                                    ? compCtrl.text.trim()
+                                    : 'CLIK BUSINESS',
+                                role: roleCtrl.text.trim(),
+                              );
+                        }
                         Navigator.pop(ctx);
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Contact created successfully')),
+                          SnackBar(
+                            content: Text(
+                              isEdit
+                                  ? 'Contact updated successfully'
+                                  : 'Contact created successfully',
+                            ),
+                          ),
                         );
                       }
                     },
-                    child: const Text('Save Contact', style: TextStyle(fontWeight: FontWeight.w700)),
+                    child: Text(
+                      isEdit ? 'Update Contact' : 'Save Contact',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ],
               ),
@@ -2169,6 +2316,40 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               ),
             ),
             const SizedBox(height: 12),
+            Builder(
+              builder: (context) {
+                final categories = ref.watch(bitToolCalendarProvider).categories;
+                final items = <DropdownMenuItem<String>>[
+                  const DropdownMenuItem(value: 'general', child: Text('General')),
+                  ...categories
+                      .where((c) => c.id != 'general' && c.id.isNotEmpty)
+                      .map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))),
+                ];
+                final selectedVal = items.any((i) => i.value == _calSelectedCategoryId)
+                    ? _calSelectedCategoryId
+                    : 'general';
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Category', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+                    const SizedBox(height: 6),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedVal,
+                      isDense: true,
+                      decoration: InputDecoration(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                      ),
+                      items: items,
+                      onChanged: (v) {
+                        if (v != null) setState(() => _calSelectedCategoryId = v);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                );
+              },
+            ),
             Row(
               children: [
                 Expanded(
@@ -2289,6 +2470,7 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                           description: _calDescCtrl.text.trim(),
                           start: startDt,
                           end: endDt,
+                          categoryId: _calSelectedCategoryId,
                         );
                     setState(() => _inPanelOverlay = null);
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -2517,6 +2699,23 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
 
               final current = weather.current;
               final emoji = _getWeatherEmoji(current.weatherCode);
+              final geoAsync = ref.watch(
+                bitToolReverseGeocodeProvider(
+                  (lat: weather.latitude, lng: weather.longitude),
+                ),
+              );
+              final resolvedCity = geoAsync.valueOrNull?['city'];
+              final resolvedCountry = geoAsync.valueOrNull?['country'];
+              final displayCity = (resolvedCity != null &&
+                      resolvedCity != 'Unknown Location' &&
+                      resolvedCity.isNotEmpty)
+                  ? resolvedCity
+                  : weather.city;
+              final displayCountry = (resolvedCountry != null &&
+                      resolvedCountry != 'Unknown Region' &&
+                      resolvedCountry.isNotEmpty)
+                  ? resolvedCountry
+                  : weather.country;
 
               return SingleChildScrollView(
                 padding: const EdgeInsets.all(14),
@@ -2553,7 +2752,7 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      weather.city,
+                                      displayCity,
                                       style: const TextStyle(
                                         color: Colors.white,
                                         fontWeight: FontWeight.bold,
@@ -2561,7 +2760,7 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                                       ),
                                     ),
                                     Text(
-                                      weather.country,
+                                      displayCountry,
                                       style: const TextStyle(
                                         color: Colors.white70,
                                         fontSize: 12,
@@ -2801,6 +3000,135 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
     if (code <= 75) return '❄️';
     if (code >= 95) return '⛈️';
     return '☁️';
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // 5b. Notifications Panel (Integrated with Bit Tool Notifications API)
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  Widget _buildNotificationsPanel() {
+    final notifState = ref.watch(bitToolNotificationsProvider);
+
+    return Column(
+      children: [
+        _buildPanelHeader(
+          'Notifications',
+          LucideIcons.bell,
+          const Color(0xFFE11D48),
+          onRefresh: () =>
+              ref.read(bitToolNotificationsProvider.notifier).loadNotifications(),
+          trailingAction: notifState.unreadCount > 0
+              ? TextButton(
+                  onPressed: () => ref
+                      .read(bitToolNotificationsProvider.notifier)
+                      .markAllAsRead(),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFF2563EB),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  child: const Text(
+                    'Mark all read',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                  ),
+                )
+              : null,
+        ),
+        Expanded(
+          child: notifState.isLoading && notifState.notifications.isEmpty
+              ? const Center(child: CircularProgressIndicator())
+              : notifState.notifications.isEmpty
+                  ? const Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(LucideIcons.bellOff, size: 36, color: Color(0xFF9CA3AF)),
+                          SizedBox(height: 8),
+                          Text(
+                            'No notifications',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF6B7280),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.all(14),
+                      itemCount: notifState.notifications.length,
+                      separatorBuilder: (ctx, idx) => const SizedBox(height: 8),
+                      itemBuilder: (ctx, i) {
+                        final n = notifState.notifications[i];
+                        return InkWell(
+                          onTap: () {
+                            if (!n.isRead) {
+                              ref
+                                  .read(bitToolNotificationsProvider.notifier)
+                                  .markAsRead(n.id);
+                            }
+                          },
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: n.isRead
+                                  ? Colors.white
+                                  : const Color(0xFFFFF1F2),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: n.isRead
+                                    ? const Color(0xFFE5E7EB)
+                                    : const Color(0xFFFECDD3),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        n.title,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: n.isRead
+                                              ? FontWeight.w600
+                                              : FontWeight.w700,
+                                          color: const Color(0xFF111827),
+                                        ),
+                                      ),
+                                    ),
+                                    if (!n.isRead)
+                                      Container(
+                                        width: 7,
+                                        height: 7,
+                                        decoration: const BoxDecoration(
+                                          color: Color(0xFFE11D48),
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  n.message,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: Color(0xFF4B5563),
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+        ),
+      ],
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────────

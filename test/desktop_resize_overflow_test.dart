@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:bit_tool_module/bit_tool_module.dart';
 import 'package:flutter_bnx_mail/core/router/router.dart';
 import 'package:flutter_bnx_mail/core/widgets/sidebar.dart';
 import 'package:flutter_bnx_mail/data/app_state_provider.dart';
@@ -406,6 +407,73 @@ void main() {
         await tester.pump(const Duration(milliseconds: 250));
         expect(find.text('More Filters (1)'), findsOneWidget);
       } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('Host app integrates BitToolRightUtilityRail cleanly and avoids overflow at 1200px and 360px', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      final List<FlutterErrorDetails> errors = [];
+      final oldHandler = FlutterError.onError;
+      FlutterError.onError = (details) => errors.add(details);
+
+      try {
+        tester.view.physicalSize = const Size(1200, 720);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              bitToolTokenProvider.overrideWith(
+                (ref) => () async => 'host-test-token',
+              ),
+              activeAccountProvider.overrideWithValue(
+                const AccountModel(
+                  id: 'acc_28',
+                  name: 'Ravi Kumar C',
+                  email: 'ravinew2004@bnxmail.com',
+                  avatarColor: Color(0xFF195BAC),
+                  isActive: true,
+                ),
+              ),
+              emailListProvider.overrideWithValue(sampleEmails),
+            ],
+            child: MaterialApp.router(routerConfig: goRouter),
+          ),
+        );
+
+        goRouter.go('/home');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        // Open Bit Tool Rail from top-right header button
+        await tester.tap(find.byTooltip('Toggle Bit Tool Rail'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(BitToolRightUtilityRail), findsOneWidget);
+
+        // Switch across Bit Tool API-backed panels
+        for (final pair in [
+          ('Calculator', 'CALCULATOR'),
+          ('Calendar', 'CALENDAR'),
+          ('Contacts', 'GLOBAL CONTACTS'),
+          ('Notes', 'NOTES'),
+          ('Weather', 'WEATHER'),
+          ('Notifications', 'NOTIFICATIONS'),
+        ]) {
+          await tester.tap(find.byTooltip(pair.$1));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 200));
+          expect(find.text(pair.$2), findsOneWidget);
+        }
+
+        // Verify responsive overlay on narrow 360px window without overflow
+        tester.view.physicalSize = const Size(360, 720);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(errors, isEmpty);
+      } finally {
+        FlutterError.onError = oldHandler;
         debugDefaultTargetPlatformOverride = null;
       }
     });

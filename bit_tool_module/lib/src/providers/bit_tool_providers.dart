@@ -285,6 +285,82 @@ class BitToolContactsNotifier extends StateNotifier<ContactsState> {
     return true;
   }
 
+  Future<bool> updateContact({
+    required String id,
+    String? firstName,
+    String? lastName,
+    String? email,
+    String? phone,
+    String? company,
+    String? role,
+    String? notes,
+  }) async {
+    ContactModel updated;
+    try {
+      final module = ref.read(bitToolApiModuleProvider);
+      updated = await module.contacts.updateContact(
+        id,
+        firstName: firstName,
+        lastName: lastName,
+        email: email,
+        phone: phone,
+        company: company,
+        role: role,
+        notes: notes,
+      );
+    } catch (e) {
+      if (kDebugMode) debugPrint('[BitToolContactsNotifier] updateContact error: $e');
+      final existing = state.contacts.firstWhere(
+        (c) => c.id == id,
+        orElse: () => ContactModel(id: id, firstName: firstName ?? ''),
+      );
+      updated = ContactModel(
+        id: id,
+        firstName: firstName ?? existing.firstName,
+        lastName: lastName ?? existing.lastName,
+        email: email ?? existing.email,
+        phone: phone ?? existing.phone,
+        company: company ?? existing.company,
+        role: role ?? existing.role,
+        notes: notes ?? existing.notes,
+      );
+    }
+    if (mounted) {
+      state = state.copyWith(
+        contacts: state.contacts.map((c) => c.id == id ? updated : c).toList(),
+      );
+    }
+    return true;
+  }
+
+  Future<PaginatedContactsResult?> getPaginatedContacts({
+    int page = 1,
+    int limit = 20,
+    String? search,
+  }) async {
+    try {
+      final module = ref.read(bitToolApiModuleProvider);
+      return await module.contacts.getPaginatedContacts(
+        page: page,
+        limit: limit,
+        search: search,
+      );
+    } catch (e) {
+      if (kDebugMode) debugPrint('[BitToolContactsNotifier] getPaginatedContacts error: $e');
+      return null;
+    }
+  }
+
+  Future<ContactModel?> getContactById(String id) async {
+    try {
+      final module = ref.read(bitToolApiModuleProvider);
+      return await module.contacts.getContactById(id);
+    } catch (e) {
+      if (kDebugMode) debugPrint('[BitToolContactsNotifier] getContactById error: $e');
+      return null;
+    }
+  }
+
   Future<bool> deleteContact(String id) async {
     try {
       final module = ref.read(bitToolApiModuleProvider);
@@ -427,6 +503,16 @@ class BitToolNotesNotifier extends StateNotifier<NotesState> {
     return true;
   }
 
+  Future<NoteModel?> getNoteById(String id) async {
+    try {
+      final module = ref.read(bitToolApiModuleProvider);
+      return await module.notes.getNoteById(id);
+    } catch (e) {
+      if (kDebugMode) debugPrint('[BitToolNotesNotifier] getNoteById error: $e');
+      return null;
+    }
+  }
+
   Future<bool> deleteNote(String id) async {
     try {
       final module = ref.read(bitToolApiModuleProvider);
@@ -454,6 +540,10 @@ class CalendarState {
   final DateTime selectedDate;
   final List<CalendarEvent> events;
   final List<CalendarReminder> reminders;
+  final List<CalendarCategory> categories;
+  final List<CalendarDateNote> dateNotes;
+  final CalendarSearchResult? searchResult;
+  final String searchQuery;
   final bool isLoading;
   final String? errorMessage;
 
@@ -461,6 +551,10 @@ class CalendarState {
     required this.selectedDate,
     this.events = const [],
     this.reminders = const [],
+    this.categories = const [],
+    this.dateNotes = const [],
+    this.searchResult,
+    this.searchQuery = '',
     this.isLoading = false,
     this.errorMessage,
   });
@@ -469,6 +563,11 @@ class CalendarState {
     DateTime? selectedDate,
     List<CalendarEvent>? events,
     List<CalendarReminder>? reminders,
+    List<CalendarCategory>? categories,
+    List<CalendarDateNote>? dateNotes,
+    CalendarSearchResult? searchResult,
+    bool clearSearchResult = false,
+    String? searchQuery,
     bool? isLoading,
     String? errorMessage,
   }) {
@@ -476,6 +575,11 @@ class CalendarState {
       selectedDate: selectedDate ?? this.selectedDate,
       events: events ?? this.events,
       reminders: reminders ?? this.reminders,
+      categories: categories ?? this.categories,
+      dateNotes: dateNotes ?? this.dateNotes,
+      searchResult:
+          clearSearchResult ? null : (searchResult ?? this.searchResult),
+      searchQuery: searchQuery ?? this.searchQuery,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage,
     );
@@ -513,10 +617,22 @@ class BitToolCalendarNotifier extends StateNotifier<CalendarState> {
           '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
       final reminders = await module.calendar.getReminders(dateStr);
 
+      List<CalendarCategory> categories = state.categories;
+      try {
+        categories = await module.calendar.getCategories();
+      } catch (_) {}
+
+      List<CalendarDateNote> dateNotes = const [];
+      try {
+        dateNotes = await module.calendar.getDateNotes(dateStr);
+      } catch (_) {}
+
       if (!mounted) return;
       state = state.copyWith(
         events: events,
         reminders: reminders,
+        categories: categories,
+        dateNotes: dateNotes,
         isLoading: false,
       );
     } catch (e) {
@@ -536,12 +652,33 @@ class BitToolCalendarNotifier extends StateNotifier<CalendarState> {
     loadForMonth(date);
   }
 
+  Future<bool> createCategory({
+    required String name,
+    required String color,
+  }) async {
+    try {
+      final module = ref.read(bitToolApiModuleProvider);
+      final created = await module.calendar.createCategory(
+        name: name,
+        color: color,
+      );
+      if (mounted) {
+        state = state.copyWith(categories: [...state.categories, created]);
+      }
+      return true;
+    } catch (e) {
+      if (kDebugMode) debugPrint('[BitToolCalendarNotifier] createCategory error: $e');
+      return false;
+    }
+  }
+
   Future<bool> createEvent({
     required String title,
     required String description,
     required DateTime start,
     required DateTime end,
     String? categoryId,
+    String? location,
   }) async {
     CalendarEvent created;
     try {
@@ -552,6 +689,7 @@ class BitToolCalendarNotifier extends StateNotifier<CalendarState> {
         startTime: start,
         endTime: end,
         categoryId: categoryId ?? 'general',
+        location: location,
       );
     } catch (e) {
       created = CalendarEvent(
@@ -561,11 +699,56 @@ class BitToolCalendarNotifier extends StateNotifier<CalendarState> {
         startTime: start,
         endTime: end,
         categoryId: categoryId ?? 'general',
+        location: location ?? '',
       );
     }
     if (mounted) {
       state = state.copyWith(events: [created, ...state.events]);
     }
+    return true;
+  }
+
+  Future<bool> updateEvent(
+    String id, {
+    String? title,
+    DateTime? startTime,
+    DateTime? endTime,
+    String? categoryId,
+    String? description,
+    String? location,
+  }) async {
+    try {
+      final module = ref.read(bitToolApiModuleProvider);
+      final updated = await module.calendar.updateEvent(
+        id,
+        title: title,
+        startTime: startTime,
+        endTime: endTime,
+        categoryId: categoryId,
+        description: description,
+        location: location,
+      );
+      if (mounted) {
+        state = state.copyWith(
+          events: state.events.map((ev) => ev.id == id ? updated : ev).toList(),
+        );
+      }
+      return true;
+    } catch (e) {
+      if (kDebugMode) debugPrint('[BitToolCalendarNotifier] updateEvent error: $e');
+      return false;
+    }
+  }
+
+  Future<bool> deleteEvent(String id) async {
+    try {
+      final module = ref.read(bitToolApiModuleProvider);
+      await module.calendar.deleteEvent(id);
+    } catch (_) {}
+    if (!mounted) return true;
+    state = state.copyWith(
+      events: state.events.where((ev) => ev.id != id).toList(),
+    );
     return true;
   }
 
@@ -599,6 +782,35 @@ class BitToolCalendarNotifier extends StateNotifier<CalendarState> {
     return true;
   }
 
+  Future<bool> updateReminder(
+    String id, {
+    String? title,
+    String? date,
+    String? time,
+    String? description,
+  }) async {
+    try {
+      final module = ref.read(bitToolApiModuleProvider);
+      final updated = await module.calendar.updateReminder(
+        id,
+        title: title,
+        date: date,
+        time: time,
+        description: description,
+      );
+      if (mounted) {
+        state = state.copyWith(
+          reminders:
+              state.reminders.map((r) => r.id == id ? updated : r).toList(),
+        );
+      }
+      return true;
+    } catch (e) {
+      if (kDebugMode) debugPrint('[BitToolCalendarNotifier] updateReminder error: $e');
+      return false;
+    }
+  }
+
   Future<bool> toggleReminderComplete(String id, bool current) async {
     try {
       final module = ref.read(bitToolApiModuleProvider);
@@ -622,6 +834,75 @@ class BitToolCalendarNotifier extends StateNotifier<CalendarState> {
     );
     return true;
   }
+
+  Future<bool> deleteReminder(String id) async {
+    try {
+      final module = ref.read(bitToolApiModuleProvider);
+      await module.calendar.deleteReminder(id);
+    } catch (_) {}
+    if (!mounted) return true;
+    state = state.copyWith(
+      reminders: state.reminders.where((r) => r.id != id).toList(),
+    );
+    return true;
+  }
+
+  Future<bool> createDateNote({
+    required String title,
+    required String date,
+    required String content,
+  }) async {
+    try {
+      final module = ref.read(bitToolApiModuleProvider);
+      final created = await module.calendar.createDateNote(
+        title: title,
+        date: date,
+        content: content,
+      );
+      if (mounted) {
+        state = state.copyWith(dateNotes: [created, ...state.dateNotes]);
+      }
+      return true;
+    } catch (e) {
+      if (kDebugMode) debugPrint('[BitToolCalendarNotifier] createDateNote error: $e');
+      return false;
+    }
+  }
+
+  Future<bool> deleteDateNote(String id) async {
+    try {
+      final module = ref.read(bitToolApiModuleProvider);
+      await module.calendar.deleteDateNote(id);
+    } catch (_) {}
+    if (!mounted) return true;
+    state = state.copyWith(
+      dateNotes: state.dateNotes.where((n) => n.id != id).toList(),
+    );
+    return true;
+  }
+
+  Future<void> searchCalendar(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      if (mounted) {
+        state = state.copyWith(searchQuery: '', clearSearchResult: true);
+      }
+      return;
+    }
+    if (mounted) {
+      state = state.copyWith(searchQuery: trimmed, isLoading: true);
+    }
+    try {
+      final module = ref.read(bitToolApiModuleProvider);
+      final res = await module.calendar.searchCalendar(trimmed);
+      if (!mounted) return;
+      state = state.copyWith(searchResult: res, isLoading: false);
+    } catch (e) {
+      if (kDebugMode) debugPrint('[BitToolCalendarNotifier] searchCalendar error: $e');
+      if (!mounted) return;
+      state = state.copyWith(isLoading: false);
+    }
+  }
 }
 
 final bitToolCalendarProvider =
@@ -636,22 +917,26 @@ final bitToolCalendarProvider =
 
 class CalculatorSessionsState {
   final List<CalculatorSession> sessions;
+  final List<CompareSession> compareSessions;
   final bool isLoading;
   final String? errorMessage;
 
   const CalculatorSessionsState({
     this.sessions = const [],
+    this.compareSessions = const [],
     this.isLoading = false,
     this.errorMessage,
   });
 
   CalculatorSessionsState copyWith({
     List<CalculatorSession>? sessions,
+    List<CompareSession>? compareSessions,
     bool? isLoading,
     String? errorMessage,
   }) {
     return CalculatorSessionsState(
       sessions: sessions ?? this.sessions,
+      compareSessions: compareSessions ?? this.compareSessions,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage,
     );
@@ -662,24 +947,49 @@ class BitToolCalculatorNotifier extends StateNotifier<CalculatorSessionsState> {
   final Ref ref;
 
   BitToolCalculatorNotifier(this.ref)
-      : super(const CalculatorSessionsState(sessions: [])) {
+      : super(const CalculatorSessionsState(sessions: [], compareSessions: [])) {
     loadSessions();
   }
 
   Future<void> loadSessions() async {
     if (!mounted) return;
-    state =
-        state.copyWith(sessions: const [], isLoading: true, errorMessage: null);
+    state = state.copyWith(
+      sessions: const [],
+      compareSessions: const [],
+      isLoading: true,
+      errorMessage: null,
+    );
     try {
       final module = ref.read(bitToolApiModuleProvider);
       final list = await module.calculator.getHistory();
+      List<CompareSession> compareList = const [];
+      try {
+        compareList = await module.calculator.getCompareHistory();
+      } catch (_) {}
       if (!mounted) return;
-      state = state.copyWith(sessions: list, isLoading: false);
+      state = state.copyWith(
+        sessions: list,
+        compareSessions: compareList,
+        isLoading: false,
+      );
     } catch (e) {
       if (kDebugMode) debugPrint('[BitToolCalculatorNotifier] Error: $e');
       if (!mounted) return;
       state = state.copyWith(
-          sessions: const [], isLoading: false, errorMessage: e.toString());
+        sessions: const [],
+        isLoading: false,
+        errorMessage: e.toString(),
+      );
+    }
+  }
+
+  Future<CalculatorSession?> getSessionById(String id) async {
+    try {
+      final module = ref.read(bitToolApiModuleProvider);
+      return await module.calculator.getSessionById(id);
+    } catch (e) {
+      if (kDebugMode) debugPrint('[BitToolCalculatorNotifier] getSessionById error: $e');
+      return null;
     }
   }
 
@@ -687,12 +997,14 @@ class BitToolCalculatorNotifier extends StateNotifier<CalculatorSessionsState> {
     required String title,
     required double totalAmount,
     required List<CalculatorTapeItem> items,
+    String currency = 'INR',
   }) async {
     CalculatorSession created;
     try {
       final module = ref.read(bitToolApiModuleProvider);
       final sessionResp = await module.calculator.createSession(
         title: title,
+        currency: currency,
         applicationName: 'Cliks Business',
       );
       // Persist tape items if present
@@ -711,6 +1023,7 @@ class BitToolCalculatorNotifier extends StateNotifier<CalculatorSessionsState> {
       created = CalculatorSession(
         id: sessionResp.id,
         title: sessionResp.title.isNotEmpty ? sessionResp.title : title,
+        currency: currency,
         totalAmount: totalAmount,
         itemCount: items.isNotEmpty ? items.length : 1,
         items: items,
@@ -723,6 +1036,7 @@ class BitToolCalculatorNotifier extends StateNotifier<CalculatorSessionsState> {
       created = CalculatorSession(
         id: 'local_calc_${DateTime.now().millisecondsSinceEpoch}',
         title: title,
+        currency: currency,
         totalAmount: totalAmount,
         itemCount: items.isNotEmpty ? items.length : 1,
         items: items,
@@ -734,6 +1048,82 @@ class BitToolCalculatorNotifier extends StateNotifier<CalculatorSessionsState> {
         sessions: [created, ...state.sessions.where((s) => s.id != created.id)],
       );
     }
+    return true;
+  }
+
+  Future<bool> saveCompareSession({
+    required String title,
+    String currency = 'INR',
+    required List<CompareItem> items,
+  }) async {
+    CompareSession created;
+    try {
+      final module = ref.read(bitToolApiModuleProvider);
+      final sessionResp = await module.calculator.createCompareSession(
+        title: title,
+        currency: currency,
+      );
+      final savedItems = <CompareItem>[];
+      for (var i = 0; i < items.length; i++) {
+        final item = items[i];
+        try {
+          final persisted = await module.calculator.addCompareItem(
+            sessionId: sessionResp.id,
+            description: item.description,
+            valueA: item.valueA,
+            valueB: item.valueB,
+            qtyA: item.qtyA,
+            qtyB: item.qtyB,
+            discountA: item.discountA,
+            discountB: item.discountB,
+            sequence: i + 1,
+          );
+          savedItems.add(persisted);
+        } catch (_) {
+          savedItems.add(item);
+        }
+      }
+      created = CompareSession(
+        id: sessionResp.id,
+        title: sessionResp.title.isNotEmpty ? sessionResp.title : title,
+        mode: 'compare',
+        currency: currency,
+        items: savedItems,
+        createdAt: DateTime.now(),
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[BitToolCalculatorNotifier] saveCompareSession API error: $e');
+      }
+      created = CompareSession(
+        id: 'local_cmp_${DateTime.now().millisecondsSinceEpoch}',
+        title: title,
+        mode: 'compare',
+        currency: currency,
+        items: items,
+        createdAt: DateTime.now(),
+      );
+    }
+    if (mounted) {
+      state = state.copyWith(
+        compareSessions: [
+          created,
+          ...state.compareSessions.where((s) => s.id != created.id),
+        ],
+      );
+    }
+    return true;
+  }
+
+  Future<bool> deleteCompareSession(String id) async {
+    try {
+      final module = ref.read(bitToolApiModuleProvider);
+      await module.calculator.deleteCompareSession(id);
+    } catch (_) {}
+    if (!mounted) return true;
+    state = state.copyWith(
+      compareSessions: state.compareSessions.where((s) => s.id != id).toList(),
+    );
     return true;
   }
 
@@ -754,8 +1144,12 @@ class BitToolCalculatorNotifier extends StateNotifier<CalculatorSessionsState> {
       final module = ref.read(bitToolApiModuleProvider);
       await module.calculator.clearAllSessions();
     } catch (_) {}
+    try {
+      final module = ref.read(bitToolApiModuleProvider);
+      await module.calculator.clearCompareHistory();
+    } catch (_) {}
     if (!mounted) return true;
-    state = state.copyWith(sessions: []);
+    state = state.copyWith(sessions: const [], compareSessions: const []);
     return true;
   }
 }
@@ -828,7 +1222,7 @@ class BitToolNotificationsNotifier extends StateNotifier<NotificationsState> {
   ];
 
   BitToolNotificationsNotifier(this.ref)
-      : super(NotificationsState(notifications: _fallbackNotifications)) {
+      : super(const NotificationsState(notifications: [])) {
     loadNotifications();
   }
 
@@ -839,15 +1233,17 @@ class BitToolNotificationsNotifier extends StateNotifier<NotificationsState> {
       final module = ref.read(bitToolApiModuleProvider);
       final list = await module.notifications.getNotifications();
       if (!mounted) return;
-      if (list.isNotEmpty) {
-        state = state.copyWith(notifications: list, isLoading: false);
-      } else {
-        state = state.copyWith(isLoading: false);
-      }
+      state = state.copyWith(notifications: list, isLoading: false);
     } catch (e) {
       if (kDebugMode) debugPrint('[BitToolNotificationsNotifier] Error: $e');
       if (!mounted) return;
-      state = state.copyWith(isLoading: false, errorMessage: e.toString());
+      final shouldUseFallback = state.notifications.isEmpty;
+      state = state.copyWith(
+        notifications:
+            shouldUseFallback ? _fallbackNotifications : state.notifications,
+        isLoading: false,
+        errorMessage: e.toString(),
+      );
     }
   }
 
@@ -901,6 +1297,7 @@ final bitToolNotificationsProvider =
     StateNotifierProvider<BitToolNotificationsNotifier, NotificationsState>((
   ref,
 ) {
+  ref.watch(bitToolActiveAccountProvider);
   return BitToolNotificationsNotifier(ref);
 });
 
@@ -920,20 +1317,20 @@ final bitToolWeatherProvider = FutureProvider.autoDispose<WeatherDataModel?>((
       country: 'Tamil Nadu',
     );
   } catch (e) {
-    return WeatherDataModel(
+    return const WeatherDataModel(
       latitude: 13.1439,
       longitude: 79.9079,
       city: 'Tiruvallur',
       country: 'Tamil Nadu',
-      current: const WeatherCurrentModel(
+      current: WeatherCurrentModel(
         temperature: 31.0,
         isDay: 1,
         weatherCode: 0,
         humidity: 69,
         windSpeed: 7.2,
       ),
-      hourly: const [],
-      daily: const [],
+      hourly: [],
+      daily: [],
     );
   }
 });
@@ -1054,6 +1451,20 @@ final bitToolCityWeatherProvider = FutureProvider.autoDispose
     hourly: hourlyList,
     daily: dailyList,
   );
+});
+
+final bitToolReverseGeocodeProvider = FutureProvider.autoDispose
+    .family<Map<String, String>, ({double lat, double lng})>((ref, coords) async {
+  final module = ref.read(bitToolApiModuleProvider);
+  return await module.weather.reverseGeocode(
+    latitude: coords.lat,
+    longitude: coords.lng,
+  );
+});
+
+final bitToolCurrenciesProvider = FutureProvider<List<CurrencyItem>>((ref) async {
+  final module = ref.read(bitToolApiModuleProvider);
+  return await module.currency.getCurrencies();
 });
 
 final bitToolCurrencyRateProvider =

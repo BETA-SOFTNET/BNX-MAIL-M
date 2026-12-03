@@ -23,12 +23,34 @@ class CurrencyRateService {
     CurrencyItem(code: 'SGD', name: 'Singapore Dollar', symbol: 'S\$', countryOrRegion: 'Singapore', flag: '🇸🇬'),
   ];
 
-  /// Retrieves supported currencies.
+  /// Retrieves supported currencies (supports both Frankfurter v2 List and v1 Map formats).
   Future<List<CurrencyItem>> getCurrencies() async {
     final uri = BitToolApiConfig.currencyListUri;
     try {
       final dynamic raw = await _client.get(uri);
-      if (raw is Map<String, dynamic>) {
+      if (raw is List) {
+        final list = <CurrencyItem>[];
+        for (final item in raw) {
+          if (item is Map) {
+            final map = Map<String, dynamic>.from(item);
+            final code = (map['iso_code'] ?? map['code'] ?? '').toString().trim();
+            final name = (map['name'] ?? code).toString().trim();
+            final symbol = (map['symbol'] ?? code).toString().trim();
+            if (code.isNotEmpty) {
+              list.add(
+                CurrencyItem(
+                  code: code,
+                  name: name,
+                  symbol: symbol.isNotEmpty ? symbol : code,
+                  countryOrRegion: code,
+                  flag: '🌐',
+                ),
+              );
+            }
+          }
+        }
+        if (list.isNotEmpty) return list;
+      } else if (raw is Map<String, dynamic>) {
         final list = <CurrencyItem>[];
         raw.forEach((code, name) {
           list.add(
@@ -49,7 +71,7 @@ class CurrencyRateService {
     return defaultFallbackCurrencies;
   }
 
-  /// Fetches live exchange rate for a given base and quote currency.
+  /// Fetches live exchange rate for a given base and quote currency (supports v2 List and v1 Map).
   Future<CurrencyRate?> getExchangeRate({
     required String from,
     required String to,
@@ -78,7 +100,28 @@ class CurrencyRateService {
 
     try {
       final dynamic raw = await _client.get(uri);
-      if (raw is Map<String, dynamic>) {
+      if (raw is List && raw.isNotEmpty) {
+        for (final entry in raw) {
+          if (entry is Map) {
+            final map = Map<String, dynamic>.from(entry);
+            final quote = (map['quote'] ?? cleanTo).toString().trim().toUpperCase();
+            if (quote == cleanTo && map['rate'] is num) {
+              final rateVal = (map['rate'] as num).toDouble();
+              final dateVal =
+                  DateTime.tryParse(map['date']?.toString() ?? '') ?? DateTime.now();
+              final result = CurrencyRate(
+                base: cleanFrom,
+                quote: cleanTo,
+                rate: rateVal,
+                date: dateVal,
+                fetchedAt: DateTime.now(),
+              );
+              _rateCache[cacheKey] = result;
+              return result;
+            }
+          }
+        }
+      } else if (raw is Map<String, dynamic>) {
         final rates = raw['rates'];
         if (rates is Map && rates.containsKey(cleanTo)) {
           final rateVal = (rates[cleanTo] as num).toDouble();
