@@ -546,5 +546,157 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       }
     });
+
+    testWidgets('Custom Label view renders label pill header, filter toolbar, and row badge without overflow', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      final List<FlutterErrorDetails> errors = [];
+      final oldHandler = FlutterError.onError;
+      FlutterError.onError = (details) => errors.add(details);
+
+      try {
+        tester.view.physicalSize = const Size(1200, 720);
+        tester.view.devicePixelRatio = 1.0;
+
+        final labeledEmails = [
+          EmailModel(
+            id: '201',
+            senderName: 'Ravi Kumar',
+            senderEmail: 'ravi@bnxmail.com',
+            recipient: 'chandran123@bnxmail.com',
+            subject: 'test all inboxes',
+            body: 'wjhbdjhwebdfhj',
+            date: DateTime(2026, 8, 12, 10, 0),
+            isRead: false,
+            labels: const ['new for chandran'],
+            memberOfFolders: const {'Inbox'},
+          ),
+        ];
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              activeAccountProvider.overrideWithValue(
+                const AccountModel(
+                  id: '1',
+                  name: 'chandran123',
+                  email: 'chandran123@bnxmail.com',
+                  avatarColor: Color(0xFF195BAC),
+                  isActive: true,
+                ),
+              ),
+              emailListProvider.overrideWithValue(labeledEmails),
+            ],
+            child: MaterialApp.router(routerConfig: goRouter),
+          ),
+        );
+
+        goRouter.go('/home');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        final element = tester.element(find.byType(Sidebar));
+        ProviderScope.containerOf(element)
+            .read(appUiProvider.notifier)
+            .selectLabel('new for chandran');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        // Label header bar pill + From/To/Date/More Filters + row badge
+        expect(find.text('NEW FOR CHANDRAN (1)'), findsOneWidget);
+        expect(find.text('NEW FOR CHANDRAN'), findsOneWidget);
+        expect(find.text('From'), findsOneWidget);
+        expect(find.text('To'), findsOneWidget);
+        expect(find.text('Date'), findsOneWidget);
+        expect(find.text('More Filters'), findsOneWidget);
+
+        // Narrow resize check (520px) stays overflow-free
+        tester.view.physicalSize = const Size(520, 720);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        // Flush any background debounce timers before test finishes
+        await tester.pump(const Duration(seconds: 2));
+        expect(errors, isEmpty);
+      } finally {
+        FlutterError.onError = oldHandler;
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('Desktop Compose dialog renders Mail/Casbox web layout, maximize/restore, and footers without overflow', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      final List<FlutterErrorDetails> errors = [];
+      final oldHandler = FlutterError.onError;
+      FlutterError.onError = (details) => errors.add(details);
+
+      try {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              activeAccountProvider.overrideWithValue(
+                const AccountModel(
+                  id: '1',
+                  name: 'chandran123',
+                  email: 'chandran123@bnxmail.com',
+                  avatarColor: Color(0xFF195BAC),
+                  isActive: true,
+                ),
+              ),
+              emailListProvider.overrideWithValue(sampleEmails),
+            ],
+            child: MaterialApp.router(routerConfig: goRouter),
+          ),
+        );
+
+        goRouter.go('/home');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        // Open Compose dialog from top header button
+        await tester.tap(find.text('Compose'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        expect(find.text('Send Email'), findsOneWidget);
+        expect(find.text('Recipients'), findsOneWidget);
+        expect(find.text('Cc  Bcc'), findsOneWidget);
+        expect(find.byTooltip('Minimize'), findsOneWidget);
+        expect(find.byTooltip('Maximize'), findsOneWidget);
+        expect(find.byTooltip('Close'), findsOneWidget);
+
+        // Maximize shows wide labels (Signature, Templates, Discard)
+        await tester.tap(find.byTooltip('Maximize'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.byTooltip('Restore'), findsOneWidget);
+        expect(find.text('Signature'), findsOneWidget);
+        expect(find.text('Templates'), findsOneWidget);
+        expect(find.text('Discard'), findsOneWidget);
+
+        // Switch to Casbox tab inside Compose dialog
+        await tester.tap(find.text('Casbox').last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(
+          find.text('Chat / Casbox Recipient (Email or Username)'),
+          findsOneWidget,
+        );
+        expect(find.text('Send'), findsOneWidget);
+
+        // Restore back to normal floating dialog & verify no overflow at narrow desktop width
+        await tester.tap(find.byTooltip('Restore'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        tester.view.physicalSize = const Size(620, 720);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 2));
+        expect(errors, isEmpty);
+      } finally {
+        FlutterError.onError = oldHandler;
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
   });
 }

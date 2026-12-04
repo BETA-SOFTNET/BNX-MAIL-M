@@ -1103,7 +1103,11 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                 ),
               ),
 
-              // 5. Attachment icon (if any)
+              // 5. Custom Label pills (matching web label row badges)
+              if (!isTight && email.labels.isNotEmpty)
+                _buildDesktopCustomLabelPills(email, uiState, ref),
+
+              // 6. Attachment icon (if any)
               if (email.hasAttachment) ...[
                 const SizedBox(width: 8),
                 Icon(
@@ -1115,7 +1119,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
 
               SizedBox(width: isTight ? 8 : 16),
 
-              // 6. Right side: Date or Quick Actions on Hover
+              // 7. Right side: Date or Quick Actions on Hover
               SizedBox(
                 width: dateWidth,
                 child: Align(
@@ -1173,6 +1177,68 @@ class _EmailTileState extends ConsumerState<EmailTile> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildDesktopCustomLabelPills(
+    EmailModel email,
+    AppUiState uiState,
+    WidgetRef ref,
+  ) {
+    final customLabels = ref.watch(customLabelsProvider);
+    final pills = <Widget>[];
+    for (final rawLabel in email.labels) {
+      final norm = rawLabel.trim().toLowerCase();
+      if (norm.isEmpty || norm == 'casbox') continue;
+      final matchedIdx = customLabels.indexWhere(
+        (cl) =>
+            cl.name.trim().toLowerCase() == norm ||
+            cl.id.trim().toLowerCase() == norm,
+      );
+      if (matchedIdx == -1 &&
+          uiState.activeLabel?.trim().toLowerCase() != norm) {
+        continue;
+      }
+      final LabelModel labelModel = matchedIdx != -1
+          ? customLabels[matchedIdx]
+          : LabelModel(
+              id: norm,
+              name: rawLabel.trim(),
+              color: const Color(0xFF7C3AED),
+            );
+      pills.add(
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 132),
+          child: Container(
+            margin: const EdgeInsets.only(left: 6),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: 2.5,
+            ),
+            decoration: BoxDecoration(
+              color: labelModel.color,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              labelModel.name.toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+              ),
+            ),
+          ),
+        ),
+      );
+      if (pills.length >= 2) break;
+    }
+    if (pills.isEmpty) return const SizedBox.shrink();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: pills,
     );
   }
 }

@@ -613,23 +613,47 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
 
     // Side margins so the card floats and is differentiated from the background
     final double sideMargin = (isMobile && !isComposeRoute) ? 10.0 : 0.0;
+    final bool useDesktopWebCompose = !isMobile && (isDesktopOS || kIsWeb);
+    final bool isMaximizedDesktop =
+        useDesktopWebCompose && !isComposeRoute && status == ComposeStatus.maximized;
 
-    // On desktop (macOS/Windows/Linux) clamp the card width so it never
-    // exceeds the visible area (right padding is 72 px; add 4 px buffer).
-    final double desktopMaxW = sw < 760 ? (sw - 24.0) : (sw - 76.0);
-    final double desktopCardW = desktopMaxW < 520.0 ? desktopMaxW : 520.0;
-    final double cardW = (status == ComposeStatus.maximized || isComposeRoute)
+    // On desktop (macOS/Windows/Linux/Web) clamp the card width so it never
+    // exceeds the visible area.
+    final double desktopMaxW = sw < 760 ? (sw - 24.0) : (sw - 80.0);
+    final double targetNormalW = useDesktopWebCompose ? 540.0 : 520.0;
+    final double desktopCardW =
+        desktopMaxW < targetNormalW ? desktopMaxW : targetNormalW;
+    final double maximizedW = (sw * 0.84).clamp(420.0, 1080.0);
+    final double maximizedH = (sh * 0.84).clamp(380.0, 740.0);
+    final double cardW = isComposeRoute
         ? sw
-        : (isMobile ? sw - sideMargin * 2 : desktopCardW);
+        : (isMaximizedDesktop
+              ? maximizedW
+              : (status == ComposeStatus.maximized
+                    ? sw
+                    : (isMobile ? sw - sideMargin * 2 : desktopCardW)));
     // Compact floating card on mobile (~50% height), full only when maximised
-    final double desktopCardH = (sh - 60.0) < 500.0 ? (sh - 60.0).clamp(320.0, 500.0) : 500.0;
-    final double cardH = (status == ComposeStatus.maximized || isComposeRoute)
+    final double targetNormalH = useDesktopWebCompose ? 470.0 : 500.0;
+    final double desktopCardH = (sh - 60.0) < targetNormalH
+        ? (sh - 60.0).clamp(320.0, targetNormalH)
+        : targetNormalH;
+    final double cardH = isComposeRoute
         ? sh
-        : (isMobile ? sh * 0.50 : desktopCardH);
+        : (isMaximizedDesktop
+              ? maximizedH
+              : (status == ComposeStatus.maximized
+                    ? sh
+                    : (isMobile ? sh * 0.50 : desktopCardH)));
 
-    final br = (status == ComposeStatus.maximized || isComposeRoute)
+    final br = isComposeRoute
         ? BorderRadius.zero
-        : BorderRadius.circular(18);
+        : (isMaximizedDesktop
+              ? BorderRadius.circular(14)
+              : (status == ComposeStatus.maximized
+                    ? BorderRadius.zero
+                    : (useDesktopWebCompose
+                          ? const BorderRadius.vertical(top: Radius.circular(14))
+                          : BorderRadius.circular(18))));
 
     final card = Material(
       elevation: isComposeRoute ? 0 : 22,
@@ -639,15 +663,42 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       child: Container(
         width: cardW,
         height: cardH,
-        color: isDark ? const Color(0xFF1A2435) : Colors.white,
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1A2435) : Colors.white,
+          borderRadius: br,
+          border: useDesktopWebCompose && !isComposeRoute
+              ? Border.all(
+                  color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+                )
+              : null,
+        ),
         child: Column(
           children: [
-            _header(isDark, isComposeRoute ? ComposeStatus.maximized : status),
+            useDesktopWebCompose
+                ? _desktopHeader(
+                    isDark,
+                    isComposeRoute ? ComposeStatus.maximized : status,
+                  )
+                : _header(
+                    isDark,
+                    isComposeRoute ? ComposeStatus.maximized : status,
+                  ),
             Expanded(
               child: TabBarView(
                 controller: _tab,
                 physics: const NeverScrollableScrollPhysics(),
-                children: [_emailTab(isDark), _casboxTab(isDark)],
+                children: [
+                  _emailTab(
+                    isDark,
+                    useDesktopWebCompose: useDesktopWebCompose,
+                    cardW: cardW,
+                  ),
+                  _casboxTab(
+                    isDark,
+                    useDesktopWebCompose: useDesktopWebCompose,
+                    cardW: cardW,
+                  ),
+                ],
               ),
             ),
           ],
@@ -659,17 +710,175 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       return SafeArea(child: card);
     }
 
+    if (isMaximizedDesktop) {
+      return Container(
+        color: Colors.black.withValues(alpha: 0.12),
+        alignment: Alignment.center,
+        child: card,
+      );
+    }
+
     return Align(
       alignment: isMobile ? Alignment.bottomCenter : Alignment.bottomRight,
       child: Padding(
         padding: EdgeInsets.only(
           left: isMobile ? sideMargin : 0,
-          right: isMobile ? sideMargin : (sw < 760 ? 12 : 72),
+          right: isMobile ? sideMargin : (sw < 760 ? 12 : 76),
           bottom: useMobileBottomInset ? 80 : 0,
         ),
         child: card,
       ),
     );
+  }
+
+  Widget _desktopHeader(bool isDark, ComposeStatus status) {
+    final bool isComposeRoute = _isComposeRoute(context);
+    final bool isMax = status == ComposeStatus.maximized;
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF3F6FA),
+        border: Border(
+          bottom: BorderSide(
+            color: isDark ? Colors.white10 : const Color(0xFFE2E8F0),
+          ),
+        ),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF0F172A) : const Color(0xFFE5EAF2),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: AnimatedBuilder(
+              animation: _tab,
+              builder: (_, _) {
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _desktopSegmentedTab('Mail', 0, isDark),
+                    _desktopSegmentedTab('Casbox', 1, isDark),
+                  ],
+                );
+              },
+            ),
+          ),
+          const Spacer(),
+          if (!isComposeRoute) ...[
+            _desktopWinBtn(Icons.remove_rounded, 'Minimize', isDark, () {
+              _save();
+              ref
+                  .read(appUiProvider.notifier)
+                  .setComposeStatus(ComposeStatus.minimized);
+            }),
+            _desktopWinBtn(
+              isMax ? Icons.close_fullscreen_rounded : Icons.open_in_full_rounded,
+              isMax ? 'Restore' : 'Maximize',
+              isDark,
+              () {
+                ref.read(appUiProvider.notifier).setComposeStatus(
+                  isMax ? ComposeStatus.normal : ComposeStatus.maximized,
+                );
+              },
+            ),
+          ],
+          _desktopWinBtn(
+            Icons.close_rounded,
+            'Close',
+            isDark,
+            () => _handleCloseCompose(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _desktopSegmentedTab(String label, int index, bool isDark) {
+    final bool sel = _tab.index == index;
+    return InkWell(
+      onTap: () => setState(() => _tab.animateTo(index)),
+      borderRadius: BorderRadius.circular(6),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        decoration: BoxDecoration(
+          color: sel
+              ? (isDark ? const Color(0xFF334155) : Colors.white)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+          boxShadow: sel
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 3,
+                    offset: const Offset(0, 1),
+                  ),
+                ]
+              : null,
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: sel
+                ? (isDark ? Colors.white : const Color(0xFF195BAC))
+                : (isDark ? Colors.white60 : const Color(0xFF475569)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _desktopWinBtn(
+    IconData icon,
+    String tip,
+    bool isDark,
+    VoidCallback fn,
+  ) =>
+      Tooltip(
+        message: tip,
+        child: InkWell(
+          onTap: fn,
+          borderRadius: BorderRadius.circular(6),
+          child: SizedBox(
+            width: 28,
+            height: 28,
+            child: Icon(
+              icon,
+              size: 16,
+              color: isDark ? Colors.white70 : const Color(0xFF475569),
+            ),
+          ),
+        ),
+      );
+
+  Future<void> _handleCloseCompose() async {
+    if (_toCtrl.text.isNotEmpty ||
+        _subCtrl.text.isNotEmpty ||
+        _bodyCtrl.text.isNotEmpty) {
+      try {
+        await ref
+            .read(emailProvider.notifier)
+            .composeEmail(
+              to: _toCtrl.text,
+              subject: _subCtrl.text,
+              body: _bodyCtrl.formats.isNotEmpty
+                  ? _bodyCtrl.toHtml()
+                  : _bodyCtrl.text,
+              isHtml: _bodyCtrl.formats.isNotEmpty,
+              isDraft: true,
+              attachments: List.from(_emailFiles),
+            );
+        _dismiss(msg: 'Draft saved.');
+      } catch (e) {
+        _snack('Failed to save draft: ${e.toString()}');
+      }
+    } else {
+      _dismiss();
+    }
   }
 
   // ────────────────────────────────────────────────────────────
@@ -700,31 +909,12 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                   .read(appUiProvider.notifier)
                   .setComposeStatus(ComposeStatus.minimized);
             }),
-          _winBtn(Icons.close_rounded, 'Close', isDark, () async {
-            if (_toCtrl.text.isNotEmpty ||
-                _subCtrl.text.isNotEmpty ||
-                _bodyCtrl.text.isNotEmpty) {
-              try {
-                await ref
-                    .read(emailProvider.notifier)
-                    .composeEmail(
-                      to: _toCtrl.text,
-                      subject: _subCtrl.text,
-                      body: _bodyCtrl.formats.isNotEmpty
-                          ? _bodyCtrl.toHtml()
-                          : _bodyCtrl.text,
-                      isHtml: _bodyCtrl.formats.isNotEmpty,
-                      isDraft: true,
-                      attachments: List.from(_emailFiles),
-                    );
-                _dismiss(msg: 'Draft saved.');
-              } catch (e) {
-                _snack('Failed to save draft: ${e.toString()}');
-              }
-            } else {
-              _dismiss();
-            }
-          }),
+          _winBtn(
+            Icons.close_rounded,
+            'Close',
+            isDark,
+            () => _handleCloseCompose(),
+          ),
           const SizedBox(width: 4),
         ],
       ),
@@ -796,7 +986,11 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   // ────────────────────────────────────────────────────────────
   // EMAIL TAB
   // ────────────────────────────────────────────────────────────
-  Widget _emailTab(bool isDark) {
+  Widget _emailTab(
+    bool isDark, {
+    bool useDesktopWebCompose = false,
+    double cardW = 540,
+  }) {
     final div = isDark ? Colors.white10 : Colors.grey.shade200;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -806,6 +1000,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
           ctrl: _toCtrl,
           hint: 'Recipients',
           isDark: isDark,
+          useMutedLabel: useDesktopWebCompose,
           trailing: GestureDetector(
             onTap: () => setState(() => _showCcBcc = !_showCcBcc),
             child: Padding(
@@ -827,12 +1022,24 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         ),
         if (_showCcBcc) ...[
           Divider(height: 1, color: div),
-          _fieldRow(label: 'Cc', ctrl: _ccCtrl, hint: '', isDark: isDark),
+          _fieldRow(
+            label: 'Cc',
+            ctrl: _ccCtrl,
+            hint: '',
+            isDark: isDark,
+            useMutedLabel: useDesktopWebCompose,
+          ),
           Divider(height: 1, color: div),
-          _fieldRow(label: 'Bcc', ctrl: _bccCtrl, hint: '', isDark: isDark),
+          _fieldRow(
+            label: 'Bcc',
+            ctrl: _bccCtrl,
+            hint: '',
+            isDark: isDark,
+            useMutedLabel: useDesktopWebCompose,
+          ),
         ],
         Divider(height: 1, color: div),
-        _subjectRow(isDark),
+        _subjectRow(isDark, useMutedLabel: useDesktopWebCompose),
         Divider(height: 1, color: div),
         Expanded(
           child: _bodyArea(
@@ -844,9 +1051,14 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
           ),
         ),
         if (_emailFiles.isNotEmpty) _attachChips(isDark, _emailFiles),
-        Divider(height: 1, color: div),
-        _formatToolbar(isDark),
-        _emailFooter(isDark),
+        if (useDesktopWebCompose) ...[
+          _formatToolbar(isDark, useDesktopWebCompose: true),
+          _desktopEmailFooter(isDark, showLabels: cardW >= 640),
+        ] else ...[
+          Divider(height: 1, color: div),
+          _formatToolbar(isDark),
+          _emailFooter(isDark),
+        ],
       ],
     );
   }
@@ -854,7 +1066,11 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   // ────────────────────────────────────────────────────────────
   // CASBOX TAB
   // ────────────────────────────────────────────────────────────
-  Widget _casboxTab(bool isDark) {
+  Widget _casboxTab(
+    bool isDark, {
+    bool useDesktopWebCompose = false,
+    double cardW = 540,
+  }) {
     final div = isDark ? Colors.white10 : Colors.grey.shade200;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -862,19 +1078,31 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         _fieldRow(
           label: 'To',
           ctrl: _cbToCtrl,
-          hint: 'Casbox Contact Email',
+          hint: useDesktopWebCompose
+              ? 'Chat / Casbox Recipient (Email or Username)'
+              : 'Casbox Contact Email',
           isDark: isDark,
+          useMutedLabel: useDesktopWebCompose,
           onChanged: (v) =>
               ref.read(appUiProvider.notifier).updateComposeDraft(to: v),
         ),
         Divider(height: 1, color: div),
-        _subjectRowFor(_cbSubCtrl, isDark),
+        _subjectRowFor(
+          _cbSubCtrl,
+          isDark,
+          useMutedLabel: useDesktopWebCompose,
+        ),
         Divider(height: 1, color: div),
         Expanded(child: _bodyArea(_cbBodyCtrl, isDark)),
         if (_casboxFiles.isNotEmpty) _attachChips(isDark, _casboxFiles),
-        Divider(height: 1, color: div),
-        _formatToolbar(isDark),
-        _casboxFooter(isDark),
+        if (useDesktopWebCompose) ...[
+          _formatToolbar(isDark, useDesktopWebCompose: true),
+          _desktopCasboxFooter(isDark, showLabels: cardW >= 640),
+        ] else ...[
+          Divider(height: 1, color: div),
+          _formatToolbar(isDark),
+          _casboxFooter(isDark),
+        ],
       ],
     );
   }
@@ -887,6 +1115,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     required TextEditingController ctrl,
     required String hint,
     required bool isDark,
+    bool useMutedLabel = false,
     Widget? trailing,
     ValueChanged<String>? onChanged,
   }) {
@@ -900,8 +1129,10 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
               label,
               style: TextStyle(
                 fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: isDark ? Colors.white54 : const Color(0xFF195BAC),
+                fontWeight: useMutedLabel ? FontWeight.w600 : FontWeight.w700,
+                color: useMutedLabel
+                    ? (isDark ? Colors.white54 : const Color(0xFF64748B))
+                    : (isDark ? Colors.white54 : const Color(0xFF195BAC)),
               ),
             ),
           ),
@@ -929,16 +1160,19 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     );
   }
 
-  Widget _subjectRow(bool isDark) => _subjectRowFor(
-    _subCtrl,
-    isDark,
-    onChanged: (v) =>
-        ref.read(appUiProvider.notifier).updateComposeDraft(subject: v),
-  );
+  Widget _subjectRow(bool isDark, {bool useMutedLabel = false}) =>
+      _subjectRowFor(
+        _subCtrl,
+        isDark,
+        useMutedLabel: useMutedLabel,
+        onChanged: (v) =>
+            ref.read(appUiProvider.notifier).updateComposeDraft(subject: v),
+      );
 
   Widget _subjectRowFor(
     TextEditingController ctrl,
     bool isDark, {
+    bool useMutedLabel = false,
     ValueChanged<String>? onChanged,
   }) {
     return Padding(
@@ -949,8 +1183,10 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
             'Subject:',
             style: TextStyle(
               fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: isDark ? Colors.white54 : const Color(0xFF195BAC),
+              fontWeight: useMutedLabel ? FontWeight.w600 : FontWeight.w700,
+              color: useMutedLabel
+                  ? (isDark ? Colors.white54 : const Color(0xFF64748B))
+                  : (isDark ? Colors.white54 : const Color(0xFF195BAC)),
             ),
           ),
           const SizedBox(width: 10),
@@ -1145,14 +1381,23 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   // ────────────────────────────────────────────────────────────
   // FORMAT TOOLBAR  (fixed height 40, horizontally scrollable)
   // ────────────────────────────────────────────────────────────
-  Widget _formatToolbar(bool isDark) {
-    final bg = isDark ? const Color(0xFF0D1526) : const Color(0xFFF4F8FF);
-    final borderClr = isDark ? Colors.white10 : Colors.grey.shade200;
+  Widget _formatToolbar(bool isDark, {bool useDesktopWebCompose = false}) {
+    final bg = useDesktopWebCompose
+        ? (isDark ? const Color(0xFF0F172A) : Colors.white)
+        : (isDark ? const Color(0xFF0D1526) : const Color(0xFFF4F8FF));
+    final borderClr = isDark ? Colors.white10 : const Color(0xFFE2E8F0);
     return Container(
-      height: 48,
+      height: useDesktopWebCompose ? 40 : 48,
+      margin: useDesktopWebCompose
+          ? const EdgeInsets.fromLTRB(12, 4, 12, 4)
+          : EdgeInsets.zero,
       decoration: BoxDecoration(
         color: bg,
-        border: Border.symmetric(horizontal: BorderSide(color: borderClr)),
+        borderRadius:
+            useDesktopWebCompose ? BorderRadius.circular(8) : BorderRadius.zero,
+        border: useDesktopWebCompose
+            ? Border.all(color: borderClr)
+            : Border.symmetric(horizontal: BorderSide(color: borderClr)),
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -1332,6 +1577,242 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     margin: const EdgeInsets.symmetric(horizontal: 4),
     color: isDark ? Colors.white12 : Colors.grey.shade300,
   );
+
+  Widget _desktopEmailFooter(bool isDark, {required bool showLabels}) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+      color: isDark ? const Color(0xFF1A2435) : Colors.white,
+      child: Row(
+        children: [
+          _desktopSendEmailSplitBtn(),
+          const SizedBox(width: 10),
+          _desktopFooterActionBtn(
+            icon: Icons.attach_file_rounded,
+            tooltip: 'Attach',
+            onTap: _showAttachSheet,
+            isDark: isDark,
+          ),
+          const SizedBox(width: 4),
+          _desktopFooterActionBtn(
+            icon: Icons.edit_note_rounded,
+            label: showLabels ? 'Signature' : null,
+            tooltip: 'Signature',
+            onTap: () => _loadDefaultSignature(userTriggered: true),
+            isDark: isDark,
+          ),
+          const SizedBox(width: 4),
+          _desktopFooterActionBtn(
+            icon: Icons.description_outlined,
+            label: showLabels ? 'Templates' : null,
+            tooltip: 'Templates',
+            onTap: () => _showTemplatesDialog(isDark),
+            isDark: isDark,
+          ),
+          const Spacer(),
+          _desktopFooterActionBtn(
+            icon: Icons.delete_outline_rounded,
+            label: showLabels ? 'Discard' : null,
+            tooltip: 'Discard',
+            onTap: () => _dismiss(msg: 'Message discarded.'),
+            isDark: isDark,
+            color: const Color(0xFFEF4444),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _desktopCasboxFooter(bool isDark, {required bool showLabels}) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+      color: isDark ? const Color(0xFF1A2435) : Colors.white,
+      child: Row(
+        children: [
+          Material(
+            color: const Color(0xFF2563EB),
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
+              onTap: _send,
+              borderRadius: BorderRadius.circular(20),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Send',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    SizedBox(width: 6),
+                    Icon(Icons.send_rounded, color: Colors.white, size: 13.5),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          _desktopFooterActionBtn(
+            icon: Icons.attach_file_rounded,
+            tooltip: 'Attach',
+            onTap: _showAttachSheet,
+            isDark: isDark,
+          ),
+          const Spacer(),
+          _desktopFooterActionBtn(
+            icon: Icons.delete_outline_rounded,
+            label: showLabels ? 'Discard' : null,
+            tooltip: 'Discard',
+            onTap: () {
+              _cbToCtrl.clear();
+              _cbSubCtrl.clear();
+              _cbBodyCtrl.clear();
+              _dismiss(msg: 'Casbox draft discarded.');
+            },
+            isDark: isDark,
+            color: const Color(0xFFEF4444),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _desktopSendEmailSplitBtn() {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF2563EB),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: _send,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Send Email',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                  SizedBox(width: 6),
+                  Icon(Icons.send_rounded, color: Colors.white, size: 13.5),
+                ],
+              ),
+            ),
+          ),
+          Container(
+            width: 1,
+            height: 22,
+            color: Colors.white.withValues(alpha: 0.28),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Send options',
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            onSelected: (v) async {
+              if (v == 'draft') {
+                try {
+                  await ref
+                      .read(emailProvider.notifier)
+                      .composeEmail(
+                        to: _toCtrl.text,
+                        subject: _subCtrl.text,
+                        body: _bodyCtrl.formats.isNotEmpty
+                            ? _bodyCtrl.toHtml()
+                            : _bodyCtrl.text,
+                        isHtml: _bodyCtrl.formats.isNotEmpty,
+                        isDraft: true,
+                        attachments: List.from(_emailFiles),
+                      );
+                  _dismiss(msg: 'Saved as draft.');
+                } catch (e) {
+                  _snack('Failed to save draft: ${e.toString()}');
+                }
+              } else if (v == 'schedule') {
+                _showScheduleDialog();
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'schedule',
+                child: ListTile(
+                  leading: Icon(Icons.schedule_send_rounded),
+                  title: Text('Schedule send'),
+                  dense: true,
+                ),
+              ),
+              PopupMenuItem(
+                value: 'draft',
+                child: ListTile(
+                  leading: Icon(Icons.drafts_outlined),
+                  title: Text('Save as draft'),
+                  dense: true,
+                ),
+              ),
+            ],
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              child: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: Colors.white,
+                size: 16,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _desktopFooterActionBtn({
+    required IconData icon,
+    String? label,
+    required String tooltip,
+    required VoidCallback onTap,
+    required bool isDark,
+    Color? color,
+  }) {
+    final clr = color ?? (isDark ? Colors.white60 : const Color(0xFF475569));
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 17, color: clr),
+              if (label != null) ...[
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: clr,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   // ────────────────────────────────────────────────────────────
   // EMAIL FOOTER  (no overflow — "More" popup hides extras)

@@ -291,7 +291,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     final bool isInboxView =
         (effectiveFolder == 'Inbox' || effectiveFolder == 'Primary') &&
         uiState.activeLabel == null;
+    final bool isLabelView = uiState.activeLabel != null;
     final String activeLabelDisplayName;
+    final Color activeLabelColor;
     if (uiState.activeLabel != null) {
       final labelQuery = uiState.activeLabel!.trim().toLowerCase();
       final customLabels = ref.watch(customLabelsProvider);
@@ -302,10 +304,11 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         orElse: () => LabelModel(
           id: labelQuery,
           name: uiState.activeLabel!.trim(),
-          color: const Color(0xFF195BAC),
+          color: const Color(0xFF7C3AED),
         ),
       );
       activeLabelDisplayName = matchingLabel.name;
+      activeLabelColor = matchingLabel.color;
       final targetId = matchingLabel.id.trim().toLowerCase();
       final targetName = matchingLabel.name.trim().toLowerCase();
 
@@ -321,6 +324,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           .toList();
     } else {
       activeLabelDisplayName = '';
+      activeLabelColor = const Color(0xFF195BAC);
       if (effectiveFolder == 'All Inboxes' || effectiveFolder == 'All inboxes') {
         final allInboxesState = ref.watch(allInboxesProvider);
         if (allInboxesState.emails.isEmpty && !allInboxesState.isLoading) {
@@ -468,7 +472,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
 
     final bool isAllMailView =
         effectiveFolder == 'All Mail' && uiState.activeLabel == null;
-    if (isAllMailView) {
+    final bool isFilterToolbarView = isAllMailView || isLabelView;
+    if (isFilterToolbarView) {
       if (_allMailFromFilter != null && _allMailFromFilter!.isNotEmpty) {
         final targetFrom = _allMailFromFilter!.trim().toLowerCase();
         filtered = filtered.where((e) {
@@ -541,7 +546,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     const int pageSize = 20;
     final int serverReported =
         MailRepository.serverFolderCounts[effectiveFolder] ?? 0;
-    final bool hasActiveAllMailFilter = isAllMailView &&
+    final bool hasActiveAllMailFilter = isFilterToolbarView &&
         ((_allMailFromFilter?.isNotEmpty ?? false) ||
             (_allMailToFilter?.isNotEmpty ?? false) ||
             dateFilter.option != EmailDateFilterOption.allTime ||
@@ -596,13 +601,28 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         children: [
           // --- INBOX TAB / ACTION BAR ---
           if (isDesktopOS)
-            isAllMailView
+            isFilterToolbarView
                 ? _buildDesktopAllMailHeaderBar(
                     context: context,
                     ref: ref,
                     isDark: isDark,
                     totalCount: totalEmailCount,
                     dateFilter: dateFilter,
+                    pillText: isLabelView
+                        ? '${activeLabelDisplayName.toUpperCase()} ($totalEmailCount)'
+                        : 'ALL MAIL ($totalEmailCount)',
+                    pillColor: isLabelView
+                        ? activeLabelColor
+                        : const Color(0xFF195BAC),
+                    pillIcon: isLabelView ? Icons.label_rounded : null,
+                    refreshTooltip: isLabelView
+                        ? 'Refresh $activeLabelDisplayName'
+                        : 'Refresh All Mail',
+                    onRefresh: () {
+                      ref
+                          .read(emailProvider.notifier)
+                          .forceRefreshFolder(isLabelView ? 'All Mail' : 'All Mail');
+                    },
                   )
                 : (isInboxView
                     ? _buildDesktopEmailHeaderBar(
@@ -615,12 +635,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                     : _buildDesktopSectionHeaderBar(
                         ref: ref,
                         isDark: isDark,
-                        sectionTitle: uiState.activeLabel != null
-                            ? activeLabelDisplayName
-                            : effectiveFolder,
+                        sectionTitle: effectiveFolder,
                         totalCount: totalEmailCount,
                         effectiveFolder: effectiveFolder,
-                        isLabelView: uiState.activeLabel != null,
+                        isLabelView: false,
                       ))
           else if ((effectiveFolder == 'Inbox' ||
                   effectiveFolder == 'Primary') &&
@@ -1513,6 +1531,11 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     required bool isDark,
     required int totalCount,
     required EmailDateFilterState dateFilter,
+    String? pillText,
+    Color? pillColor,
+    IconData? pillIcon,
+    String? refreshTooltip,
+    VoidCallback? onRefresh,
   }) {
     final int extraFilterCount = (_allMailStarredOnly ? 1 : 0) +
         (_allMailHasAttachmentOnly ? 1 : 0) +
@@ -1557,27 +1580,37 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(
-            color: const Color(0xFF195BAC),
+            color: pillColor ?? const Color(0xFF195BAC),
             borderRadius: BorderRadius.circular(20),
           ),
-          child: Text(
-            'ALL MAIL ($totalCount)',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 11.5,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.3,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (pillIcon != null) ...[
+                Icon(pillIcon, size: 13.5, color: Colors.white),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                pillText ?? 'ALL MAIL ($totalCount)',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.3,
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(width: 8),
         IconButton(
           icon: const Icon(Icons.refresh_rounded, size: 19),
           color: isDark ? Colors.white70 : const Color(0xFF475569),
-          tooltip: 'Refresh All Mail',
-          onPressed: () {
-            ref.read(emailProvider.notifier).forceRefreshFolder('All Mail');
-          },
+          tooltip: refreshTooltip ?? 'Refresh All Mail',
+          onPressed: onRefresh ??
+              () {
+                ref.read(emailProvider.notifier).forceRefreshFolder('All Mail');
+              },
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
         ),

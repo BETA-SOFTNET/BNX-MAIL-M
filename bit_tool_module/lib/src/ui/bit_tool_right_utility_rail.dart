@@ -475,13 +475,15 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                   : null,
             ),
             child: ClipOval(
-              child: Transform.scale(
-                scale: 1.55,
-                child: _buildLogoImage(
-                  'beta_logo.png',
-                  width: 30,
-                  height: 30,
-                  fit: BoxFit.contain,
+              child: Center(
+                child: Transform.translate(
+                  offset: const Offset(0.15, 3.45),
+                  child: _buildLogoImage(
+                    'beta_logo.png',
+                    width: 40,
+                    height: 40,
+                    fit: BoxFit.contain,
+                  ),
                 ),
               ),
             ),
