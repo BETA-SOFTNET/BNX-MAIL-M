@@ -459,8 +459,7 @@ void main() {
           ('Calendar', 'CALENDAR'),
           ('Contacts', 'Global Contacts'),
           ('Notes', 'NOTES'),
-          ('Weather', 'WEATHER'),
-          ('Notifications', 'NOTIFICATIONS'),
+          ('Keyboard', 'KEYBOARD'),
         ]) {
           await tester.tap(find.byTooltip(pair.$1));
           await tester.pump();

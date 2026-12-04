@@ -624,16 +624,16 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Verify the rail is present with all tools
+      // Verify the rail is present with exact tools from web rail design
       expect(find.byType(BitToolRightUtilityRail), findsOneWidget);
       expect(find.byTooltip('Beta Apps'), findsOneWidget);
       expect(find.byTooltip('Calculator'), findsOneWidget);
       expect(find.byTooltip('Calendar'), findsOneWidget);
       expect(find.byTooltip('Notes'), findsOneWidget);
       expect(find.byTooltip('Contacts'), findsOneWidget);
-      expect(find.byTooltip('Weather'), findsOneWidget);
-      expect(find.byTooltip('Notifications'), findsOneWidget);
       expect(find.byTooltip('Keyboard'), findsOneWidget);
+      expect(find.byTooltip('Customize Pins'), findsOneWidget);
+      expect(find.byTooltip('Quick Note'), findsOneWidget);
       expect(find.byTooltip('Toggle Drawer'), findsOneWidget);
 
       // Verify obsolete popup menu button is GONE
@@ -679,17 +679,7 @@ void main() {
       expect(find.text('Connections'), findsOneWidget);
       expect(find.text('Global Contacts'), findsOneWidget);
 
-      // 5. Open Weather
-      await tester.tap(find.byTooltip('Weather'));
-      await tester.pumpAndSettle();
-      expect(find.text('WEATHER'), findsOneWidget);
-
-      // 5b. Open Notifications
-      await tester.tap(find.byTooltip('Notifications'));
-      await tester.pumpAndSettle();
-      expect(find.text('NOTIFICATIONS'), findsOneWidget);
-
-      // 6. Open Keyboard
+      // 5. Open Keyboard
       await tester.tap(find.byTooltip('Keyboard'));
       await tester.pumpAndSettle();
       expect(find.text('KEYBOARD'), findsOneWidget);

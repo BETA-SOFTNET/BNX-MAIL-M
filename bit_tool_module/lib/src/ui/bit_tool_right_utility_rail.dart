@@ -31,8 +31,6 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
     'contacts',
     'notes',
     'keyboard',
-    'weather',
-    'notifications',
   };
   final List<String> _recentTools = [];
   final Set<String> _favoriteApps = {};
@@ -262,9 +260,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
             ),
           ),
 
-        // Slim Pinned Vertical Utility Rail (56px width matching web images)
+        // Slim Pinned Vertical Utility Rail (60px width matching screenshot)
         Container(
-          width: 56,
+          width: 60,
           decoration: const BoxDecoration(
             color: Colors.white,
             border: Border(
@@ -277,16 +275,16 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
 
               if (_isEditingPins) ...[
                 const Padding(
-                  padding: EdgeInsets.only(bottom: 8),
+                  padding: EdgeInsets.only(bottom: 10),
                   child: Text(
                     'EDIT\nPINS',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 9,
+                      fontSize: 9.5,
                       fontWeight: FontWeight.w800,
-                      height: 1.15,
+                      height: 1.2,
                       letterSpacing: 0.4,
-                      color: Color(0xFF475569),
+                      color: Color(0xFF334155),
                     ),
                   ),
                 ),
@@ -340,11 +338,11 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                       if (_isEditingPins || _pinnedTools.contains('notes')) ...[
                         _buildRailBoxBtn(
                           tool: 'notes',
-                          icon: LucideIcons.fileText,
+                          icon: LucideIcons.squarePen,
                           tooltip: 'Notes',
-                          bgColor: const Color(0xFFFFFBEB),
+                          bgColor: const Color(0xFFFEFCE8),
                           iconColor: const Color(0xFFEAB308),
-                          borderColor: const Color(0xFFFDE68A),
+                          borderColor: const Color(0xFFFEF08A),
                           isPinned: _pinnedTools.contains('notes'),
                         ),
                         const SizedBox(height: 10),
@@ -361,31 +359,6 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                         ),
                         const SizedBox(height: 10),
                       ],
-                      if (_isEditingPins || _pinnedTools.contains('weather')) ...[
-                        _buildRailBoxBtn(
-                          tool: 'weather',
-                          icon: LucideIcons.cloudSun,
-                          tooltip: 'Weather',
-                          bgColor: const Color(0xFFF0F9FF),
-                          iconColor: const Color(0xFF0EA5E9),
-                          borderColor: const Color(0xFFBAE6FD),
-                          isPinned: _pinnedTools.contains('weather'),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                      if (_isEditingPins || _pinnedTools.contains('notifications')) ...[
-                        _buildRailBoxBtn(
-                          tool: 'notifications',
-                          icon: LucideIcons.bell,
-                          tooltip: 'Notifications',
-                          bgColor: const Color(0xFFFFF1F2),
-                          iconColor: const Color(0xFFE11D48),
-                          borderColor: const Color(0xFFFECDD3),
-                          badgeCount: ref.watch(bitToolNotificationsProvider).unreadCount,
-                          isPinned: _pinnedTools.contains('notifications'),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
 
                       if (_isEditingPins)
                         Tooltip(
@@ -394,8 +367,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                             onTap: () => setState(() => _isEditingPins = false),
                             customBorder: const CircleBorder(),
                             child: Container(
-                              width: 36,
-                              height: 36,
+                              width: 38,
+                              height: 38,
                               decoration: const BoxDecoration(
                                 color: Color(0xFF10B981),
                                 shape: BoxShape.circle,
@@ -431,19 +404,15 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               ),
 
               const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                 child: Divider(height: 1, color: Color(0xFFE5E7EB)),
               ),
 
               // Quick Note Edit Button at bottom
-              _buildRailBoxBtn(
-                tool: 'quick_note',
+              _buildBottomCircleBtn(
                 icon: LucideIcons.pencil,
                 tooltip: 'Quick Note',
-                bgColor: Colors.white,
-                iconColor: const Color(0xFF64748B),
-                borderColor: const Color(0xFFE5E7EB),
-                customTap: () {
+                onTap: () {
                   setState(() {
                     _isEditingPins = false;
                     _activeTool = 'notes';
@@ -454,14 +423,10 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               const SizedBox(height: 10),
 
               // Sliders / Toggle Drawer Button
-              _buildRailBoxBtn(
-                tool: 'settings',
+              _buildBottomCircleBtn(
                 icon: LucideIcons.slidersHorizontal,
                 tooltip: 'Toggle Drawer',
-                bgColor: Colors.white,
-                iconColor: const Color(0xFF64748B),
-                borderColor: const Color(0xFFE5E7EB),
-                customTap: () {
+                onTap: () {
                   setState(() {
                     if (_activeTool != null) {
                       _activeTool = null;
@@ -490,19 +455,19 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
         child: GestureDetector(
           onTap: () => _toggleTool('beta'),
           child: Container(
-            width: 38,
-            height: 38,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
               color: Colors.white,
               shape: BoxShape.circle,
               border: Border.all(
                 color: isActive ? const Color(0xFF3B82F6) : const Color(0xFFE5E7EB),
-                width: isActive ? 2.0 : 1.2,
+                width: isActive ? 1.8 : 1.2,
               ),
               boxShadow: isActive
                   ? [
                       BoxShadow(
-                        color: const Color(0xFF3B82F6).withValues(alpha: 0.22),
+                        color: const Color(0xFF3B82F6).withValues(alpha: 0.2),
                         blurRadius: 6,
                         offset: const Offset(0, 1),
                       ),
@@ -526,6 +491,31 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
     );
   }
 
+  Widget _buildBottomCircleBtn({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0xFFE5E7EB), width: 1.2),
+          ),
+          alignment: Alignment.center,
+          child: Icon(icon, color: const Color(0xFF64748B), size: 15),
+        ),
+      ),
+    );
+  }
+
   Widget _buildRailBoxBtn({
     required String tool,
     required IconData icon,
@@ -539,6 +529,12 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
   }) {
     final isActive = _activeTool == tool;
     final double opacity = _isEditingPins && !isPinned ? 0.45 : 1.0;
+    final Color outerRingColor = _isEditingPins
+        ? (isPinned ? iconColor : const Color(0xFFCBD5E1))
+        : (isActive ? iconColor : (borderColor ?? iconColor.withValues(alpha: 0.35)));
+    final double outerRingWidth = _isEditingPins
+        ? (isPinned ? 1.5 : 1.1)
+        : (isActive ? 1.8 : 1.1);
 
     return Tooltip(
       message: _isEditingPins
@@ -553,21 +549,19 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
             children: [
               AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
-                width: 36,
-                height: 36,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
-                  color: isActive ? bgColor.withValues(alpha: 0.95) : bgColor,
+                  color: Colors.white,
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: isActive
-                        ? iconColor
-                        : (borderColor ?? iconColor.withValues(alpha: 0.35)),
-                    width: isActive ? 1.8 : 1.2,
+                    color: outerRingColor,
+                    width: outerRingWidth,
                   ),
                   boxShadow: isActive
                       ? [
                           BoxShadow(
-                            color: iconColor.withValues(alpha: 0.22),
+                            color: iconColor.withValues(alpha: 0.2),
                             blurRadius: 6,
                             offset: const Offset(0, 2),
                           ),
@@ -575,7 +569,16 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                       : null,
                 ),
                 alignment: Alignment.center,
-                child: Icon(icon, color: iconColor, size: 17),
+                child: Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: bgColor,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(icon, color: iconColor, size: 15),
+                ),
               ),
               if (badgeCount > 0 && (!_isEditingPins || isPinned))
                 Positioned(
