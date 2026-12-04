@@ -679,7 +679,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                               ),
                               const SizedBox(height: 24),
                               const Text(
-                                'Bnx Mail',
+                                'BNXmail',
                                 style: TextStyle(
                                   fontSize: 32,
                                   fontWeight: FontWeight.bold,

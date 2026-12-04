@@ -241,6 +241,16 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       if (previous != next) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!context.mounted) return;
+          if (_isCustomizeTabsOpen ||
+              (next == 'Inbox' || next == 'Primary') &&
+                  _selectedDesktopTab != 'All') {
+            setState(() {
+              _isCustomizeTabsOpen = false;
+              if (next == 'Inbox' || next == 'Primary') {
+                _selectedDesktopTab = 'All';
+              }
+            });
+          }
           if (next == 'All Inboxes' || next == 'All inboxes') {
             ref.read(allInboxesProvider.notifier).loadAllInboxes();
           } else if ([
@@ -260,14 +270,29 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         });
       }
     });
+    ref.listen<String?>(appUiProvider.select((s) => s.activeLabel), (
+      previous,
+      next,
+    ) {
+      if (previous != next && _isCustomizeTabsOpen) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            setState(() => _isCustomizeTabsOpen = false);
+          }
+        });
+      }
+    });
 
     final int currentTabIndex = _tabController.index;
 
     // 1. FILTER EMAILS BY FOLDER / CATEGORY
     List<EmailModel> filtered = emails;
 
+    final bool isInboxView =
+        (effectiveFolder == 'Inbox' || effectiveFolder == 'Primary') &&
+        uiState.activeLabel == null;
+    final String activeLabelDisplayName;
     if (uiState.activeLabel != null) {
-      // Filter by label accurately (matching both label ID and label name)
       final labelQuery = uiState.activeLabel!.trim().toLowerCase();
       final customLabels = ref.watch(customLabelsProvider);
       final matchingLabel = customLabels.firstWhere(
@@ -276,10 +301,11 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             l.id.trim().toLowerCase() == labelQuery,
         orElse: () => LabelModel(
           id: labelQuery,
-          name: labelQuery,
+          name: uiState.activeLabel!.trim(),
           color: const Color(0xFF195BAC),
         ),
       );
+      activeLabelDisplayName = matchingLabel.name;
       final targetId = matchingLabel.id.trim().toLowerCase();
       final targetName = matchingLabel.name.trim().toLowerCase();
 
@@ -294,254 +320,33 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           )
           .toList();
     } else {
-      // Filter by folder
-      switch (effectiveFolder) {
-        case 'Important':
-          filtered = emails.where((e) => e.isStarred && !e.isTrash).toList();
-          break;
-        case 'Job Mails':
-          final jobKeywords = activeAccount.getKeywords();
-          filtered = emails.where((e) {
-            if (e.isTrash) return false;
-            final text =
-                '${e.subject} ${e.body} ${e.senderName} ${e.senderEmail}'
-                    .toLowerCase();
-            return jobKeywords.any((kw) => text.contains(kw));
-          }).toList();
-          break;
-        case 'Purchases':
+      activeLabelDisplayName = '';
+      if (effectiveFolder == 'All Inboxes' || effectiveFolder == 'All inboxes') {
+        final allInboxesState = ref.watch(allInboxesProvider);
+        if (allInboxesState.emails.isEmpty && !allInboxesState.isLoading) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              ref.read(allInboxesProvider.notifier).loadAllInboxes();
+            }
+          });
+        }
+        filtered = allInboxesState.emails
+            .where(
+              (e) => !e.isTrash && !e.isDraft && !e.isArchive && !e.isSpam,
+            )
+            .toList();
+      } else if (effectiveFolder == 'Inbox' || effectiveFolder == 'Primary') {
+        if (isDesktopOS) {
+          filtered = _filterByFolderKey(
+            emails,
+            _selectedDesktopTab == 'All' ? 'Primary' : _selectedDesktopTab,
+            activeAccount,
+          );
+        } else if (currentTabIndex == 1) {
           filtered = emails
               .where(
                 (e) =>
-                    e.labels.contains('Purchases') ||
-                    e.subject.toLowerCase().contains('payment') ||
-                    e.subject.toLowerCase().contains('order'),
-              )
-              .toList();
-          break;
-        case 'Promotions':
-          filtered = emails
-              .where(
-                (e) =>
-                    !e.isTrash &&
-                    (e.labels.contains('Promotions') ||
-                        e.subject.toLowerCase().contains('promo') ||
-                        e.subject.toLowerCase().contains('offer') ||
-                        e.subject.toLowerCase().contains('discount') ||
-                        e.subject.toLowerCase().contains('sale') ||
-                        e.subject.toLowerCase().contains('deal')),
-              )
-              .toList();
-          break;
-        case 'Social':
-          filtered = emails
-              .where(
-                (e) =>
-                    !e.isTrash &&
-                    (e.labels.contains('Social') ||
-                        e.subject.toLowerCase().contains('social') ||
-                        e.subject.toLowerCase().contains('facebook') ||
-                        e.subject.toLowerCase().contains('linkedin') ||
-                        e.subject.toLowerCase().contains('twitter') ||
-                        e.subject.toLowerCase().contains('instagram') ||
-                        e.subject.toLowerCase().contains('invite') ||
-                        e.subject.toLowerCase().contains('friend')),
-              )
-              .toList();
-          break;
-        case 'Updates':
-          filtered = emails
-              .where(
-                (e) =>
-                    !e.isTrash &&
-                    (e.labels.contains('Updates') ||
-                        e.subject.toLowerCase().contains('update') ||
-                        e.subject.toLowerCase().contains('alert') ||
-                        e.subject.toLowerCase().contains('notification') ||
-                        e.subject.toLowerCase().contains('security') ||
-                        e.subject.toLowerCase().contains('billing') ||
-                        e.subject.toLowerCase().contains('confirm')),
-              )
-              .toList();
-          break;
-        case 'All Inboxes':
-        case 'All inboxes':
-          final allInboxesState = ref.watch(allInboxesProvider);
-          if (allInboxesState.emails.isEmpty && !allInboxesState.isLoading) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) {
-                ref.read(allInboxesProvider.notifier).loadAllInboxes();
-              }
-            });
-          }
-          filtered = allInboxesState.emails
-              .where(
-                (e) => !e.isTrash && !e.isDraft && !e.isArchive && !e.isSpam,
-              )
-              .toList();
-          break;
-        case 'Outbox':
-          filtered = emails.where((e) => e.isScheduled && !e.isTrash).toList();
-          break;
-        case 'Inbox':
-        case 'Primary':
-          // Apply tab sub-filter
-          if (currentTabIndex == 0) {
-            // Primary inbox: received or self-sent emails
-            filtered = emails
-                .where(
-                  (e) =>
-                      !e.isTrash &&
-                      !e.isDraft &&
-                      !e.isScheduled &&
-                      !e.isArchive &&
-                      !e.isSpam &&
-                      !e.memberOfFolders.contains('Trash') &&
-                      !e.memberOfFolders.contains('Archive') &&
-                      !e.memberOfFolders.contains('Draft') &&
-                      !e.memberOfFolders.contains('Scheduled') &&
-                      !e.memberOfFolders.contains('Spam') &&
-                      _isIncomingOrSelf(e, activeAccount),
-                )
-                .toList();
-          } else if (currentTabIndex == 1) {
-            // Unread inbox: unread received or self-sent emails
-            filtered = emails
-                .where(
-                  (e) =>
-                      !e.isRead &&
-                      !e.isTrash &&
-                      !e.isDraft &&
-                      !e.isScheduled &&
-                      !e.isArchive &&
-                      !e.isSpam &&
-                      !e.memberOfFolders.contains('Trash') &&
-                      !e.memberOfFolders.contains('Archive') &&
-                      !e.memberOfFolders.contains('Draft') &&
-                      !e.memberOfFolders.contains('Scheduled') &&
-                      !e.memberOfFolders.contains('Spam') &&
-                      _isIncomingOrSelf(e, activeAccount),
-                )
-                .toList();
-          } else if (currentTabIndex == 2) {
-            // Sent
-            filtered = emails
-                .where((e) => _isSentEmail(e, activeAccount))
-                .toList();
-          } else if (currentTabIndex == 3) {
-            // Draft
-            filtered = emails
-                .where(
-                  (e) =>
-                      (e.isDraft || e.memberOfFolders.contains('Draft')) &&
-                      !e.isScheduled &&
-                      !e.memberOfFolders.contains('Scheduled') &&
-                      !e.isTrash &&
-                      !e.memberOfFolders.contains('Trash'),
-                )
-                .toList();
-          }
-          break;
-        case 'Starred':
-          filtered = emails
-              .where(
-                (e) =>
-                    (e.isStarred || e.memberOfFolders.contains('Starred')) &&
-                    !e.isTrash &&
-                    !e.memberOfFolders.contains('Trash'),
-              )
-              .toList();
-          break;
-        case 'Snoozed':
-          filtered = emails
-              .where(
-                (e) =>
-                    (e.isSnoozed || e.memberOfFolders.contains('Snoozed')) &&
-                    !e.isTrash &&
-                    !e.memberOfFolders.contains('Trash'),
-              )
-              .toList();
-          break;
-        case 'Sent':
-          filtered = emails
-              .where((e) => _isSentEmail(e, activeAccount))
-              .toList();
-          break;
-        case 'Draft':
-          filtered = emails
-              .where(
-                (e) =>
-                    (e.isDraft || e.memberOfFolders.contains('Draft')) &&
-                    !e.isScheduled &&
-                    !e.memberOfFolders.contains('Scheduled') &&
-                    !e.isTrash &&
-                    !e.memberOfFolders.contains('Trash'),
-              )
-              .toList();
-          break;
-        case 'Trash':
-          filtered = emails
-              .where((e) => e.isTrash || e.memberOfFolders.contains('Trash'))
-              .toList();
-          break;
-        case 'Archive':
-          filtered = emails
-              .where(
-                (e) =>
-                    (e.isArchive || e.memberOfFolders.contains('Archive')) &&
-                    !e.isTrash &&
-                    !e.memberOfFolders.contains('Trash'),
-              )
-              .toList();
-          break;
-        case 'Scheduled':
-          filtered = emails
-              .where(
-                (e) =>
-                    (e.isScheduled ||
-                        e.memberOfFolders.contains('Scheduled')) &&
-                    !e.isTrash &&
-                    !e.memberOfFolders.contains('Trash'),
-              )
-              .toList();
-          break;
-        case 'Spam':
-          filtered = emails
-              .where(
-                (e) =>
-                    (e.isSpam || e.memberOfFolders.contains('Spam')) &&
-                    !e.isTrash &&
-                    !e.memberOfFolders.contains('Trash'),
-              )
-              .toList();
-          break;
-        case 'All Mail':
-          filtered = emails.where((e) => !e.isTrash).toList();
-          break;
-        case 'Templates':
-          filtered = emails
-              .where(
-                (e) =>
-                    e.labels.contains('Templates') ||
-                    e.subject.toLowerCase().contains('template'),
-              )
-              .toList();
-          break;
-        case 'Subscriptions':
-          filtered = emails
-              .where(
-                (e) =>
-                    e.senderEmail.contains('newsletter') ||
-                    e.senderEmail.contains('digest') ||
-                    e.senderEmail.contains('noreply'),
-              )
-              .toList();
-          break;
-        default:
-          // Default to Primary Inbox filtering: exclude draft, trash, archive, scheduled, spam
-          filtered = emails
-              .where(
-                (e) =>
+                    !e.isRead &&
                     !e.isTrash &&
                     !e.isDraft &&
                     !e.isScheduled &&
@@ -555,6 +360,15 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                     _isIncomingOrSelf(e, activeAccount),
               )
               .toList();
+        } else if (currentTabIndex == 2) {
+          filtered = _filterByFolderKey(emails, 'Sent', activeAccount);
+        } else if (currentTabIndex == 3) {
+          filtered = _filterByFolderKey(emails, 'Draft', activeAccount);
+        } else {
+          filtered = _filterByFolderKey(emails, 'Primary', activeAccount);
+        }
+      } else {
+        filtered = _filterByFolderKey(emails, effectiveFolder, activeAccount);
       }
     }
 
@@ -734,10 +548,13 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             _allMailReadStatus != 'all' ||
             _allMailHasAttachmentOnly ||
             _allMailStarredOnly);
+    final bool hasActiveInboxSubTab =
+        isInboxView && isDesktopOS && _selectedDesktopTab != 'All';
     final int totalEmailCount = (serverReported > filtered.length &&
             uiState.searchQuery.isEmpty &&
             uiState.activeLabel == null &&
-            !hasActiveAllMailFilter)
+            !hasActiveAllMailFilter &&
+            !hasActiveInboxSubTab)
         ? serverReported
         : filtered.length;
     final int maxAvailablePages = filtered.isEmpty
@@ -787,13 +604,24 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                     totalCount: totalEmailCount,
                     dateFilter: dateFilter,
                   )
-                : _buildDesktopEmailHeaderBar(
-                    context,
-                    ref,
-                    uiState,
-                    isDark,
-                    filtered,
-                  )
+                : (isInboxView
+                    ? _buildDesktopEmailHeaderBar(
+                        context,
+                        ref,
+                        uiState,
+                        isDark,
+                        filtered,
+                      )
+                    : _buildDesktopSectionHeaderBar(
+                        ref: ref,
+                        isDark: isDark,
+                        sectionTitle: uiState.activeLabel != null
+                            ? activeLabelDisplayName
+                            : effectiveFolder,
+                        totalCount: totalEmailCount,
+                        effectiveFolder: effectiveFolder,
+                        isLabelView: uiState.activeLabel != null,
+                      ))
           else if ((effectiveFolder == 'Inbox' ||
                   effectiveFolder == 'Primary') &&
               uiState.activeLabel == null &&
@@ -1141,7 +969,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         ? Stack(
             children: [
               mainBody,
-              if (_isCustomizeTabsOpen) ...[
+              if (isInboxView && _isCustomizeTabsOpen) ...[
                 Positioned.fill(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
@@ -1356,13 +1184,14 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                             onTap: () {
                               setState(() {
                                 _selectedDesktopTab = key;
+                                _isCustomizeTabsOpen = false;
                               });
-                              if (key == 'All') {
-                                ref.read(appUiProvider.notifier).selectFolder('Inbox');
-                              } else if (key == 'Drafts') {
-                                ref.read(appUiProvider.notifier).selectFolder('Draft');
-                              } else {
-                                ref.read(appUiProvider.notifier).selectFolder(key);
+                              if (key == 'Promotions' ||
+                                  key == 'Social' ||
+                                  key == 'Updates') {
+                                ref
+                                    .read(emailProvider.notifier)
+                                    .fetchCategory(key.toLowerCase());
                               }
                             },
                             child: Container(
@@ -1416,6 +1245,266 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         ],
       ),
     );
+  }
+
+  Widget _buildDesktopSectionHeaderBar({
+    required WidgetRef ref,
+    required bool isDark,
+    required String sectionTitle,
+    required int totalCount,
+    required String effectiveFolder,
+    required bool isLabelView,
+  }) {
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      decoration: BoxDecoration(
+        color: isDark ? BNXColors.darkBg : Colors.white,
+        border: Border(
+          bottom: BorderSide(
+            color: isDark ? BNXColors.darkBorder : const Color(0xFFF1F5F9),
+            width: 1,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    sectionTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                  ),
+                ),
+                if (totalCount > 0) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    '($totalCount)',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded, size: 19),
+            color: isDark ? Colors.white70 : const Color(0xFF475569),
+            tooltip: 'Refresh $sectionTitle',
+            onPressed: () {
+              if (isLabelView) {
+                ref.read(emailProvider.notifier).forceRefreshFolder('All Mail');
+              } else if (effectiveFolder == 'All Inboxes' ||
+                  effectiveFolder == 'All inboxes') {
+                ref
+                    .read(allInboxesProvider.notifier)
+                    .loadAllInboxes(forceRefresh: true);
+              } else {
+                ref
+                    .read(emailProvider.notifier)
+                    .forceRefreshFolder(effectiveFolder);
+              }
+            },
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<EmailModel> _filterByFolderKey(
+    List<EmailModel> emails,
+    String folderKey,
+    AccountModel activeAccount,
+  ) {
+    switch (folderKey) {
+      case 'Important':
+        return emails.where((e) => e.isStarred && !e.isTrash).toList();
+      case 'Job':
+      case 'Job Mails':
+        final jobKeywords = activeAccount.getKeywords();
+        return emails.where((e) {
+          if (e.isTrash) return false;
+          final text =
+              '${e.subject} ${e.body} ${e.senderName} ${e.senderEmail}'
+                  .toLowerCase();
+          return jobKeywords.any((kw) => text.contains(kw));
+        }).toList();
+      case 'Purchases':
+        return emails
+            .where(
+              (e) =>
+                  e.labels.contains('Purchases') ||
+                  e.subject.toLowerCase().contains('payment') ||
+                  e.subject.toLowerCase().contains('order'),
+            )
+            .toList();
+      case 'Promotions':
+        return emails
+            .where(
+              (e) =>
+                  !e.isTrash &&
+                  (e.labels.contains('Promotions') ||
+                      e.subject.toLowerCase().contains('promo') ||
+                      e.subject.toLowerCase().contains('offer') ||
+                      e.subject.toLowerCase().contains('discount') ||
+                      e.subject.toLowerCase().contains('sale') ||
+                      e.subject.toLowerCase().contains('deal')),
+            )
+            .toList();
+      case 'Social':
+        return emails
+            .where(
+              (e) =>
+                  !e.isTrash &&
+                  (e.labels.contains('Social') ||
+                      e.subject.toLowerCase().contains('social') ||
+                      e.subject.toLowerCase().contains('facebook') ||
+                      e.subject.toLowerCase().contains('linkedin') ||
+                      e.subject.toLowerCase().contains('twitter') ||
+                      e.subject.toLowerCase().contains('instagram') ||
+                      e.subject.toLowerCase().contains('invite') ||
+                      e.subject.toLowerCase().contains('friend')),
+            )
+            .toList();
+      case 'Updates':
+        return emails
+            .where(
+              (e) =>
+                  !e.isTrash &&
+                  (e.labels.contains('Updates') ||
+                      e.subject.toLowerCase().contains('update') ||
+                      e.subject.toLowerCase().contains('alert') ||
+                      e.subject.toLowerCase().contains('notification') ||
+                      e.subject.toLowerCase().contains('security') ||
+                      e.subject.toLowerCase().contains('billing') ||
+                      e.subject.toLowerCase().contains('confirm')),
+            )
+            .toList();
+      case 'Outbox':
+        return emails.where((e) => e.isScheduled && !e.isTrash).toList();
+      case 'Starred':
+        return emails
+            .where(
+              (e) =>
+                  (e.isStarred || e.memberOfFolders.contains('Starred')) &&
+                  !e.isTrash &&
+                  !e.memberOfFolders.contains('Trash'),
+            )
+            .toList();
+      case 'Snoozed':
+        return emails
+            .where(
+              (e) =>
+                  (e.isSnoozed || e.memberOfFolders.contains('Snoozed')) &&
+                  !e.isTrash &&
+                  !e.memberOfFolders.contains('Trash'),
+            )
+            .toList();
+      case 'Sent':
+        return emails.where((e) => _isSentEmail(e, activeAccount)).toList();
+      case 'Draft':
+      case 'Drafts':
+        return emails
+            .where(
+              (e) =>
+                  (e.isDraft || e.memberOfFolders.contains('Draft')) &&
+                  !e.isScheduled &&
+                  !e.memberOfFolders.contains('Scheduled') &&
+                  !e.isTrash &&
+                  !e.memberOfFolders.contains('Trash'),
+            )
+            .toList();
+      case 'Trash':
+        return emails
+            .where((e) => e.isTrash || e.memberOfFolders.contains('Trash'))
+            .toList();
+      case 'Archive':
+        return emails
+            .where(
+              (e) =>
+                  (e.isArchive || e.memberOfFolders.contains('Archive')) &&
+                  !e.isTrash &&
+                  !e.memberOfFolders.contains('Trash'),
+            )
+            .toList();
+      case 'Scheduled':
+        return emails
+            .where(
+              (e) =>
+                  (e.isScheduled || e.memberOfFolders.contains('Scheduled')) &&
+                  !e.isTrash &&
+                  !e.memberOfFolders.contains('Trash'),
+            )
+            .toList();
+      case 'Spam':
+        return emails
+            .where(
+              (e) =>
+                  (e.isSpam || e.memberOfFolders.contains('Spam')) &&
+                  !e.isTrash &&
+                  !e.memberOfFolders.contains('Trash'),
+            )
+            .toList();
+      case 'Unread':
+        return emails
+            .where(
+              (e) =>
+                  !e.isRead &&
+                  !e.isTrash &&
+                  !e.memberOfFolders.contains('Trash'),
+            )
+            .toList();
+      case 'All Mail':
+        return emails.where((e) => !e.isTrash).toList();
+      case 'Templates':
+        return emails
+            .where(
+              (e) =>
+                  e.labels.contains('Templates') ||
+                  e.subject.toLowerCase().contains('template'),
+            )
+            .toList();
+      case 'Subscriptions':
+        return emails
+            .where(
+              (e) =>
+                  e.senderEmail.contains('newsletter') ||
+                  e.senderEmail.contains('digest') ||
+                  e.senderEmail.contains('noreply'),
+            )
+            .toList();
+      default:
+        return emails
+            .where(
+              (e) =>
+                  !e.isTrash &&
+                  !e.isDraft &&
+                  !e.isScheduled &&
+                  !e.isArchive &&
+                  !e.isSpam &&
+                  !e.memberOfFolders.contains('Trash') &&
+                  !e.memberOfFolders.contains('Archive') &&
+                  !e.memberOfFolders.contains('Draft') &&
+                  !e.memberOfFolders.contains('Scheduled') &&
+                  !e.memberOfFolders.contains('Spam') &&
+                  _isIncomingOrSelf(e, activeAccount),
+            )
+            .toList();
+    }
   }
 
   Widget _buildDesktopAllMailHeaderBar({

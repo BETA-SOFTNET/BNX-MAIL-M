@@ -67,6 +67,7 @@ flutter:
     - assets/bit_tool_logo.png
     - assets/bnx_mail_logo.png
     - assets/beta_logo.jpg
+    - assets/beta_logo.png
     - assets/cliks_logo.png
     - assets/cliks_business_img.png
     - lib/standalone_macos_storage/assets/

@@ -70,7 +70,7 @@ class _MainAppState extends ConsumerState<MainApp> {
     });
 
     return MaterialApp.router(
-      title: 'Bnx Mail',
+      title: 'BNXmail',
       debugShowCheckedModeBanner: false,
       themeMode: uiState.isDarkMode ? ThemeMode.dark : ThemeMode.light,
       theme: BNXTheme.lightTheme,

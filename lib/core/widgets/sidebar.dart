@@ -478,7 +478,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                           ),
                           const SizedBox(width: 12),
                           const Text(
-                            'Bnx Mail',
+                            'BNXmail',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 23,
@@ -687,7 +687,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                               const SizedBox(width: 12),
                               const Expanded(
                                 child: Text(
-                                  'Bnx Mail',
+                                  'BNXmail',
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontSize: 23,
@@ -905,7 +905,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                         const SizedBox(width: 10),
                         const Expanded(
                           child: Text(
-                            'Bnx Mail',
+                            'BNXmail',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 17,

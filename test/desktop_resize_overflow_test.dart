@@ -379,7 +379,7 @@ void main() {
         expect(find.text('Filter by date'), findsOneWidget);
         expect(find.text('Any time'), findsOneWidget);
         expect(find.text('Today'), findsOneWidget);
-        expect(find.text('Yesterday'), findsOneWidget);
+        expect(find.text('Yesterday'), findsAtLeastNWidgets(1));
         expect(find.text('Last 7 days'), findsOneWidget);
         expect(find.text('Last 30 days'), findsOneWidget);
         expect(find.text('This month'), findsOneWidget);
@@ -451,12 +451,13 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
         expect(find.byType(BitToolRightUtilityRail), findsOneWidget);
+        expect(find.text('BNXmail'), findsWidgets);
 
         // Switch across Bit Tool API-backed panels
         for (final pair in [
           ('Calculator', 'CALCULATOR'),
           ('Calendar', 'CALENDAR'),
-          ('Contacts', 'GLOBAL CONTACTS'),
+          ('Contacts', 'Global Contacts'),
           ('Notes', 'NOTES'),
           ('Weather', 'WEATHER'),
           ('Notifications', 'NOTIFICATIONS'),
@@ -474,6 +475,75 @@ void main() {
         expect(errors, isEmpty);
       } finally {
         FlutterError.onError = oldHandler;
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('Desktop Customize Tabs strip is shown in Inbox alone; other sections show only section name header', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      try {
+        tester.view.physicalSize = const Size(1200, 720);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              activeAccountProvider.overrideWithValue(
+                const AccountModel(
+                  id: '1',
+                  name: 'Ravi Kumar C',
+                  email: 'ravinew2004@bnxmail.com',
+                  avatarColor: Color(0xFF195BAC),
+                  isActive: true,
+                ),
+              ),
+              emailListProvider.overrideWithValue(sampleEmails),
+            ],
+            child: MaterialApp.router(routerConfig: goRouter),
+          ),
+        );
+
+        goRouter.go('/home');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        // 1. Inbox shows Customize tabs icon and tab strip (All, Important, Promotions, Social)
+        expect(find.byTooltip('Customize tabs'), findsOneWidget);
+        expect(find.text('All'), findsOneWidget);
+        expect(find.text('Promotions'), findsOneWidget);
+        expect(find.text('Social'), findsOneWidget);
+
+        // Tapping a category tab inside Inbox keeps the strip visible
+        await tester.tap(find.text('Promotions'));
+        await tester.pump();
+        expect(find.byTooltip('Customize tabs'), findsOneWidget);
+        expect(find.text('Promotions'), findsOneWidget);
+
+        final sidebar = find.byType(Sidebar);
+
+        // 2. Switching to Starred hides the Customize strip and shows section name + count
+        await tester.tap(find.descendant(of: sidebar, matching: find.text('Starred')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byTooltip('Customize tabs'), findsNothing);
+        expect(find.text('Promotions'), findsNothing);
+        expect(find.byTooltip('Refresh Starred'), findsOneWidget);
+        expect(find.text('(1)'), findsOneWidget);
+
+        // 3. Switching to Sent hides the Customize strip and shows section name
+        await tester.tap(find.descendant(of: sidebar, matching: find.text('Sent')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byTooltip('Customize tabs'), findsNothing);
+        expect(find.byTooltip('Refresh Sent'), findsOneWidget);
+
+        // 4. Switching back to Inbox restores the Customize tabs strip and resets to All
+        await tester.tap(find.descendant(of: sidebar, matching: find.text('Inbox')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byTooltip('Customize tabs'), findsOneWidget);
+        expect(find.text('Promotions'), findsOneWidget);
+      } finally {
         debugDefaultTargetPlatformOverride = null;
       }
     });

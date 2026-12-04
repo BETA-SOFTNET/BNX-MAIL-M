@@ -1,4 +1,4 @@
-Right-Side Bit Tool API Documentation & Analysis
+# Right-Side Bit Tool API Documentation & Analysis
 
 Scope: Complete technical analysis of all APIs backing the Right-Side Bit Tool Utility Rail (MacOSRightUtilityRail, BetaCalculator, bit_tool_provider.dart, and bit_tool_api_module).
 Project Impact: Read-only analysis document (no project source files modified).
@@ -74,11 +74,11 @@ Every panel header displays a Bit Tool Cloud status pill powered by the User Pro
 4.1 User Profile / Connection Status API
 Base URL: <https://api.bnxmail.com/api>
 Provider / Service: bitToolConnectionProvider → UserProfileApiService
-Used in: Panel header connection badge (Bit Tool Cloud: <email>) across all right-side panels.
+Used in: Panel header connection badge (`Bit Tool Cloud: <email>`) across all right-side panels.
 
 1) Get Current Authenticated User Profile
 Method & Endpoint: GET <https://api.bnxmail.com/api/users/me>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Input (Request): No body or query parameters.
 Example Output (200 OK):
 json
@@ -114,7 +114,7 @@ Saving a tape (_saveToHistory in BetaCalculator) first calls POST /sessions (app
 Currency conversion inside BetaCalculator (INR/USD) currently uses a local static constant (_usdRate = 83.5), while bitToolCurrencyRateProvider exposes live Frankfurter rates in the provider layer.
 1) Get Calculator History
 Method & Endpoint: GET <https://api.bit-tool.com/api/calculator/history>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (panel init & header Refresh button)
 Input: None
 Example Output (200 OK):
@@ -157,13 +157,13 @@ json
 }
 1) Get Cross-App Calculator History (Fallback)
 Method & Endpoint: GET <https://api.bit-tool.com/api/calculator/history/all>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (automatic fallback when GET /history is empty)
 Input: None
 Example Output (200 OK): Same array/envelope format of CalculatorSession objects as GET /history.
 1) Create Calculator Session
 Method & Endpoint: POST <https://api.bit-tool.com/api/calculator/sessions>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes
 Example Input:
 json
@@ -191,7 +191,7 @@ json
 }
 1) Add Tape Item to Session
 Method & Endpoint: POST <https://api.bit-tool.com/api/calculator/sessions/:sessionId/items>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (called sequentially for each TapeEntry after POST /sessions)
 Example Input:
 json
@@ -219,7 +219,7 @@ json
 }
 1) Delete Single Calculator Session
 Method & Endpoint: DELETE <https://api.bit-tool.com/api/calculator/sessions/:id>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (trash icon on each tape archive card)
 Input: Path parameter id (e.g., sess_901).
 Example Output (200 OK):
@@ -230,7 +230,7 @@ json
 }
 1) Clear All Calculator Sessions
 Method & Endpoint: DELETE <https://api.bit-tool.com/api/calculator/sessions>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (CLEAR ALL button in TAPE ARCHIVES)
 Input: None
 Example Output (200 OK):
@@ -264,7 +264,7 @@ Note tab routes to bitToolNotesProvider.createNote(...) → Notes API (POST <htt
 
 1) Get Month Events
 Method & Endpoint: GET <https://api.bit-tool.com/api/calendar/events/month?year={YYYY}&month={MM}>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (month is zero-padded, e.g., year=2026&month=12)
 Example Input URL: GET <https://api.bit-tool.com/api/calendar/events/month?year=2026&month=12>
 Example Output (200 OK):
@@ -287,7 +287,7 @@ json
 }
 2) Create Calendar Event
 Method & Endpoint: POST <https://api.bit-tool.com/api/calendar/events>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (Save event button in Calendar modal)
 Example Input:
 json
@@ -315,7 +315,7 @@ json
 }
 3) Get Reminders for Date
 Method & Endpoint: GET <https://api.bit-tool.com/api/calendar/reminders?date={YYYY-MM-DD}>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (loadForMonth / selectDate)
 Example Input URL: GET <https://api.bit-tool.com/api/calendar/reminders?date=2026-12-03>
 Example Output (200 OK):
@@ -336,7 +336,7 @@ json
 }
 4) Create Reminder
 Method & Endpoint: POST <https://api.bit-tool.com/api/calendar/reminders>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (Save Reminder button in Calendar modal)
 Example Input:
 json
@@ -362,7 +362,7 @@ json
 }
 5) Mark Reminder as Completed
 Method & Endpoint: PUT <https://api.bit-tool.com/api/calendar/reminders/:id/complete>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (circle checkbox icon on reminder card)
 Input: Path parameter id (e.g., rem_55), empty body.
 Example Output (200 OK):
@@ -400,7 +400,7 @@ Searching in the Contacts drawer filters locally via ContactsState.filteredConta
 POST /add sends both structured fields (firstName, lastName, phone, company, role) and legacy compatibility keys (name, phonenumber). If company is empty in the UI modal, the UI defaults it to "CLIK BUSINESS".
 7) Get All Contacts
 Method & Endpoint: GET <https://api.bit-tool.com/api/contacts/get-all?offset={int}&limit={int}>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (initial load & refresh)
 Example Input URL: GET <https://api.bit-tool.com/api/contacts/get-all?offset=0&limit=100>
 Example Output (200 OK):
@@ -430,7 +430,7 @@ json
 }
 8) Create Contact
 Method & Endpoint: POST <https://api.bit-tool.com/api/contacts/add>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (Save Contact button in Contacts modal)
 Example Input:
 json
@@ -462,7 +462,7 @@ json
 }
 9) Delete Contact
 Method & Endpoint: DELETE <https://api.bit-tool.com/api/contacts/delete/:id>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (delete button on contact row)
 Input: Path parameter id (e.g., cnt_202).
 Example Output (200 OK):
@@ -484,7 +484,7 @@ loadNotes() calls GET <https://api.bit-tool.com/api/notes?allApps=true>.
 Creating a note from either the Notes panel or the Calendar modal's Note tab triggers POST /create with applicationName: "Cliks Business" and default color "#FEF3C7" if omitted.
 11) Get All Notes
 Method & Endpoint: GET <https://api.bit-tool.com/api/notes?allApps=true>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (panel init & refresh)
 Example Input URL: GET <https://api.bit-tool.com/api/notes?allApps=true>
 Example Output (200 OK):
@@ -510,7 +510,7 @@ json
 }
 12) Create Note
 Method & Endpoint: POST <https://api.bit-tool.com/api/notes/create>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (Save Note button in Notes modal and Calendar modal)
 Example Input:
 json
@@ -539,7 +539,7 @@ json
 }
 13) Update Note
 Method & Endpoint: PUT <https://api.bit-tool.com/api/notes/update/:id>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (edit note dialog)
 Example Input:
 json
@@ -565,7 +565,7 @@ json
 }
 14) Delete Note
 Method & Endpoint: DELETE <https://api.bit-tool.com/api/notes/delete/:id>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Active in UI: Yes (delete icon on note card)
 Input: Path parameter id (e.g., note_302).
 Example Output (200 OK):
@@ -576,7 +576,7 @@ json
 }
 15) Get Single Note by ID (Module Only)
 Method & Endpoint: GET <https://api.bit-tool.com/api/notes/:id>
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Example Output (200 OK): Same single-note data object shown above.
 4.6 Weather & Geocoding API (Public Third-Party)
 Base URLs:
@@ -642,7 +642,7 @@ While not directly triggered by a button on MacOSRightUtilityRail, bitToolApiMod
 5.1 Notifications API
 Base URL: <https://api.bit-tool.com/api>
 Provider / Service: bitToolNotificationsProvider → NotificationsApiService
-Auth: Authorization: Bearer <token>
+Auth: `Authorization: Bearer <token>`
 Endpoint Description Example Input Example Output (200 OK)
 GET /notifications Fetch user notifications (None) {"data": [{"id": "notif-1", "title": "Tax Compliance Update", "message": "GSTR-3B due in 3 days", "isRead": false, "type": "tax", "createdAt": "2026-12-03T09:00:00.000Z"}]}
 PUT /notifications/:id/read Mark single notification read (Empty body) {"success": true, "message": "Marked as read"}

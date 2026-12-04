@@ -639,6 +639,19 @@ void main() {
       // Verify obsolete popup menu button is GONE
       expect(find.byTooltip('More Utilities'), findsNothing);
 
+      // Verify default BETA panel layout & Customize Pins mode
+      expect(find.text('BETA'), findsOneWidget);
+      expect(find.text('No recent apps'), findsOneWidget);
+      expect(find.text('BNXmail'), findsOneWidget);
+      expect(find.text('BETA LABS RELEASE'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Customize Pins'));
+      await tester.pumpAndSettle();
+      expect(find.text('EDIT\nPINS'), findsOneWidget);
+      await tester.tap(find.byTooltip('Finish Editing Pins'));
+      await tester.pumpAndSettle();
+      expect(find.text('EDIT\nPINS'), findsNothing);
+
       // 1. Open Calculator (history should be collapsed initially)
       await tester.tap(find.byTooltip('Calculator'));
       await tester.pumpAndSettle();
@@ -663,7 +676,8 @@ void main() {
       // 4. Open Contacts
       await tester.tap(find.byTooltip('Contacts'));
       await tester.pumpAndSettle();
-      expect(find.text('GLOBAL CONTACTS'), findsOneWidget);
+      expect(find.text('Connections'), findsOneWidget);
+      expect(find.text('Global Contacts'), findsOneWidget);
 
       // 5. Open Weather
       await tester.tap(find.byTooltip('Weather'));

@@ -20,10 +20,22 @@ class BitToolRightUtilityRail extends ConsumerStatefulWidget {
 }
 
 class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRail> {
-  // Currently open panel: null, 'beta', 'calculator', 'calendar', 'notes', 'contacts', 'weather', 'keyboard'
+  // Currently open panel: null, 'beta', 'calculator', 'calendar', 'notes', 'contacts', 'weather', 'notifications', 'keyboard'
   String? _activeTool;
-  int _betaTab = 0; // 0 = FAVORITES, 1 = RECENT
+  int _betaTab = 1; // 0 = FAVORITES, 1 = RECENT (RECENT active by default matching web)
   int _betaBaseType = 0; // 0 = PUBLIC, 1 = BUSINESS
+  bool _isEditingPins = false;
+  final Set<String> _pinnedTools = {
+    'calendar',
+    'calculator',
+    'contacts',
+    'notes',
+    'keyboard',
+    'weather',
+    'notifications',
+  };
+  final List<String> _recentTools = [];
+  final Set<String> _favoriteApps = {};
 
   // In-Drawer Overlay Modal State ('add_calendar', null)
   String? _inPanelOverlay;
@@ -122,7 +134,7 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
     BoxFit fit = BoxFit.contain,
     Color? color,
   }) {
-    String cleanName = fileName.replaceAll(' ', '');
+    final String cleanName = fileName.replaceAll(' ', '');
     return Image.asset(
       'packages/bit_tool_module/assets/images/$cleanName',
       width: width,
@@ -131,14 +143,14 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
       color: color,
       errorBuilder: (ctx, err, stack) {
         return Image.asset(
-          'assets/images/$cleanName',
+          'assets/$cleanName',
           width: width,
           height: height,
           fit: fit,
           color: color,
           errorBuilder: (ctx2, err2, stack2) {
             return Image.asset(
-              'assets/icons_images_reference/$cleanName',
+              'assets/images/$cleanName',
               width: width,
               height: height,
               fit: fit,
@@ -161,10 +173,25 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
 
   void _toggleTool(String tool) {
     setState(() {
+      if (_isEditingPins && tool != 'beta') {
+        if (_pinnedTools.contains(tool)) {
+          _pinnedTools.remove(tool);
+        } else {
+          _pinnedTools.add(tool);
+        }
+        return;
+      }
       if (_activeTool == tool) {
         _activeTool = null;
       } else {
         _activeTool = tool;
+        if (tool != 'beta') {
+          _recentTools.remove(tool);
+          _recentTools.insert(0, tool);
+          if (_recentTools.length > 4) {
+            _recentTools.removeLast();
+          }
+        }
       }
     });
   }
@@ -235,9 +262,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
             ),
           ),
 
-        // Slim Pinned Vertical Utility Rail (54px width)
+        // Slim Pinned Vertical Utility Rail (56px width matching web images)
         Container(
-          width: 54,
+          width: 56,
           decoration: const BoxDecoration(
             color: Colors.white,
             border: Border(
@@ -248,105 +275,192 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
             children: [
               const SizedBox(height: 12),
 
-              // 0. Beta Apps Button ('B' Squircle matching Image 3)
-              _buildBetaRailButton(),
-              const SizedBox(height: 10),
+              if (_isEditingPins) ...[
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'EDIT\nPINS',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      height: 1.15,
+                      letterSpacing: 0.4,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                ),
+              ] else ...[
+                // 0. Beta Apps Button using assets/beta_logo.png
+                _buildBetaRailButton(),
+                const SizedBox(height: 10),
+              ],
 
-              // 1. Calendar Button (Amber - Matching Image 3)
-              _buildRailBoxBtn(
-                tool: 'calendar',
-                icon: LucideIcons.calendar,
-                tooltip: 'Calendar',
-                bgColor: const Color(0xFFFEF3C7),
-                iconColor: const Color(0xFFD97706),
+              Expanded(
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: Column(
+                    children: [
+                      if (_isEditingPins || _pinnedTools.contains('calendar')) ...[
+                        _buildRailBoxBtn(
+                          tool: 'calendar',
+                          icon: LucideIcons.calendar,
+                          tooltip: 'Calendar',
+                          bgColor: const Color(0xFFFFFBEB),
+                          iconColor: const Color(0xFFF59E0B),
+                          borderColor: const Color(0xFFFDE68A),
+                          isPinned: _pinnedTools.contains('calendar'),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      if (_isEditingPins || _pinnedTools.contains('calculator')) ...[
+                        _buildRailBoxBtn(
+                          tool: 'calculator',
+                          icon: LucideIcons.calculator,
+                          tooltip: 'Calculator',
+                          bgColor: const Color(0xFFECFDF5),
+                          iconColor: const Color(0xFF10B981),
+                          borderColor: const Color(0xFFA7F3D0),
+                          isPinned: _pinnedTools.contains('calculator'),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      if (_isEditingPins || _pinnedTools.contains('contacts')) ...[
+                        _buildRailBoxBtn(
+                          tool: 'contacts',
+                          icon: LucideIcons.users,
+                          tooltip: 'Contacts',
+                          bgColor: const Color(0xFFEFF6FF),
+                          iconColor: const Color(0xFF2563EB),
+                          borderColor: const Color(0xFFBFDBFE),
+                          isPinned: _pinnedTools.contains('contacts'),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      if (_isEditingPins || _pinnedTools.contains('notes')) ...[
+                        _buildRailBoxBtn(
+                          tool: 'notes',
+                          icon: LucideIcons.fileText,
+                          tooltip: 'Notes',
+                          bgColor: const Color(0xFFFFFBEB),
+                          iconColor: const Color(0xFFEAB308),
+                          borderColor: const Color(0xFFFDE68A),
+                          isPinned: _pinnedTools.contains('notes'),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      if (_isEditingPins || _pinnedTools.contains('keyboard')) ...[
+                        _buildRailBoxBtn(
+                          tool: 'keyboard',
+                          icon: LucideIcons.keyboard,
+                          tooltip: 'Keyboard',
+                          bgColor: const Color(0xFFEEF2FF),
+                          iconColor: const Color(0xFF6366F1),
+                          borderColor: const Color(0xFFC7D2FE),
+                          isPinned: _pinnedTools.contains('keyboard'),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      if (_isEditingPins || _pinnedTools.contains('weather')) ...[
+                        _buildRailBoxBtn(
+                          tool: 'weather',
+                          icon: LucideIcons.cloudSun,
+                          tooltip: 'Weather',
+                          bgColor: const Color(0xFFF0F9FF),
+                          iconColor: const Color(0xFF0EA5E9),
+                          borderColor: const Color(0xFFBAE6FD),
+                          isPinned: _pinnedTools.contains('weather'),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      if (_isEditingPins || _pinnedTools.contains('notifications')) ...[
+                        _buildRailBoxBtn(
+                          tool: 'notifications',
+                          icon: LucideIcons.bell,
+                          tooltip: 'Notifications',
+                          bgColor: const Color(0xFFFFF1F2),
+                          iconColor: const Color(0xFFE11D48),
+                          borderColor: const Color(0xFFFECDD3),
+                          badgeCount: ref.watch(bitToolNotificationsProvider).unreadCount,
+                          isPinned: _pinnedTools.contains('notifications'),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+
+                      if (_isEditingPins)
+                        Tooltip(
+                          message: 'Finish Editing Pins',
+                          child: InkWell(
+                            onTap: () => setState(() => _isEditingPins = false),
+                            customBorder: const CircleBorder(),
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFF10B981),
+                                shape: BoxShape.circle,
+                              ),
+                              alignment: Alignment.center,
+                              child: const Icon(Icons.check, color: Colors.white, size: 18),
+                            ),
+                          ),
+                        )
+                      else
+                        Tooltip(
+                          message: 'Customize Pins',
+                          child: InkWell(
+                            onTap: () => setState(() => _isEditingPins = true),
+                            customBorder: const CircleBorder(),
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: const Color(0xFFCBD5E1), width: 1.2),
+                              ),
+                              alignment: Alignment.center,
+                              child: const Icon(LucideIcons.plus, color: Color(0xFF64748B), size: 17),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
+                ),
               ),
-              const SizedBox(height: 10),
 
-              // 2. Calculator Button (Green - Matching Image 3)
-              _buildRailBoxBtn(
-                tool: 'calculator',
-                icon: LucideIcons.calculator,
-                tooltip: 'Calculator',
-                bgColor: const Color(0xFFD1FAE5),
-                iconColor: const Color(0xFF059669),
-              ),
-              const SizedBox(height: 10),
-
-              // 3. Contacts Button (Blue - Matching Image 3)
-              _buildRailBoxBtn(
-                tool: 'contacts',
-                icon: LucideIcons.contact,
-                tooltip: 'Contacts',
-                bgColor: const Color(0xFFDBEAFE),
-                iconColor: const Color(0xFF2563EB),
-              ),
-              const SizedBox(height: 10),
-
-              // 4. Keyboard Button (Purple - Matching Image 1/3)
-              _buildRailBoxBtn(
-                tool: 'keyboard',
-                icon: LucideIcons.keyboard,
-                tooltip: 'Keyboard',
-                bgColor: const Color(0xFFEDE9FE),
-                iconColor: const Color(0xFF6366F1),
-              ),
-              const SizedBox(height: 10),
-
-              // 5. Notes Button (Pink - Matching Image 3)
-              _buildRailBoxBtn(
-                tool: 'notes',
-                icon: LucideIcons.stickyNote,
-                tooltip: 'Notes',
-                bgColor: const Color(0xFFFCE7F3),
-                iconColor: const Color(0xFFDB2777),
-              ),
-              const SizedBox(height: 10),
-
-              // 6. Weather Button (Sky Blue)
-              _buildRailBoxBtn(
-                tool: 'weather',
-                icon: LucideIcons.cloudSun,
-                tooltip: 'Weather',
-                bgColor: const Color(0xFFE0F2FE),
-                iconColor: const Color(0xFF0284C7),
-              ),
-              const SizedBox(height: 10),
-
-              // 7. Notifications Button (Rose)
-              _buildRailBoxBtn(
-                tool: 'notifications',
-                icon: LucideIcons.bell,
-                tooltip: 'Notifications',
-                bgColor: const Color(0xFFFFE4E6),
-                iconColor: const Color(0xFFE11D48),
-                badgeCount: ref.watch(bitToolNotificationsProvider).unreadCount,
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                child: Divider(height: 1, color: Color(0xFFE5E7EB)),
               ),
 
-              const Spacer(),
-
-              // Quick Compose / Note Edit Button at bottom (Matching Image 3)
+              // Quick Note Edit Button at bottom
               _buildRailBoxBtn(
                 tool: 'quick_note',
-                icon: LucideIcons.squarePen,
+                icon: LucideIcons.pencil,
                 tooltip: 'Quick Note',
                 bgColor: Colors.white,
-                iconColor: const Color(0xFF6B7280),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
+                iconColor: const Color(0xFF64748B),
+                borderColor: const Color(0xFFE5E7EB),
                 customTap: () {
-                  setState(() => _activeTool = 'notes');
+                  setState(() {
+                    _isEditingPins = false;
+                    _activeTool = 'notes';
+                  });
                   _showAddNoteDialog();
                 },
               ),
               const SizedBox(height: 10),
 
-              // Sliders / Toggle Drawer Button (Matching Image 3)
+              // Sliders / Toggle Drawer Button
               _buildRailBoxBtn(
                 tool: 'settings',
                 icon: LucideIcons.slidersHorizontal,
                 tooltip: 'Toggle Drawer',
                 bgColor: Colors.white,
-                iconColor: const Color(0xFF6B7280),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
+                iconColor: const Color(0xFF64748B),
+                borderColor: const Color(0xFFE5E7EB),
                 customTap: () {
                   setState(() {
                     if (_activeTool != null) {
@@ -380,27 +494,30 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
             height: 38,
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(10),
+              shape: BoxShape.circle,
               border: Border.all(
-                color: isActive ? const Color(0xFF059669) : const Color(0xFF34D399),
-                width: isActive ? 2.0 : 1.5,
+                color: isActive ? const Color(0xFF3B82F6) : const Color(0xFFE5E7EB),
+                width: isActive ? 2.0 : 1.2,
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                  blurRadius: 4,
-                  offset: const Offset(0, 1),
-                ),
-              ],
+              boxShadow: isActive
+                  ? [
+                      BoxShadow(
+                        color: const Color(0xFF3B82F6).withValues(alpha: 0.22),
+                        blurRadius: 6,
+                        offset: const Offset(0, 1),
+                      ),
+                    ]
+                  : null,
             ),
-            alignment: Alignment.center,
-            child: const Text(
-              'B',
-              style: TextStyle(
-                color: Color(0xFF065F46),
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
-                fontFamily: 'sans-serif',
+            child: ClipOval(
+              child: Transform.scale(
+                scale: 1.55,
+                child: _buildLogoImage(
+                  'beta_logo.png',
+                  width: 30,
+                  height: 30,
+                  fit: BoxFit.contain,
+                ),
               ),
             ),
           ),
@@ -415,69 +532,77 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
     required String tooltip,
     required Color bgColor,
     required Color iconColor,
-    Border? border,
+    Color? borderColor,
     VoidCallback? customTap,
     int badgeCount = 0,
+    bool isPinned = true,
   }) {
     final isActive = _activeTool == tool;
+    final double opacity = _isEditingPins && !isPinned ? 0.45 : 1.0;
 
     return Tooltip(
-      message: tooltip,
+      message: _isEditingPins
+          ? (isPinned ? 'Unpin $tooltip' : 'Pin $tooltip')
+          : tooltip,
       child: GestureDetector(
         onTap: customTap ?? () => _toggleTool(tool),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: isActive ? bgColor.withValues(alpha: 0.9) : bgColor,
-                borderRadius: BorderRadius.circular(10),
-                border: border ??
-                    Border.all(
-                      color: isActive ? iconColor : Colors.transparent,
-                      width: 1.5,
-                    ),
-                boxShadow: isActive
-                    ? [
-                        BoxShadow(
-                          color: iconColor.withValues(alpha: 0.2),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
-                        ),
-                      ]
-                    : null,
-              ),
-              alignment: Alignment.center,
-              child: Icon(icon, color: iconColor, size: 18),
-            ),
-            if (badgeCount > 0)
-              Positioned(
-                top: -3,
-                right: -3,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEF4444),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.white, width: 1.5),
+        child: Opacity(
+          opacity: opacity,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: isActive ? bgColor.withValues(alpha: 0.95) : bgColor,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isActive
+                        ? iconColor
+                        : (borderColor ?? iconColor.withValues(alpha: 0.35)),
+                    width: isActive ? 1.8 : 1.2,
                   ),
-                  constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                  alignment: Alignment.center,
-                  child: Text(
-                    badgeCount > 9 ? '9+' : '$badgeCount',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 8,
-                      fontWeight: FontWeight.bold,
-                      height: 1,
+                  boxShadow: isActive
+                      ? [
+                          BoxShadow(
+                            color: iconColor.withValues(alpha: 0.22),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ]
+                      : null,
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, color: iconColor, size: 17),
+              ),
+              if (badgeCount > 0 && (!_isEditingPins || isPinned))
+                Positioned(
+                  top: -3,
+                  right: -3,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEF4444),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white, width: 1.5),
+                    ),
+                    constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                    alignment: Alignment.center,
+                    child: Text(
+                      badgeCount > 9 ? '9+' : '$badgeCount',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 8,
+                        fontWeight: FontWeight.bold,
+                        height: 1,
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -516,12 +641,64 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
     }
   }
 
-  // --- Beta Drawer Panel (Matching Image 3 Target Design) ---
+  // --- Beta Drawer Panel (Matching Web BETA Design) ---
 
   Widget _buildBetaPanel() {
+    final List<Widget> baseTiles = _betaBaseType == 0
+        ? [
+            _buildBaseAppTile(
+              name: 'Cliks',
+              iconWidget: _buildLogoImage('cliks_logo.png', width: 28, height: 28),
+              onTap: () => _launchWebUrl('https://cliks.co.in'),
+            ),
+            _buildBaseAppTile(
+              name: 'BNXmail',
+              iconWidget: _buildLogoImage('bnx_mail_logo.png', width: 28, height: 28),
+              onTap: () => _launchWebUrl('https://mail.bnxmail.com'),
+            ),
+            _buildBaseAppTile(
+              name: 'Bit-Tool',
+              iconWidget: _buildLogoImage('bit_tool_logo.png', width: 28, height: 28),
+              onTap: () => _toggleTool('calculator'),
+            ),
+            _buildBaseAppTile(
+              name: 'B2Auth',
+              iconWidget: const Icon(LucideIcons.shieldCheck, color: Color(0xFF1E293B), size: 26),
+              onTap: () => _launchWebUrl('https://b2auth.com'),
+            ),
+            _buildBaseAppTile(
+              name: 'CliksBusiness',
+              iconWidget: _buildLogoImage('cliks_business_img.png', width: 28, height: 28),
+              onTap: () {
+                final nav = ref.read(bitToolNavigationCallbackProvider);
+                if (nav != null) nav('dashboard');
+              },
+            ),
+          ]
+        : [
+            _buildBaseAppTile(
+              name: 'CliksBusiness',
+              iconWidget: _buildLogoImage('cliks_business_img.png', width: 28, height: 28),
+              onTap: () {
+                final nav = ref.read(bitToolNavigationCallbackProvider);
+                if (nav != null) nav('dashboard');
+              },
+            ),
+            _buildBaseAppTile(
+              name: 'BNXmail',
+              iconWidget: _buildLogoImage('bnx_mail_logo.png', width: 28, height: 28),
+              onTap: () => _launchWebUrl('https://mail.bnxmail.com'),
+            ),
+            _buildBaseAppTile(
+              name: 'Bit-Tool',
+              iconWidget: _buildLogoImage('bit_tool_logo.png', width: 28, height: 28),
+              onTap: () => _toggleTool('calculator'),
+            ),
+          ];
+
     return Column(
       children: [
-        // 1. Header: BETA (bold royal blue), Edit pill button, X close button
+        // 1. Header: BETA (bold royal blue), EDIT pill button, circular X close button
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 12, 12),
           child: Row(
@@ -530,56 +707,57 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                 'BETA',
                 style: TextStyle(
                   color: Color(0xFF1D4ED8),
-                  fontSize: 22,
+                  fontSize: 21,
                   fontWeight: FontWeight.w900,
                   letterSpacing: -0.5,
                 ),
               ),
               const Spacer(),
-              // Edit pill button
               InkWell(
-                onTap: () {
-                  final navCb = ref.read(bitToolNavigationCallbackProvider);
-                  if (navCb != null) {
-                    navCb('settings');
-                  }
-                },
+                onTap: () => setState(() => _isEditingPins = !_isEditingPins),
                 borderRadius: BorderRadius.circular(16),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: _isEditingPins ? const Color(0xFFEFF6FF) : Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                    border: Border.all(
+                      color: _isEditingPins
+                          ? const Color(0xFF3B82F6)
+                          : const Color(0xFFE5E7EB),
+                    ),
                   ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(LucideIcons.pencil, size: 12, color: Color(0xFF374151)),
-                      SizedBox(width: 4),
-                      Text(
-                        'Edit',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF374151),
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    _isEditingPins ? 'DONE' : 'EDIT',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
+                      color: _isEditingPins
+                          ? const Color(0xFF1D4ED8)
+                          : const Color(0xFF374151),
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
-              // Close X button
-              IconButton(
-                icon: const Icon(LucideIcons.x, size: 18, color: Color(0xFF6B7280)),
-                onPressed: () {
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: () {
                   setState(() => _activeTool = null);
                   ref.read(macosBetaAppsVisibleProvider.notifier).state = false;
                 },
-                tooltip: 'Close panel',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
+                customBorder: const CircleBorder(),
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Icon(LucideIcons.x, size: 14, color: Color(0xFF6B7280)),
+                ),
               ),
             ],
           ),
@@ -594,79 +772,94 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Tabs: FAVORITES | RECENT
-                Row(
-                  children: [
-                    _buildBetaUnderlineTab('FAVORITES', 0),
-                    const SizedBox(width: 24),
-                    _buildBetaUnderlineTab('RECENT', 1),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                // Card under tabs
-                if (_betaTab == 0)
-                  Container(
-                    height: 64,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFE5E7EB)),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Text(
-                      'No favorites',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF9CA3AF),
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  )
-                else
-                  // Recent tools
-                  Row(
+                // Upper Card: FAVORITES | RECENT
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                  ),
+                  child: Column(
                     children: [
-                      _buildBaseAppTile(
-                        name: 'Calculator',
-                        iconWidget: const Icon(LucideIcons.calculator, color: Color(0xFF059669), size: 24),
-                        onTap: () => setState(() => _activeTool = 'calculator'),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          _buildBetaUnderlineTab('FAVORITES', 0),
+                          Container(width: 1, height: 14, color: const Color(0xFFE5E7EB)),
+                          _buildBetaUnderlineTab('RECENT', 1),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      _buildBaseAppTile(
-                        name: 'Notes',
-                        iconWidget: const Icon(LucideIcons.stickyNote, color: Color(0xFFDB2777), size: 24),
-                        onTap: () => setState(() => _activeTool = 'notes'),
-                      ),
-                      const SizedBox(width: 12),
-                      _buildBaseAppTile(
-                        name: 'Calendar',
-                        iconWidget: const Icon(LucideIcons.calendar, color: Color(0xFFD97706), size: 24),
-                        onTap: () => setState(() => _activeTool = 'calendar'),
-                      ),
-                      const SizedBox(width: 12),
-                      _buildBaseAppTile(
-                        name: 'Contacts',
-                        iconWidget: const Icon(LucideIcons.contact, color: Color(0xFF2563EB), size: 24),
-                        onTap: () => setState(() => _activeTool = 'contacts'),
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        constraints: const BoxConstraints(minHeight: 74),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFAFAFA),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFE5E7EB)),
+                        ),
+                        alignment: Alignment.center,
+                        child: _betaTab == 0
+                            ? (_favoriteApps.isEmpty
+                                ? const Text(
+                                    'No favorite apps',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: Color(0xFF9CA3AF),
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  )
+                                : Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: _favoriteApps
+                                        .map((t) => _buildRecentToolTile(t))
+                                        .toList(),
+                                  ))
+                            : (_recentTools.isEmpty
+                                ? const Text(
+                                    'No recent apps',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: Color(0xFF9CA3AF),
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  )
+                                : Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: _recentTools
+                                        .map((t) => _buildRecentToolTile(t))
+                                        .toList(),
+                                  )),
                       ),
                     ],
                   ),
+                ),
 
                 const SizedBox(height: 22),
 
                 // Section: BASE with PUBLIC | BUSINESS switcher
                 Row(
                   children: [
-                    const Text(
-                      'BASE',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                        color: Color(0xFF1F2937),
-                      ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'BASE',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.5,
+                            color: Color(0xFF1F2937),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Container(height: 2, width: 32, color: const Color(0xFF1E293B)),
+                      ],
                     ),
                     const Spacer(),
                     InkWell(
@@ -674,10 +867,12 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                       child: Text(
                         'PUBLIC',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 10.5,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.3,
-                          color: _betaBaseType == 0 ? const Color(0xFF1F2937) : const Color(0xFF9CA3AF),
+                          color: _betaBaseType == 0
+                              ? const Color(0xFF1F2937)
+                              : const Color(0xFF9CA3AF),
                         ),
                       ),
                     ),
@@ -690,10 +885,12 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                       child: Text(
                         'BUSINESS',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 10.5,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.3,
-                          color: _betaBaseType == 1 ? const Color(0xFF1F2937) : const Color(0xFF9CA3AF),
+                          color: _betaBaseType == 1
+                              ? const Color(0xFF1F2937)
+                              : const Color(0xFF9CA3AF),
                         ),
                       ),
                     ),
@@ -701,149 +898,140 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                 ),
                 const SizedBox(height: 14),
 
-                // Base Apps Grid (Matching Image 3)
+                // Base Apps Grid
                 Wrap(
-                  spacing: 12,
-                  runSpacing: 14,
+                  spacing: 10,
+                  runSpacing: 12,
+                  children: baseTiles,
+                ),
+
+                const SizedBox(height: 28),
+
+                // BETA LABS RELEASE / COMING SOON Card with overlapping BNX circle badge
+                Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.topCenter,
                   children: [
-                    _buildBaseAppTile(
-                      name: 'Cliks',
-                      iconWidget: _buildLogoImage(
-                        'cliks_logo.png',
-                        width: 32,
-                        height: 32,
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(16, 26, 16, 20),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFEDE9FE), width: 1.2),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF7C3AED).withValues(alpha: 0.04),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
                       ),
-                      onTap: () => _launchWebUrl('https://cliks.co.in'),
-                    ),
-                    _buildBaseAppTile(
-                      name: 'BNXmail',
-                      iconWidget: _buildLogoImage(
-                        'bnx_mail_logo.png',
-                        width: 32,
-                        height: 32,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFAF5FF),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: const Color(0xFFE9D5FF)),
+                            ),
+                            child: const Text(
+                              'BETA LABS RELEASE',
+                              style: TextStyle(
+                                color: Color(0xFF7C3AED),
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.7,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          const Text(
+                            'COMING SOON',
+                            style: TextStyle(
+                              color: Color(0xFF6D28D9),
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          const Text(
+                            'Building the next generation of Beta applications.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Color(0xFF6B7280),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w400,
+                            ),
+                          ),
+                        ],
                       ),
-                      onTap: () => _launchWebUrl('https://mail.bnxmail.com'),
                     ),
-                    _buildBaseAppTile(
-                      name: 'Bit-Tool',
-                      iconWidget: _buildLogoImage(
-                        'bit_tool_logo.png',
-                        width: 32,
-                        height: 32,
+                    Positioned(
+                      top: -15,
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: const Color(0xFFE5E7EB)),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.05),
+                              blurRadius: 4,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: _buildLogoImage('bnx_mail_logo.png', width: 18, height: 18),
                       ),
-                      onTap: () => setState(() => _activeTool = 'calculator'),
-                    ),
-                    _buildBaseAppTile(
-                      name: 'B2Auth',
-                      iconWidget: const Icon(LucideIcons.shieldCheck, color: Color(0xFF1E293B), size: 26),
-                      onTap: () => _launchWebUrl('https://b2auth.com'),
-                    ),
-                    _buildBaseAppTile(
-                      name: 'CliksBus...',
-                      iconWidget: _buildLogoImage(
-                        'cliks_business_img.png',
-                        width: 32,
-                        height: 32,
-                      ),
-                      onTap: () {
-                        final nav = ref.read(bitToolNavigationCallbackProvider);
-                        if (nav != null) {
-                          nav('dashboard');
-                        }
-                      },
                     ),
                   ],
                 ),
 
-                const SizedBox(height: 24),
-
-                // BETA LABS RELEASE / COMING SOON Card (Matching Image 3)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFEDE9FE), width: 1.2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF7C3AED).withValues(alpha: 0.04),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFAF5FF),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFFE9D5FF)),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(LucideIcons.sparkles, size: 11, color: Color(0xFF9333EA)),
-                            SizedBox(width: 5),
-                            Text(
-                              'BETA LABS RELEASE',
-                              style: TextStyle(
-                                color: Color(0xFF9333EA),
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.8,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'COMING SOON',
-                        style: TextStyle(
-                          color: Color(0xFF7C3AED),
-                          fontSize: 19,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Building the next generation of Beta applications.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Color(0xFF6B7280),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
               ],
             ),
           ),
         ),
 
-        // 3. Footer (Matching Image 3)
+        // 3. Footer
         const Padding(
           padding: EdgeInsets.only(bottom: 14),
           child: Text(
-            'BETA ECOSYSTEM   •   FUTURE READY',
+            'BETA ECOSYSTEM  ·  FUTURE READY',
             style: TextStyle(
               fontSize: 9.5,
               fontWeight: FontWeight.w600,
-              letterSpacing: 1.2,
+              letterSpacing: 1.1,
               color: Color(0xFF9CA3AF),
             ),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildRecentToolTile(String tool) {
+    final (String label, IconData icon, Color color) = switch (tool) {
+      'calculator' => ('Calculator', LucideIcons.calculator, const Color(0xFF10B981)),
+      'calendar' => ('Calendar', LucideIcons.calendar, const Color(0xFFF59E0B)),
+      'contacts' => ('Contacts', LucideIcons.users, const Color(0xFF2563EB)),
+      'notes' => ('Notes', LucideIcons.fileText, const Color(0xFFEAB308)),
+      'keyboard' => ('Keyboard', LucideIcons.keyboard, const Color(0xFF6366F1)),
+      'weather' => ('Weather', LucideIcons.cloudSun, const Color(0xFF0EA5E9)),
+      'notifications' => ('Alerts', LucideIcons.bell, const Color(0xFFE11D48)),
+      _ => ('Beta', LucideIcons.sparkles, const Color(0xFF1D4ED8)),
+    };
+    return _buildBaseAppTile(
+      name: label,
+      iconWidget: Icon(icon, color: color, size: 22),
+      onTap: () => _toggleTool(tool),
     );
   }
 
@@ -853,21 +1041,21 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
       onTap: () => setState(() => _betaTab = index),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Text(
             title,
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: 11,
               fontWeight: FontWeight.w800,
               letterSpacing: 0.6,
-              color: isSelected ? const Color(0xFF111827) : const Color(0xFF6B7280),
+              color: isSelected ? const Color(0xFF059669) : const Color(0xFF6B7280),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 5),
           Container(
-            height: 2.5,
-            width: isSelected ? 28 : 0,
+            height: 2,
+            width: isSelected ? 42 : 0,
             color: isSelected ? const Color(0xFF059669) : Colors.transparent,
           ),
         ],
@@ -882,41 +1070,42 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: SizedBox(
-        width: 58,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: 72,
+        height: 68,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFE5E7EB)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.03),
+              blurRadius: 4,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.03),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              alignment: Alignment.center,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: iconWidget,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(
+                width: 28,
+                height: 28,
+                child: Center(child: iconWidget),
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 5),
             Text(
               name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontSize: 11,
+                fontSize: 10.5,
                 fontWeight: FontWeight.w600,
                 color: Color(0xFF1F2937),
               ),
@@ -1300,23 +1489,22 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
 
     return Column(
       children: [
-        // Top Header: "GLOBAL CONTACTS" in bold uppercase + X close icon (Matching Image 4)
+        // Top Header: "Connections" + X close icon (Matching web design)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 12, 12),
           child: Row(
             children: [
               const Text(
-                'GLOBAL CONTACTS',
+                'Connections',
                 style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.5,
-                  color: Color(0xFF111827),
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF1E293B),
                 ),
               ),
               const Spacer(),
               IconButton(
-                icon: const Icon(LucideIcons.x, size: 18, color: Color(0xFF6B7280)),
+                icon: const Icon(LucideIcons.x, size: 17, color: Color(0xFF6B7280)),
                 onPressed: () {
                   setState(() => _activeTool = null);
                   ref.read(macosBetaAppsVisibleProvider.notifier).state = false;
@@ -1331,48 +1519,40 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
 
         const Divider(height: 1, color: Color(0xFFF3F4F6)),
 
-        // Subheader: "Global Contacts" + "+ Add Contact" blue pill button (Matching Image 4)
+        // Subheader: "[users icon] Global Contacts" + circular light-blue "+" button
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              const Icon(LucideIcons.users, size: 18, color: Color(0xFF2563EB)),
+              const SizedBox(width: 8),
               const Expanded(
                 child: Text(
                   'Global Contacts',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF111827),
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
-              InkWell(
-                onTap: () => _showAddContactDialog(),
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF2563EB),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(LucideIcons.plus, size: 13, color: Colors.white),
-                      SizedBox(width: 4),
-                      Text(
-                        'Add Contact',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
+              Tooltip(
+                message: 'Add Contact',
+                child: InkWell(
+                  onTap: () => _showAddContactDialog(),
+                  customBorder: const CircleBorder(),
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEFF6FF),
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: const Icon(LucideIcons.plus, size: 15, color: Color(0xFF2563EB)),
                   ),
                 ),
               ),
@@ -1380,7 +1560,7 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
           ),
         ),
 
-        // Search Bar (Matching Image 4)
+        // Search Bar
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: TextField(
@@ -1393,17 +1573,17 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               isDense: true,
               filled: true,
               fillColor: const Color(0xFFF9FAFB),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(24),
                 borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(24),
                 borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(24),
                 borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.2),
               ),
               suffixIcon: _contactSearchController.text.isNotEmpty
@@ -1422,9 +1602,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
           ),
         ),
 
-        const Divider(height: 1, color: Color(0xFFF3F4F6)),
+        const SizedBox(height: 4),
 
-        // Contacts List (Matching Image 4)
+        // Contacts List (Rounded cards with BNX MAIL pill matching web design)
         Expanded(
           child: contactsState.isLoading && contactsState.contacts.isEmpty
               ? const Center(child: CircularProgressIndicator())
@@ -1447,106 +1627,127 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                         ],
                       ),
                     )
-                  : ListView.separated(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  : ListView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                       itemCount: contactsState.filteredContacts.length,
-                      separatorBuilder: (context, index) => const Divider(height: 1, color: Color(0xFFF3F4F6)),
                       itemBuilder: (ctx, i) {
                         final c = contactsState.filteredContacts[i];
-                        final initial = c.initial.isNotEmpty ? c.initial : 'C';
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                          child: Row(
+                        final badgeText = c.company.isNotEmpty
+                            ? c.company.toUpperCase()
+                            : 'BNX MAIL';
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFE5E7EB)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              CircleAvatar(
-                                radius: 16,
-                                backgroundColor: const Color(0xFFDBEAFE),
-                                child: Text(
-                                  initial,
-                                  style: const TextStyle(
-                                    color: Color(0xFF2563EB),
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
                                       c.fullName,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w700,
-                                        fontSize: 12.5,
+                                        fontSize: 13,
                                         color: Color(0xFF111827),
                                       ),
                                     ),
-                                    const SizedBox(height: 2),
-                                    Row(
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFF3F4F6),
-                                            borderRadius: BorderRadius.circular(4),
-                                            border: Border.all(color: const Color(0xFFE5E7EB)),
-                                          ),
-                                          child: Text(
-                                            c.company.isNotEmpty ? c.company.toUpperCase() : 'CLIK BUSINESS',
-                                            style: const TextStyle(
-                                              fontSize: 8.5,
-                                              fontWeight: FontWeight.w800,
-                                              color: Color(0xFF4B5563),
-                                            ),
-                                          ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFEFF6FF),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      badgeText,
+                                      style: const TextStyle(
+                                        fontSize: 8.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF2563EB),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  IconButton(
+                                    icon: const Icon(LucideIcons.pencil, size: 13, color: Color(0xFF6B7280)),
+                                    onPressed: () => _showAddContactDialog(contact: c),
+                                    tooltip: 'Edit contact',
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(LucideIcons.trash2, size: 13, color: Color(0xFFEF4444)),
+                                    onPressed: () {
+                                      ref.read(bitToolContactsProvider.notifier).deleteContact(c.id);
+                                    },
+                                    tooltip: 'Delete contact',
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                                  ),
+                                ],
+                              ),
+                              if (c.email.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                InkWell(
+                                  onTap: () => _launchWebUrl('mailto:${c.email}'),
+                                  child: Row(
+                                    children: [
+                                      const Icon(LucideIcons.mail, size: 12, color: Color(0xFF9CA3AF)),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          c.email,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 11.5, color: Color(0xFF4B5563)),
                                         ),
-                                        if (c.email.isNotEmpty) ...[
-                                          const SizedBox(width: 6),
-                                          Expanded(
-                                            child: Text(
-                                              c.email,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontSize: 10.5,
-                                                color: Color(0xFF6B7280),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              if (c.phone.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    const Icon(LucideIcons.phone, size: 12, color: Color(0xFF9CA3AF)),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        c.phone,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 11.5, color: Color(0xFF4B5563)),
+                                      ),
                                     ),
                                   ],
                                 ),
-                              ),
-                              if (c.email.isNotEmpty)
-                                IconButton(
-                                  icon: const Icon(LucideIcons.mail, size: 14, color: Color(0xFF9CA3AF)),
-                                  onPressed: () => _launchWebUrl('mailto:${c.email}'),
-                                  tooltip: c.email,
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                              ],
+                              if (c.role.isNotEmpty || c.company.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    const Icon(LucideIcons.building2, size: 12, color: Color(0xFF9CA3AF)),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        c.role.isNotEmpty ? c.role : c.company,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 11.5, color: Color(0xFF4B5563)),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              IconButton(
-                                icon: const Icon(LucideIcons.pencil, size: 13, color: Color(0xFF6B7280)),
-                                onPressed: () => _showAddContactDialog(contact: c),
-                                tooltip: 'Edit contact',
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                              ),
-                              IconButton(
-                                icon: const Icon(LucideIcons.trash2, size: 14, color: Color(0xFFEF4444)),
-                                onPressed: () {
-                                  ref.read(bitToolContactsProvider.notifier).deleteContact(c.id);
-                                },
-                                tooltip: 'Delete contact',
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                              ),
+                              ],
                             ],
                           ),
                         );
