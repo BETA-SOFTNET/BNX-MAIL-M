@@ -1257,7 +1257,13 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     final bool isMobileDevice = !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
-    final isMobile = isMobileDevice || screenWidth < 760;
+    final bool isDesktopOS = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.macOS ||
+            defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.linux);
+    final isMobile = isMobileDevice || (!isDesktopOS && screenWidth < 760);
+    final bool isIconSidebar = !isMobile && screenWidth < 960;
+    final bool isCompactContent = isMobile || screenWidth < 760;
 
     final bgColor = isDark ? const Color(0xFF1E2022) : Colors.white;
 
@@ -1275,21 +1281,24 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
         body: SafeArea(
           child: Column(
             children: [
-              // Top Google Account Style Bar (Exact match to screenshots)
-              _buildTopAppBar(account, isDark, isMobile),
+              // Top Google Account Style Bar
+              _buildTopAppBar(account, isDark, isCompactContent),
 
-              // Mobile Horizontal Tab Bar (For responsive screens)
+              // Mobile Horizontal Tab Bar (mobile phones / narrow mobile web only)
               if (isMobile) _buildMobileTabBar(isDark),
 
-              // Content Area (Split Sidebar + Body on Desktop)
+              // Content Area (Split Sidebar + Body on Desktop; collapses to short icons on resize)
               Expanded(
                 child: isMobile
-                    ? _buildScrollableContent(account, isDark, isMobile)
+                    ? _buildScrollableContent(account, isDark, isCompactContent)
                     : Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Left Sidebar
-                          _buildDesktopSidebar(isDark),
+                          // Left Sidebar (full or short icon rail)
+                          _buildDesktopSidebar(
+                            isDark,
+                            isIconSidebar: isIconSidebar,
+                          ),
 
                           // Vertical Divider
                           VerticalDivider(
@@ -1305,7 +1314,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                             child: _buildScrollableContent(
                               account,
                               isDark,
-                              isMobile,
+                              isCompactContent,
                             ),
                           ),
                         ],
@@ -1620,121 +1629,179 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // DESKTOP LEFT SIDEBAR (Exact match to Screenshots 1-5)
+  // DESKTOP LEFT SIDEBAR (Collapses to short icon rail when resized < 960px)
   // ═══════════════════════════════════════════════════════════════════════════
-  Widget _buildDesktopSidebar(bool isDark) {
+  Widget _buildDesktopSidebar(bool isDark, {bool isIconSidebar = false}) {
     return Container(
-      width: 250,
+      width: isIconSidebar ? 72 : 250,
       color: isDark ? const Color(0xFF1E2022) : Colors.white,
-      padding: const EdgeInsets.only(top: 16, bottom: 20, left: 16, right: 16),
+      padding: isIconSidebar
+          ? const EdgeInsets.symmetric(vertical: 16, horizontal: 10)
+          : const EdgeInsets.only(top: 16, bottom: 20, left: 16, right: 16),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment:
+            isIconSidebar ? CrossAxisAlignment.center : CrossAxisAlignment.start,
         children: [
-          // Sidebar Tabs
-          ...List.generate(_tabs.length, (index) {
-            final tab = _tabs[index];
-            final isSelected = _selectedTab == index;
+          // Sidebar Tabs (Scrollable so short windows never overflow)
+          Expanded(
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: isIconSidebar
+                    ? CrossAxisAlignment.center
+                    : CrossAxisAlignment.start,
+                children: List.generate(_tabs.length, (index) {
+                  final tab = _tabs[index];
+                  final isSelected = _selectedTab == index;
 
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: InkWell(
-                onTap: () {
-                  if (index == 4) {
-                    context.push('/storage');
-                    return;
-                  }
-                  setState(() {
-                    _selectedTab = index;
-                    if (index == 0) _homeSubPage = 0;
-                  });
-                },
-                borderRadius: BorderRadius.circular(24),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? (isDark
-                            ? const Color(0xFF1A73E8).withValues(alpha: 0.15)
-                            : const Color(0xFFE8F0FE))
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(24),
-                    border: isSelected
-                        ? Border.all(
-                            color: const Color(0xFF1A73E8),
-                            width: 1.5,
-                          )
-                        : null,
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        isSelected ? tab.selectedIcon : tab.icon,
-                        size: 20,
-                        color: isSelected
-                            ? const Color(0xFF1A73E8)
-                            : (isDark
-                                ? Colors.white60
-                                : const Color(0xFF5F6368)),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Text(
-                          tab.title,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: isSelected
-                                ? FontWeight.w500
-                                : FontWeight.w400,
-                            color: isSelected
-                                ? const Color(0xFF1A73E8)
-                                : (isDark
-                                    ? Colors.white70
-                                    : const Color(0xFF3C4043)),
-                            height: 1.25,
-                          ),
+                  final item = Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: InkWell(
+                      onTap: () {
+                        if (index == 4) {
+                          context.push('/storage');
+                          return;
+                        }
+                        setState(() {
+                          _selectedTab = index;
+                          if (index == 0) _homeSubPage = 0;
+                        });
+                      },
+                      borderRadius: BorderRadius.circular(24),
+                      child: Container(
+                        width: isIconSidebar ? 48 : null,
+                        height: isIconSidebar ? 48 : null,
+                        constraints: isIconSidebar
+                            ? null
+                            : const BoxConstraints(minHeight: 48),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? (isDark
+                                  ? const Color(0xFF1A73E8)
+                                      .withValues(alpha: 0.15)
+                                  : const Color(0xFFE8F0FE))
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(24),
+                          border: isSelected
+                              ? Border.all(
+                                  color: const Color(0xFF1A73E8),
+                                  width: 1.5,
+                                )
+                              : null,
                         ),
+                        padding: isIconSidebar
+                            ? EdgeInsets.zero
+                            : const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 8,
+                              ),
+                        alignment: isIconSidebar ? Alignment.center : null,
+                        child: isIconSidebar
+                            ? Icon(
+                                isSelected ? tab.selectedIcon : tab.icon,
+                                size: 22,
+                                color: isSelected
+                                    ? const Color(0xFF1A73E8)
+                                    : (isDark
+                                        ? Colors.white60
+                                        : const Color(0xFF5F6368)),
+                              )
+                            : Row(
+                                children: [
+                                  Icon(
+                                    isSelected ? tab.selectedIcon : tab.icon,
+                                    size: 20,
+                                    color: isSelected
+                                        ? const Color(0xFF1A73E8)
+                                        : (isDark
+                                            ? Colors.white60
+                                            : const Color(0xFF5F6368)),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: Text(
+                                      tab.title,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: isSelected
+                                            ? FontWeight.w500
+                                            : FontWeight.w400,
+                                        color: isSelected
+                                            ? const Color(0xFF1A73E8)
+                                            : (isDark
+                                                ? Colors.white70
+                                                : const Color(0xFF3C4043)),
+                                        height: 1.25,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          }),
-
-          const Spacer(),
-
-          // Bottom Sign out button (Exact match to Screenshots)
-          InkWell(
-            onTap: _handleSignOut,
-            borderRadius: BorderRadius.circular(24),
-            child: Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.logout_rounded,
-                    size: 20,
-                    color: isDark ? Colors.white60 : const Color(0xFF5F6368),
-                  ),
-                  const SizedBox(width: 16),
-                  Text(
-                    'Sign out',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w400,
-                      color:
-                          isDark ? Colors.white70 : const Color(0xFF3C4043),
                     ),
-                  ),
-                ],
+                  );
+
+                  return isIconSidebar
+                      ? Tooltip(
+                          message: tab.title,
+                          waitDuration: const Duration(milliseconds: 250),
+                          child: item,
+                        )
+                      : item;
+                }),
               ),
             ),
           ),
+
+          const SizedBox(height: 8),
+
+          // Bottom Sign out button
+          () {
+            final signOutBtn = InkWell(
+              onTap: _handleSignOut,
+              borderRadius: BorderRadius.circular(24),
+              child: Container(
+                width: isIconSidebar ? 48 : null,
+                height: 44,
+                padding: isIconSidebar
+                    ? EdgeInsets.zero
+                    : const EdgeInsets.symmetric(horizontal: 16),
+                alignment: isIconSidebar ? Alignment.center : null,
+                child: isIconSidebar
+                    ? Icon(
+                        Icons.logout_rounded,
+                        size: 20,
+                        color:
+                            isDark ? Colors.white60 : const Color(0xFF5F6368),
+                      )
+                    : Row(
+                        children: [
+                          Icon(
+                            Icons.logout_rounded,
+                            size: 20,
+                            color: isDark
+                                ? Colors.white60
+                                : const Color(0xFF5F6368),
+                          ),
+                          const SizedBox(width: 16),
+                          Text(
+                            'Sign out',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                              color: isDark
+                                  ? Colors.white70
+                                  : const Color(0xFF3C4043),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            );
+            return isIconSidebar
+                ? Tooltip(message: 'Sign out', child: signOutBtn)
+                : signOutBtn;
+          }(),
         ],
       ),
     );
@@ -4115,50 +4182,14 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
         ),
         const SizedBox(height: 36),
 
-        // Header Row: Team & Sub-IDs + "+ Create Sub-ID" button
-        if (isMobile)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Team & Sub-IDs',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
-                  color: isDark ? Colors.white : const Color(0xFF202124),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Manage isolated Sub-IDs and delegate access.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: isDark ? Colors.white60 : const Color(0xFF5F6368),
-                ),
-              ),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: () => _openCreateSubIdDialog(account, isDark),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text(
-                  'Create Sub-ID',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF1A73E8),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                ),
-              ),
-            ],
-          )
-        else
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.center,
+        // Header Row: Team & Sub-IDs + "+ Create Sub-ID" button (overflow-safe Wrap)
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            spacing: 16,
+            runSpacing: 12,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -4166,7 +4197,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                   Text(
                     'Team & Sub-IDs',
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: isMobile ? 20 : 22,
                       fontWeight: FontWeight.w600,
                       color: isDark ? Colors.white : const Color(0xFF202124),
                     ),
@@ -4175,7 +4206,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                   Text(
                     'Manage isolated Sub-IDs and delegate access.',
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: isMobile ? 13 : 14,
                       color: isDark ? Colors.white60 : const Color(0xFF5F6368),
                     ),
                   ),
@@ -4191,7 +4222,10 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF1A73E8),
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 12,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(24),
                   ),
@@ -4199,6 +4233,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
               ),
             ],
           ),
+        ),
         const SizedBox(height: 16),
 
         // Table Container (Image 2)
@@ -4477,16 +4512,21 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                 }(),
               ],
             );
-            return isMobile
-                ? SingleChildScrollView(
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < 580) {
+                  return SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     physics: const BouncingScrollPhysics(),
                     child: SizedBox(
                       width: 580,
                       child: tableContent,
                     ),
-                  )
-                : tableContent;
+                  );
+                }
+                return tableContent;
+              },
+            );
           }(),
         ),
         const SizedBox(height: 40),

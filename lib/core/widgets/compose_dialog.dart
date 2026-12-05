@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../data/account_provider.dart';
@@ -13,6 +14,7 @@ import '../../features/inbox/presentation/templates_view.dart';
 import '../../models/attachment_model.dart';
 import '../../models/signature_model.dart';
 import '../theme/colors.dart';
+import '../utils/recipient_suggestions.dart';
 import 'package:file_picker/file_picker.dart';
 
 /// Stores one formatting range (e.g. characters 5-12 are bold).
@@ -262,6 +264,25 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   final _bodyFocus = FocusNode();
   final _cbBodyFocus = FocusNode();
 
+  final _toFocus = FocusNode();
+  final _ccFocus = FocusNode();
+  final _bccFocus = FocusNode();
+  final _cbToFocus = FocusNode();
+
+  final _toLayerLink = LayerLink();
+  final _ccLayerLink = LayerLink();
+  final _bccLayerLink = LayerLink();
+  final _cbToLayerLink = LayerLink();
+
+  final List<String> _toChips = [];
+  final List<String> _ccChips = [];
+  final List<String> _bccChips = [];
+  final List<String> _cbToChips = [];
+
+  static const Object _recipientTapGroupId = 'compose_recipient_autocomplete';
+  String? _activeRecipientField;
+  int _highlightedSuggestionIndex = 0;
+
   bool _showCcBcc = false;
   final List<AttachmentModel> _emailFiles = [];
   final List<AttachmentModel> _casboxFiles = [];
@@ -353,10 +374,165 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     }
   }
 
+  String _combinedRecipients(
+    List<String> chips,
+    TextEditingController ctrl,
+  ) {
+    final items = <String>[...chips];
+    final trailing = ctrl.text.trim();
+    if (trailing.isNotEmpty) {
+      for (final part in trailing.split(RegExp(r'[,;]+'))) {
+        final p = part.trim();
+        if (p.isNotEmpty &&
+            !items.any((e) => e.toLowerCase() == p.toLowerCase())) {
+          items.add(p);
+        }
+      }
+    }
+    return items.join(', ');
+  }
+
+  String get _toValue => _combinedRecipients(_toChips, _toCtrl);
+  String get _ccValue => _combinedRecipients(_ccChips, _ccCtrl);
+  String get _bccValue => _combinedRecipients(_bccChips, _bccCtrl);
+  String get _cbToValue => _combinedRecipients(_cbToChips, _cbToCtrl);
+
+  void _hydrateRecipientField(
+    String raw,
+    List<String> chips,
+    TextEditingController ctrl,
+  ) {
+    if (_combinedRecipients(chips, ctrl) == raw) return;
+    chips.clear();
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      ctrl.clear();
+      return;
+    }
+    final parts = trimmed
+        .split(RegExp(r'[,;]+'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (parts.length == 1 && !parts.first.contains('@')) {
+      ctrl.text = parts.first;
+      return;
+    }
+    final angleRegex = RegExp(r'<([^<>]+)>');
+    for (final part in parts) {
+      final match = angleRegex.firstMatch(part);
+      final addr = (match?.group(1) ?? part).trim();
+      if (addr.isNotEmpty &&
+          !chips.any((c) => c.toLowerCase() == addr.toLowerCase())) {
+        chips.add(addr);
+      }
+    }
+    ctrl.clear();
+  }
+
+  void _syncToDraft() {
+    final isCasbox = _tab.index == 1;
+    ref.read(appUiProvider.notifier).updateComposeDraft(
+          to: isCasbox ? _cbToValue : _toValue,
+        );
+  }
+
+  void _addChip(
+    String rawAddress,
+    List<String> chips, {
+    bool isToField = false,
+  }) {
+    final addr = rawAddress.trim();
+    if (addr.isEmpty) return;
+    if (!chips.any((c) => c.toLowerCase() == addr.toLowerCase())) {
+      setState(() => chips.add(addr));
+      if (isToField) _syncToDraft();
+    }
+  }
+
+  void _removeChip(
+    String email,
+    List<String> chips, {
+    bool isToField = false,
+  }) {
+    setState(() => chips.remove(email));
+    if (isToField) _syncToDraft();
+  }
+
+  void _commitTrailingRecipient(
+    List<String> chips,
+    TextEditingController ctrl, {
+    bool isToField = false,
+  }) {
+    final raw = ctrl.text.trim();
+    if (raw.isEmpty) return;
+    for (final part in raw.split(RegExp(r'[,;]+'))) {
+      final cleaned = part.trim();
+      if (cleaned.isNotEmpty) {
+        _addChip(cleaned, chips, isToField: isToField);
+      }
+    }
+    setState(() {
+      ctrl.clear();
+      _highlightedSuggestionIndex = 0;
+    });
+    if (isToField) _syncToDraft();
+  }
+
+  void _selectSuggestion(
+    RecipientSuggestion suggestion,
+    List<String> chips,
+    TextEditingController ctrl,
+    FocusNode focusNode, {
+    bool isToField = false,
+  }) {
+    _addChip(suggestion.email, chips, isToField: isToField);
+    setState(() {
+      ctrl.clear();
+      _highlightedSuggestionIndex = 0;
+    });
+    if (isToField) _syncToDraft();
+    focusNode.requestFocus();
+  }
+
+  void _handleRecipientFocusChange(String fieldKey, FocusNode node) {
+    if (node.hasFocus) {
+      if (mounted && _activeRecipientField != fieldKey) {
+        setState(() {
+          _activeRecipientField = fieldKey;
+          _highlightedSuggestionIndex = 0;
+        });
+      }
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final anyHasFocus =
+            _toFocus.hasFocus ||
+            _ccFocus.hasFocus ||
+            _bccFocus.hasFocus ||
+            _cbToFocus.hasFocus;
+        if (!anyHasFocus && _activeRecipientField != null) {
+          setState(() => _activeRecipientField = null);
+        }
+      });
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _tab = TabController(length: 2, vsync: this);
+    _tab.addListener(() {
+      if (mounted && _activeRecipientField != null) {
+        setState(() => _activeRecipientField = null);
+      }
+    });
+    _toFocus.addListener(() => _handleRecipientFocusChange('to', _toFocus));
+    _ccFocus.addListener(() => _handleRecipientFocusChange('cc', _ccFocus));
+    _bccFocus.addListener(() => _handleRecipientFocusChange('bcc', _bccFocus));
+    _cbToFocus.addListener(
+      () => _handleRecipientFocusChange('cb_to', _cbToFocus),
+    );
     _bodyCtrl.addListener(_trackSelection);
     _cbBodyCtrl.addListener(_trackSelection);
 
@@ -364,14 +540,15 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       final s = ref.read(appUiProvider);
       if (s.activeFolder == 'Casbox') {
         _tab.index = 1;
-        _cbToCtrl.text = s.composeTo;
+        _hydrateRecipientField(s.composeTo, _cbToChips, _cbToCtrl);
         _cbSubCtrl.text = s.composeSubject;
         _cbBodyCtrl.text = s.composeBody;
       } else {
-        _toCtrl.text = s.composeTo;
+        _hydrateRecipientField(s.composeTo, _toChips, _toCtrl);
         _subCtrl.text = s.composeSubject;
         _bodyCtrl.text = s.composeBody;
       }
+      if (mounted) setState(() {});
       _loadDefaultSignature();
     });
   }
@@ -382,6 +559,10 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     _cbBodyCtrl.removeListener(_trackSelection);
     _bodyFocus.dispose();
     _cbBodyFocus.dispose();
+    _toFocus.dispose();
+    _ccFocus.dispose();
+    _bccFocus.dispose();
+    _cbToFocus.dispose();
     _tab.dispose();
     for (final c in [
       _toCtrl,
@@ -400,10 +581,9 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
 
   void _save() {
     final isCasbox = _tab.index == 1;
+    final toVal = isCasbox ? _cbToValue : _toValue;
     ref.read(appUiProvider.notifier).updateComposeDraft(
-          to: isCasbox
-              ? (_cbToCtrl.text.isNotEmpty ? _cbToCtrl.text : null)
-              : (_toCtrl.text.isNotEmpty ? _toCtrl.text : null),
+          to: toVal.isNotEmpty ? toVal : null,
           subject: isCasbox ? _cbSubCtrl.text : _subCtrl.text,
           body: isCasbox ? _cbBodyCtrl.text : _bodyCtrl.text,
         );
@@ -412,6 +592,12 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   void _dismiss({String? msg}) {
     _emailFiles.clear();
     _casboxFiles.clear();
+    _toChips.clear();
+    _ccChips.clear();
+    _bccChips.clear();
+    _cbToChips.clear();
+    _activeRecipientField = null;
+    _highlightedSuggestionIndex = 0;
     _toCtrl.clear();
     _subCtrl.clear();
     _bodyCtrl.clear();
@@ -434,7 +620,9 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
 
   Future<void> _send() async {
     final isCasboxTab = _tab.index == 1;
-    final toText = isCasboxTab ? _cbToCtrl.text.trim() : _toCtrl.text.trim();
+    final toText = isCasboxTab ? _cbToValue : _toValue;
+    final ccText = _ccValue;
+    final bccText = _bccValue;
     final subText = isCasboxTab ? _cbSubCtrl.text.trim() : _subCtrl.text.trim();
     final bodyCtrl = isCasboxTab ? _cbBodyCtrl : _bodyCtrl;
     final hasFormatting = bodyCtrl.formats.isNotEmpty;
@@ -478,6 +666,8 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
             .read(emailProvider.notifier)
             .composeEmail(
               to: toText,
+              cc: ccText.isNotEmpty ? ccText : null,
+              bcc: bccText.isNotEmpty ? bccText : null,
               subject: subText,
               body: body,
               isHtml: hasFormatting,
@@ -541,11 +731,11 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
           _subCtrl.text = ui.composeSubject;
         }
         if (_bodyCtrl.text != ui.composeBody) _bodyCtrl.text = ui.composeBody;
-        if (ui.composeTo.isNotEmpty && _toCtrl.text != ui.composeTo) {
-          _toCtrl.text = ui.composeTo;
+        if (_tab.index == 0 && ui.composeTo.isNotEmpty && _toValue != ui.composeTo) {
+          _hydrateRecipientField(ui.composeTo, _toChips, _toCtrl);
         }
-        if (ui.composeTo.isNotEmpty && _cbToCtrl.text != ui.composeTo) {
-          _cbToCtrl.text = ui.composeTo;
+        if (_tab.index == 1 && ui.composeTo.isNotEmpty && _cbToValue != ui.composeTo) {
+          _hydrateRecipientField(ui.composeTo, _cbToChips, _cbToCtrl);
         }
         if (_sig == null && !_sigRemovedByUser) {
           _loadDefaultSignature();
@@ -856,14 +1046,16 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       );
 
   Future<void> _handleCloseCompose() async {
-    if (_toCtrl.text.isNotEmpty ||
+    if (_toValue.isNotEmpty ||
         _subCtrl.text.isNotEmpty ||
         _bodyCtrl.text.isNotEmpty) {
       try {
         await ref
             .read(emailProvider.notifier)
             .composeEmail(
-              to: _toCtrl.text,
+              to: _toValue,
+              cc: _ccValue.isNotEmpty ? _ccValue : null,
+              bcc: _bccValue.isNotEmpty ? _bccValue : null,
               subject: _subCtrl.text,
               body: _bodyCtrl.formats.isNotEmpty
                   ? _bodyCtrl.toHtml()
@@ -984,6 +1176,505 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       );
 
   // ────────────────────────────────────────────────────────────
+  // RECIPIENT SUGGESTION HELPERS & OVERLAY
+  // ────────────────────────────────────────────────────────────
+  static const List<Color> _suggestionAvatarPalette = [
+    Color(0xFF059669),
+    Color(0xFF4F46E5),
+    Color(0xFF0D9488),
+    Color(0xFF2563EB),
+    Color(0xFF7C3AED),
+    Color(0xFF0284C7),
+  ];
+
+  List<RecipientSuggestion> _getSuggestionsFor(
+    String fieldKey,
+    List<String> chips,
+    TextEditingController ctrl,
+  ) {
+    if (_activeRecipientField != fieldKey) return const [];
+    final q = ctrl.text.trim();
+    if (q.isEmpty) return const [];
+
+    final emails = ref.watch(emailListProvider);
+    final connections = ref.watch(casboxConnectionsProvider);
+    final casboxMessages = ref.watch(casboxMessagesProvider);
+    final accounts = ref.watch(accountsProvider);
+    final activeAccount = ref.watch(activeAccountProvider);
+
+    return collectRecipientSuggestions(
+      query: q,
+      emails: emails,
+      connections: connections,
+      casboxMessages: casboxMessages,
+      accounts: accounts,
+      currentUserEmail: activeAccount.email,
+      excludeEmails: chips.toSet(),
+      isCasbox: fieldKey == 'cb_to',
+    );
+  }
+
+  Widget _buildRecipientFieldWithSuggestions({
+    required String fieldKey,
+    required LayerLink layerLink,
+    required String label,
+    required List<String> chips,
+    required TextEditingController ctrl,
+    required FocusNode focusNode,
+    required String hint,
+    required bool isDark,
+    required List<RecipientSuggestion> suggestions,
+    bool useMutedLabel = false,
+    bool isToField = false,
+    Widget? trailing,
+  }) {
+    focusNode.onKeyEvent = (node, event) {
+      if (event is KeyDownEvent || event is KeyRepeatEvent) {
+        if (event.logicalKey == LogicalKeyboardKey.arrowDown &&
+            suggestions.isNotEmpty) {
+          setState(() {
+            _highlightedSuggestionIndex =
+                (_highlightedSuggestionIndex + 1) % suggestions.length;
+          });
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowUp &&
+            suggestions.isNotEmpty) {
+          setState(() {
+            _highlightedSuggestionIndex =
+                (_highlightedSuggestionIndex - 1 + suggestions.length) %
+                suggestions.length;
+          });
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.escape &&
+            (_activeRecipientField == fieldKey || suggestions.isNotEmpty)) {
+          setState(() => _activeRecipientField = null);
+          return KeyEventResult.handled;
+        }
+        if (event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.backspace &&
+            ctrl.text.isEmpty &&
+            chips.isNotEmpty) {
+          _removeChip(chips.last, chips, isToField: isToField);
+          return KeyEventResult.handled;
+        }
+        if (event is KeyDownEvent &&
+            (event.logicalKey == LogicalKeyboardKey.enter ||
+                event.logicalKey == LogicalKeyboardKey.numpadEnter) &&
+            suggestions.isNotEmpty) {
+          final idx = _highlightedSuggestionIndex.clamp(
+            0,
+            suggestions.length - 1,
+          );
+          _selectSuggestion(
+            suggestions[idx],
+            chips,
+            ctrl,
+            focusNode,
+            isToField: isToField,
+          );
+          return KeyEventResult.handled;
+        }
+      }
+      return KeyEventResult.ignored;
+    };
+
+    return CompositedTransformTarget(
+      link: layerLink,
+      child: TapRegion(
+        groupId: _recipientTapGroupId,
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: () {
+            setState(() => _activeRecipientField = fieldKey);
+            focusNode.requestFocus();
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 34,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight:
+                          useMutedLabel ? FontWeight.w600 : FontWeight.w700,
+                      color: useMutedLabel
+                          ? (isDark
+                                ? Colors.white54
+                                : const Color(0xFF64748B))
+                          : (isDark
+                                ? Colors.white54
+                                : const Color(0xFF195BAC)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, fieldConstraints) {
+                      final double maxW = fieldConstraints.maxWidth > 0
+                          ? fieldConstraints.maxWidth
+                          : 160.0;
+                      final double maxChipW =
+                          (maxW - 4).clamp(60.0, maxW).toDouble();
+                      final double minInputW = chips.isEmpty
+                          ? maxW
+                          : (maxW < 110.0 ? maxW : 90.0);
+                      return Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          for (final chip in chips)
+                            _buildRecipientChip(
+                              chip,
+                              isDark: isDark,
+                              maxWidth: maxChipW,
+                              onRemove: () {
+                                _removeChip(
+                                  chip,
+                                  chips,
+                                  isToField: isToField,
+                                );
+                                focusNode.requestFocus();
+                              },
+                            ),
+                          IntrinsicWidth(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minWidth: minInputW,
+                                maxWidth: maxW,
+                              ),
+                              child: TextField(
+                                controller: ctrl,
+                                focusNode: focusNode,
+                                onTap: () {
+                                  if (_activeRecipientField != fieldKey) {
+                                    setState(() {
+                                      _activeRecipientField = fieldKey;
+                                      _highlightedSuggestionIndex = 0;
+                                    });
+                                  }
+                                },
+                                onChanged: (v) {
+                                  if (v.contains(',') || v.contains(';')) {
+                                    _commitTrailingRecipient(
+                                      chips,
+                                      ctrl,
+                                      isToField: isToField,
+                                    );
+                                  } else {
+                                    setState(() {
+                                      _activeRecipientField = fieldKey;
+                                      _highlightedSuggestionIndex = 0;
+                                    });
+                                    if (isToField) {
+                                      _syncToDraft();
+                                    }
+                                  }
+                                },
+                                onSubmitted: (_) {
+                                  if (suggestions.isNotEmpty) {
+                                    final idx = _highlightedSuggestionIndex
+                                        .clamp(0, suggestions.length - 1);
+                                    _selectSuggestion(
+                                      suggestions[idx],
+                                      chips,
+                                      ctrl,
+                                      focusNode,
+                                      isToField: isToField,
+                                    );
+                                  } else {
+                                    _commitTrailingRecipient(
+                                      chips,
+                                      ctrl,
+                                      isToField: isToField,
+                                    );
+                                  }
+                                },
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: isDark ? Colors.white : Colors.black87,
+                                ),
+                                decoration: InputDecoration(
+                                  hintText: chips.isEmpty ? hint : null,
+                                  hintStyle: TextStyle(
+                                    color: Colors.grey.shade400,
+                                    fontSize: 14,
+                                  ),
+                                  border: InputBorder.none,
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    vertical: 2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+                ?trailing,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecipientChip(
+    String email, {
+    required bool isDark,
+    required double maxWidth,
+    required VoidCallback onRemove,
+  }) {
+    final bg = isDark ? const Color(0xFF1E3A5F) : const Color(0xFFEFF6FF);
+    final border = isDark
+        ? const Color(0xFF3B82F6).withValues(alpha: 0.45)
+        : const Color(0xFFDBEAFE);
+    final fg = isDark ? const Color(0xFF93C5FD) : const Color(0xFF2563EB);
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.person_outline_rounded, size: 13.5, color: fg),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                email,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: fg,
+                ),
+              ),
+            ),
+            const SizedBox(width: 5),
+            Tooltip(
+              message: 'Remove $email',
+              child: InkWell(
+                canRequestFocus: false,
+                onTap: onRemove,
+                borderRadius: BorderRadius.circular(10),
+                child: Padding(
+                  padding: const EdgeInsets.all(1),
+                  child: Icon(Icons.close_rounded, size: 13.5, color: fg),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSuggestionOverlay({
+    required LayerLink layerLink,
+    required List<RecipientSuggestion> suggestions,
+    required double width,
+    required double maxHeight,
+    required bool isDark,
+    required ValueChanged<RecipientSuggestion> onSelect,
+  }) {
+    return Positioned(
+      left: 0,
+      top: 0,
+      child: CompositedTransformFollower(
+        link: layerLink,
+        showWhenUnlinked: false,
+        targetAnchor: Alignment.bottomLeft,
+        followerAnchor: Alignment.topLeft,
+        offset: const Offset(10, 4),
+        child: TapRegion(
+          groupId: _recipientTapGroupId,
+          onTapOutside: (_) {
+            if (_activeRecipientField != null) {
+              setState(() => _activeRecipientField = null);
+            }
+          },
+          child: Material(
+            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            elevation: 10,
+            shadowColor: Colors.black.withValues(alpha: isDark ? 0.45 : 0.16),
+            borderRadius: BorderRadius.circular(14),
+            clipBehavior: Clip.antiAlias,
+            child: Container(
+              width: width,
+              constraints: BoxConstraints(maxHeight: maxHeight),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+                ),
+              ),
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                shrinkWrap: true,
+                itemCount: suggestions.length,
+                separatorBuilder: (_, _) => Divider(
+                  height: 1,
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.06)
+                      : const Color(0xFFF1F5F9),
+                ),
+                itemBuilder: (context, index) {
+                  final item = suggestions[index];
+                  final isHighlighted = index == _highlightedSuggestionIndex;
+                  return _buildSuggestionTile(
+                    item,
+                    isDark: isDark,
+                    isHighlighted: isHighlighted,
+                    onTap: () => onSelect(item),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSuggestionTile(
+    RecipientSuggestion item, {
+    required bool isDark,
+    required bool isHighlighted,
+    required VoidCallback onTap,
+  }) {
+    final Color avatarColor = item.isNewEntry
+        ? const Color(0xFF2563EB)
+        : _suggestionAvatarPalette[
+            item.email.hashCode.abs() % _suggestionAvatarPalette.length];
+
+    final (Color badgeBg, Color badgeFg) = switch (item.source) {
+      'Sent' => isDark
+          ? (const Color(0xFF064E3B).withValues(alpha: 0.45), const Color(0xFF6EE7B7))
+          : (const Color(0xFFECFDF5), const Color(0xFF059669)),
+      'Contact' || 'Casbox' => isDark
+          ? (const Color(0xFF4C1D95).withValues(alpha: 0.45), const Color(0xFFC4B5FD))
+          : (const Color(0xFFF3E8FF), const Color(0xFF7C3AED)),
+      'Draft' => isDark
+          ? (const Color(0xFF78350F).withValues(alpha: 0.45), const Color(0xFFFCD34D))
+          : (const Color(0xFFFEF3C7), const Color(0xFFD97706)),
+      _ => isDark
+          ? (const Color(0xFF1E3A8A).withValues(alpha: 0.45), const Color(0xFF93C5FD))
+          : (const Color(0xFFEFF6FF), const Color(0xFF2563EB)),
+    };
+
+    final Color titleColor = item.isNewEntry
+        ? (isDark ? const Color(0xFF93C5FD) : const Color(0xFF2563EB))
+        : (isDark ? Colors.white : const Color(0xFF0F172A));
+
+    return InkWell(
+      canRequestFocus: false,
+      onTap: onTap,
+      hoverColor: isDark
+          ? Colors.white.withValues(alpha: 0.06)
+          : const Color(0xFFF8FAFC),
+      child: Container(
+        color: isHighlighted
+            ? (isDark
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : const Color(0xFFF8FAFC))
+            : Colors.transparent,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: avatarColor,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: item.isNewEntry
+                  ? const Icon(
+                      Icons.person_add_alt_1_outlined,
+                      color: Colors.white,
+                      size: 17,
+                    )
+                  : Text(
+                      item.initials,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    item.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: titleColor,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    item.email,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+              decoration: BoxDecoration(
+                color: badgeBg,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                item.source,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: badgeFg,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ────────────────────────────────────────────────────────────
   // EMAIL TAB
   // ────────────────────────────────────────────────────────────
   Widget _emailTab(
@@ -992,74 +1683,151 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     double cardW = 540,
   }) {
     final div = isDark ? Colors.white10 : Colors.grey.shade200;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _fieldRow(
-          label: 'To',
-          ctrl: _toCtrl,
-          hint: 'Recipients',
-          isDark: isDark,
-          useMutedLabel: useDesktopWebCompose,
-          trailing: GestureDetector(
-            onTap: () => setState(() => _showCcBcc = !_showCcBcc),
-            child: Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: Text(
-                'Cc  Bcc',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: _showCcBcc
-                      ? const Color(0xFF195BAC)
-                      : Colors.grey.shade500,
+    final toSuggestions = _getSuggestionsFor('to', _toChips, _toCtrl);
+    final ccSuggestions = _getSuggestionsFor('cc', _ccChips, _ccCtrl);
+    final bccSuggestions = _getSuggestionsFor('bcc', _bccChips, _bccCtrl);
+
+    LayerLink? activeLink;
+    List<RecipientSuggestion> activeSuggestions = const [];
+    void Function(RecipientSuggestion)? onSelectActive;
+
+    if (_activeRecipientField == 'to' && toSuggestions.isNotEmpty) {
+      activeLink = _toLayerLink;
+      activeSuggestions = toSuggestions;
+      onSelectActive = (s) => _selectSuggestion(
+        s,
+        _toChips,
+        _toCtrl,
+        _toFocus,
+        isToField: true,
+      );
+    } else if (_activeRecipientField == 'cc' &&
+        _showCcBcc &&
+        ccSuggestions.isNotEmpty) {
+      activeLink = _ccLayerLink;
+      activeSuggestions = ccSuggestions;
+      onSelectActive = (s) =>
+          _selectSuggestion(s, _ccChips, _ccCtrl, _ccFocus);
+    } else if (_activeRecipientField == 'bcc' &&
+        _showCcBcc &&
+        bccSuggestions.isNotEmpty) {
+      activeLink = _bccLayerLink;
+      activeSuggestions = bccSuggestions;
+      onSelectActive = (s) =>
+          _selectSuggestion(s, _bccChips, _bccCtrl, _bccFocus);
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double dropdownW = (constraints.maxWidth - 20)
+            .clamp(200.0, constraints.maxWidth)
+            .toDouble();
+        final double maxDropdownH = (constraints.maxHeight - 80)
+            .clamp(110.0, 260.0)
+            .toDouble();
+
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildRecipientFieldWithSuggestions(
+                  fieldKey: 'to',
+                  layerLink: _toLayerLink,
+                  label: 'To',
+                  chips: _toChips,
+                  ctrl: _toCtrl,
+                  focusNode: _toFocus,
+                  hint: 'Recipients',
+                  isDark: isDark,
+                  suggestions: toSuggestions,
+                  useMutedLabel: useDesktopWebCompose,
+                  isToField: true,
+                  trailing: GestureDetector(
+                    onTap: () => setState(() => _showCcBcc = !_showCcBcc),
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Text(
+                        'Cc  Bcc',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: _showCcBcc
+                              ? const Color(0xFF195BAC)
+                              : Colors.grey.shade500,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+                if (_showCcBcc) ...[
+                  Divider(height: 1, color: div),
+                  _buildRecipientFieldWithSuggestions(
+                    fieldKey: 'cc',
+                    layerLink: _ccLayerLink,
+                    label: 'Cc:',
+                    chips: _ccChips,
+                    ctrl: _ccCtrl,
+                    focusNode: _ccFocus,
+                    hint: 'carboncopy@example.com',
+                    isDark: isDark,
+                    suggestions: ccSuggestions,
+                    useMutedLabel: useDesktopWebCompose,
+                  ),
+                  Divider(height: 1, color: div),
+                  _buildRecipientFieldWithSuggestions(
+                    fieldKey: 'bcc',
+                    layerLink: _bccLayerLink,
+                    label: 'Bcc:',
+                    chips: _bccChips,
+                    ctrl: _bccCtrl,
+                    focusNode: _bccFocus,
+                    hint: 'blindcopy@example.com',
+                    isDark: isDark,
+                    suggestions: bccSuggestions,
+                    useMutedLabel: useDesktopWebCompose,
+                  ),
+                ],
+                Divider(height: 1, color: div),
+                _subjectRow(isDark, useMutedLabel: useDesktopWebCompose),
+                Divider(height: 1, color: div),
+                Expanded(
+                  child: _bodyArea(
+                    _bodyCtrl,
+                    isDark,
+                    onChanged: (v) {
+                      ref
+                          .read(appUiProvider.notifier)
+                          .updateComposeDraft(body: v);
+                    },
+                  ),
+                ),
+                if (_emailFiles.isNotEmpty) _attachChips(isDark, _emailFiles),
+                if (useDesktopWebCompose) ...[
+                  _formatToolbar(isDark, useDesktopWebCompose: true),
+                  _desktopEmailFooter(isDark, showLabels: cardW >= 640),
+                ] else ...[
+                  Divider(height: 1, color: div),
+                  _formatToolbar(isDark),
+                  _emailFooter(isDark),
+                ],
+              ],
             ),
-          ),
-          onChanged: (v) =>
-              ref.read(appUiProvider.notifier).updateComposeDraft(to: v),
-        ),
-        if (_showCcBcc) ...[
-          Divider(height: 1, color: div),
-          _fieldRow(
-            label: 'Cc',
-            ctrl: _ccCtrl,
-            hint: '',
-            isDark: isDark,
-            useMutedLabel: useDesktopWebCompose,
-          ),
-          Divider(height: 1, color: div),
-          _fieldRow(
-            label: 'Bcc',
-            ctrl: _bccCtrl,
-            hint: '',
-            isDark: isDark,
-            useMutedLabel: useDesktopWebCompose,
-          ),
-        ],
-        Divider(height: 1, color: div),
-        _subjectRow(isDark, useMutedLabel: useDesktopWebCompose),
-        Divider(height: 1, color: div),
-        Expanded(
-          child: _bodyArea(
-            _bodyCtrl,
-            isDark,
-            onChanged: (v) {
-              ref.read(appUiProvider.notifier).updateComposeDraft(body: v);
-            },
-          ),
-        ),
-        if (_emailFiles.isNotEmpty) _attachChips(isDark, _emailFiles),
-        if (useDesktopWebCompose) ...[
-          _formatToolbar(isDark, useDesktopWebCompose: true),
-          _desktopEmailFooter(isDark, showLabels: cardW >= 640),
-        ] else ...[
-          Divider(height: 1, color: div),
-          _formatToolbar(isDark),
-          _emailFooter(isDark),
-        ],
-      ],
+            if (activeLink != null &&
+                activeSuggestions.isNotEmpty &&
+                onSelectActive != null)
+              _buildSuggestionOverlay(
+                layerLink: activeLink,
+                suggestions: activeSuggestions,
+                width: dropdownW,
+                maxHeight: maxDropdownH,
+                isDark: isDark,
+                onSelect: onSelectActive,
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -1072,91 +1840,80 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     double cardW = 540,
   }) {
     final div = isDark ? Colors.white10 : Colors.grey.shade200;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _fieldRow(
-          label: 'To',
-          ctrl: _cbToCtrl,
-          hint: useDesktopWebCompose
-              ? 'Chat / Casbox Recipient (Email or Username)'
-              : 'Casbox Contact Email',
-          isDark: isDark,
-          useMutedLabel: useDesktopWebCompose,
-          onChanged: (v) =>
-              ref.read(appUiProvider.notifier).updateComposeDraft(to: v),
-        ),
-        Divider(height: 1, color: div),
-        _subjectRowFor(
-          _cbSubCtrl,
-          isDark,
-          useMutedLabel: useDesktopWebCompose,
-        ),
-        Divider(height: 1, color: div),
-        Expanded(child: _bodyArea(_cbBodyCtrl, isDark)),
-        if (_casboxFiles.isNotEmpty) _attachChips(isDark, _casboxFiles),
-        if (useDesktopWebCompose) ...[
-          _formatToolbar(isDark, useDesktopWebCompose: true),
-          _desktopCasboxFooter(isDark, showLabels: cardW >= 640),
-        ] else ...[
-          Divider(height: 1, color: div),
-          _formatToolbar(isDark),
-          _casboxFooter(isDark),
-        ],
-      ],
+    final cbSuggestions = _getSuggestionsFor(
+      'cb_to',
+      _cbToChips,
+      _cbToCtrl,
     );
-  }
 
-  // ────────────────────────────────────────────────────────────
-  // FIELD HELPERS
-  // ────────────────────────────────────────────────────────────
-  Widget _fieldRow({
-    required String label,
-    required TextEditingController ctrl,
-    required String hint,
-    required bool isDark,
-    bool useMutedLabel = false,
-    Widget? trailing,
-    ValueChanged<String>? onChanged,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 30,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: useMutedLabel ? FontWeight.w600 : FontWeight.w700,
-                color: useMutedLabel
-                    ? (isDark ? Colors.white54 : const Color(0xFF64748B))
-                    : (isDark ? Colors.white54 : const Color(0xFF195BAC)),
-              ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double dropdownW = (constraints.maxWidth - 20)
+            .clamp(200.0, constraints.maxWidth)
+            .toDouble();
+        final double maxDropdownH = (constraints.maxHeight - 80)
+            .clamp(110.0, 260.0)
+            .toDouble();
+
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildRecipientFieldWithSuggestions(
+                  fieldKey: 'cb_to',
+                  layerLink: _cbToLayerLink,
+                  label: 'To',
+                  chips: _cbToChips,
+                  ctrl: _cbToCtrl,
+                  focusNode: _cbToFocus,
+                  hint: useDesktopWebCompose
+                      ? 'Chat / Casbox Recipient (Email or Username)'
+                      : 'Casbox Contact Email',
+                  isDark: isDark,
+                  suggestions: cbSuggestions,
+                  useMutedLabel: useDesktopWebCompose,
+                  isToField: true,
+                ),
+                Divider(height: 1, color: div),
+                _subjectRowFor(
+                  _cbSubCtrl,
+                  isDark,
+                  useMutedLabel: useDesktopWebCompose,
+                ),
+                Divider(height: 1, color: div),
+                Expanded(child: _bodyArea(_cbBodyCtrl, isDark)),
+                if (_casboxFiles.isNotEmpty)
+                  _attachChips(isDark, _casboxFiles),
+                if (useDesktopWebCompose) ...[
+                  _formatToolbar(isDark, useDesktopWebCompose: true),
+                  _desktopCasboxFooter(isDark, showLabels: cardW >= 640),
+                ] else ...[
+                  Divider(height: 1, color: div),
+                  _formatToolbar(isDark),
+                  _casboxFooter(isDark),
+                ],
+              ],
             ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              controller: ctrl,
-              onChanged: onChanged,
-              style: TextStyle(
-                fontSize: 14,
-                color: isDark ? Colors.white : Colors.black87,
+            if (_activeRecipientField == 'cb_to' && cbSuggestions.isNotEmpty)
+              _buildSuggestionOverlay(
+                layerLink: _cbToLayerLink,
+                suggestions: cbSuggestions,
+                width: dropdownW,
+                maxHeight: maxDropdownH,
+                isDark: isDark,
+                onSelect: (s) => _selectSuggestion(
+                  s,
+                  _cbToChips,
+                  _cbToCtrl,
+                  _cbToFocus,
+                  isToField: true,
+                ),
               ),
-              decoration: InputDecoration(
-                hintText: hint,
-                hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: EdgeInsets.zero,
-              ),
-            ),
-          ),
-          ?trailing,
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 
@@ -1727,7 +2484,9 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                   await ref
                       .read(emailProvider.notifier)
                       .composeEmail(
-                        to: _toCtrl.text,
+                        to: _toValue,
+                        cc: _ccValue.isNotEmpty ? _ccValue : null,
+                        bcc: _bccValue.isNotEmpty ? _bccValue : null,
                         subject: _subCtrl.text,
                         body: _bodyCtrl.formats.isNotEmpty
                             ? _bodyCtrl.toHtml()
@@ -1957,7 +2716,9 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                   await ref
                       .read(emailProvider.notifier)
                       .composeEmail(
-                        to: _toCtrl.text,
+                        to: _toValue,
+                        cc: _ccValue.isNotEmpty ? _ccValue : null,
+                        bcc: _bccValue.isNotEmpty ? _bccValue : null,
                         subject: _subCtrl.text,
                         body: _bodyCtrl.formats.isNotEmpty
                             ? _bodyCtrl.toHtml()
@@ -2016,11 +2777,11 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       borderRadius: BorderRadius.circular(14),
       child: GestureDetector(
         onTap: () {
-          if (_cbToCtrl.text.trim().isEmpty) {
+          if (_cbToValue.isEmpty) {
             _snack('Add a Casbox recipient.');
             return;
           }
-          final toText = _cbToCtrl.text.trim();
+          final toText = _cbToValue;
           final subText = _cbSubCtrl.text.trim();
           final bodyText = _cbBodyCtrl.text;
           final attachmentsToSend = List<AttachmentModel>.from(_casboxFiles);
@@ -2232,7 +2993,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   }
 
   void _showScheduleDialog() {
-    if (_toCtrl.text.trim().isEmpty) {
+    if (_toValue.isEmpty) {
       _snack('Please add a recipient before scheduling.');
       return;
     }
@@ -2248,14 +3009,14 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
             await ref
                 .read(emailProvider.notifier)
                 .composeEmail(
-                  to: _toCtrl.text.trim(),
+                  to: _toValue,
                   subject: _subCtrl.text,
                   body: _bodyCtrl.formats.isNotEmpty
                       ? _bodyCtrl.toHtml()
                       : _bodyCtrl.text,
                   isHtml: _bodyCtrl.formats.isNotEmpty,
-                  cc: _ccCtrl.text.isNotEmpty ? _ccCtrl.text : null,
-                  bcc: _bccCtrl.text.isNotEmpty ? _bccCtrl.text : null,
+                  cc: _ccValue.isNotEmpty ? _ccValue : null,
+                  bcc: _bccValue.isNotEmpty ? _bccValue : null,
                   isDraft: false,
                   scheduledAt: scheduledDateTime,
                   attachments: List.from(_emailFiles),
@@ -2312,7 +3073,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       _cbSubCtrl.text = template.subject;
       _cbBodyCtrl.text = template.body;
       ref.read(appUiProvider.notifier).updateComposeDraft(
-            to: _cbToCtrl.text.isNotEmpty ? _cbToCtrl.text : null,
+            to: _cbToValue.isNotEmpty ? _cbToValue : null,
             subject: template.subject,
             body: template.body,
           );
@@ -2321,7 +3082,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       _bodyCtrl.formats.clear();
       _bodyCtrl.text = template.body;
       ref.read(appUiProvider.notifier).updateComposeDraft(
-            to: _toCtrl.text.isNotEmpty ? _toCtrl.text : null,
+            to: _toValue.isNotEmpty ? _toValue : null,
             subject: template.subject,
             body: template.body,
           );

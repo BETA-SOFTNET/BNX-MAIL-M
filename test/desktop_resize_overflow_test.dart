@@ -698,5 +698,72 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       }
     });
+
+    testWidgets('ManageAccountScreen collapses left sidebar into short icons on resize and avoids Team & Sub-IDs overflow', (tester) async {
+      for (final platform in [
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+      ]) {
+        debugDefaultTargetPlatformOverride = platform;
+        final List<FlutterErrorDetails> errors = [];
+        final oldHandler = FlutterError.onError;
+        FlutterError.onError = (details) => errors.add(details);
+
+        try {
+          tester.view.physicalSize = const Size(1200, 800);
+          tester.view.devicePixelRatio = 1.0;
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                activeAccountProvider.overrideWithValue(
+                  const AccountModel(
+                    id: '1',
+                    name: 'ravi kumar',
+                    email: 'ravinew2004@bnxmail.com',
+                    avatarColor: Color(0xFF195BAC),
+                    isActive: true,
+                  ),
+                ),
+              ],
+              child: MaterialApp.router(routerConfig: goRouter),
+            ),
+          );
+
+          goRouter.go('/manage-account');
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+
+          // Expanded desktop sidebar shows full text labels at 1200px
+          expect(find.text('Team & Sub-IDs'), findsWidgets);
+          expect(find.text('Sign out'), findsOneWidget);
+
+          // Select Team & Sub-IDs tab
+          await tester.tap(find.text('Team & Sub-IDs').first);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 250));
+          expect(find.text('Create Sub-ID'), findsOneWidget);
+
+          // Resize down across 760px (screenshot width) and 480px:
+          // Sidebar collapses to short icons (tooltip present, full 'Sign out' label hidden)
+          for (final w in [760.0, 480.0]) {
+            tester.view.physicalSize = Size(w, 800);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 200));
+            expect(find.byTooltip('Team & Sub-IDs'), findsOneWidget);
+            expect(find.byTooltip('Sign out'), findsOneWidget);
+            expect(find.text('Sign out'), findsNothing);
+            expect(find.text('Create Sub-ID'), findsOneWidget);
+          }
+
+          await tester.pump(const Duration(seconds: 1));
+          expect(errors, isEmpty);
+        } finally {
+          FlutterError.onError = oldHandler;
+          debugDefaultTargetPlatformOverride = null;
+        }
+      }
+    });
   });
 }

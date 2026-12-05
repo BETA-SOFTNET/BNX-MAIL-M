@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_bnx_mail/core/router/router.dart';
 import 'package:flutter_bnx_mail/data/app_state_provider.dart';
+import 'package:flutter_bnx_mail/features/dashboard/presentation/colab_screen.dart';
+import 'package:flutter_bnx_mail/features/inbox/presentation/email_list_screen.dart';
 import 'package:flutter_bnx_mail/models/account_model.dart';
 import 'package:flutter_bnx_mail/data/account_provider.dart';
 
@@ -211,6 +213,56 @@ void main() {
         } finally {
           container.dispose();
         }
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('Shifting between Mail and Casbox uses NoTransitionPage without slide/push overlay or flicker', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      try {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              activeAccountProvider.overrideWithValue(
+                const AccountModel(
+                  id: '1',
+                  name: 'Ravi Kumar',
+                  email: 'ravinew2004@bnxmail.com',
+                  avatarColor: Color(0xFF195BAC),
+                  isActive: true,
+                ),
+              ),
+            ],
+            child: MaterialApp.router(routerConfig: goRouter),
+          ),
+        );
+
+        goRouter.go('/home');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.byType(EmailListScreen), findsOneWidget);
+        expect(find.byType(ColabScreen), findsNothing);
+
+        // Tap Casbox in top header switcher: single frame settles route immediately (NoTransitionPage)
+        await tester.tap(find.text('Casbox').first);
+        await tester.pump();
+        expect(find.byType(ColabScreen), findsOneWidget);
+        expect(find.byType(EmailListScreen), findsNothing);
+
+        // Tap Mail in top header switcher: returns cleanly without slide transition
+        await tester.tap(find.text('Mail').first);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 160));
+        expect(find.byType(EmailListScreen), findsOneWidget);
+        expect(find.byType(ColabScreen), findsNothing);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }

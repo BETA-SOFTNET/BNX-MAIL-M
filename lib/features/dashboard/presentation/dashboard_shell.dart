@@ -273,32 +273,32 @@ class DashboardShell extends ConsumerWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          // Mail Tab
-                          _buildCustomBottomTab(
-                            isSelected: selectedIndex == 0,
-                            icon: Icons.mail_rounded,
-                            label: 'Mail',
-                            onTap: () {
-                              context.go('/home');
-                              ref
-                                  .read(appUiProvider.notifier)
-                                  .selectFolder('Inbox');
-                            },
-                            isDark: isDark,
-                          ),
-                          // Casbox Tab
-                          _buildCustomBottomTab(
-                            isSelected: selectedIndex == 1,
-                            icon: Icons.chat_bubble_rounded,
-                            label: 'Casbox',
-                            onTap: () {
-                              context.go('/colab');
-                              ref
-                                  .read(appUiProvider.notifier)
-                                  .selectFolder('Casbox');
-                            },
-                            isDark: isDark,
-                          ),
+                            // Mail Tab
+                            _buildCustomBottomTab(
+                              isSelected: selectedIndex == 0,
+                              icon: Icons.mail_rounded,
+                              label: 'Mail',
+                              onTap: () {
+                                ref
+                                    .read(appUiProvider.notifier)
+                                    .selectFolder('Inbox');
+                                context.go('/home');
+                              },
+                              isDark: isDark,
+                            ),
+                            // Casbox Tab
+                            _buildCustomBottomTab(
+                              isSelected: selectedIndex == 1,
+                              icon: Icons.chat_bubble_rounded,
+                              label: 'Casbox',
+                              onTap: () {
+                                ref
+                                    .read(appUiProvider.notifier)
+                                    .selectFolder('Casbox');
+                                context.go('/colab');
+                              },
+                              isDark: isDark,
+                            ),
                           // Profile Tab
                           _buildCustomBottomTab(
                             isSelected: selectedIndex == 2,
@@ -539,22 +539,7 @@ class DashboardShell extends ConsumerWidget {
                                               ? null
                                               : BNXConstants.softShadow,
                                         ),
-                                        child: AnimatedSwitcher(
-                                          duration: BNXDurations.normal,
-                                          switchInCurve: BNXCurves.enter,
-                                          switchOutCurve: BNXCurves.exit,
-                                          transitionBuilder: (child, animation) {
-                                            final slide = Tween<Offset>(
-                                              begin: const Offset(0, 0.02),
-                                              end: Offset.zero,
-                                            ).animate(CurvedAnimation(parent: animation, curve: BNXCurves.enter));
-                                            return FadeTransition(
-                                              opacity: CurvedAnimation(parent: animation, curve: Curves.easeIn),
-                                              child: SlideTransition(position: slide, child: child),
-                                            );
-                                          },
-                                          child: child,
-                                        ),
+                                        child: child,
                                       ),
                                     ),
                                   ),
@@ -747,11 +732,13 @@ class DashboardShell extends ConsumerWidget {
                 // Mail tab
                 InkWell(
                   onTap: () {
-                    context.go('/home');
                     ref.read(appUiProvider.notifier).selectFolder('Inbox');
+                    context.go('/home');
                   },
                   borderRadius: BorderRadius.circular(16),
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 140),
+                    curve: Curves.easeOut,
                     padding: EdgeInsets.symmetric(
                       horizontal: switcherHPad,
                       vertical: 5,
@@ -777,13 +764,13 @@ class DashboardShell extends ConsumerWidget {
                 // Casbox tab
                 InkWell(
                   onTap: () {
+                    ref.read(appUiProvider.notifier).selectFolder('Casbox');
                     context.go('/colab');
-                    ref
-                        .read(appUiProvider.notifier)
-                        .selectFolder('Casbox');
                   },
                   borderRadius: BorderRadius.circular(16),
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 140),
+                    curve: Curves.easeOut,
                     padding: EdgeInsets.symmetric(
                       horizontal: switcherHPad,
                       vertical: 5,

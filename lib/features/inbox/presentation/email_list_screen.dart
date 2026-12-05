@@ -215,14 +215,17 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             defaultTargetPlatform == TargetPlatform.windows ||
             defaultTargetPlatform == TargetPlatform.linux);
 
-    // Ensure effectiveFolder on /home is strictly a Mail folder (never Casbox, Chat, Colab, or empty)
+    String currentUri = '';
+    try {
+      currentUri = GoRouterState.of(context).uri.toString();
+    } catch (_) {}
     final String effectiveFolder;
     if (uiState.activeFolder == 'Casbox' ||
         uiState.activeFolder == 'Chat' ||
         uiState.activeFolder == 'Colab' ||
         uiState.activeFolder.trim().isEmpty) {
       effectiveFolder = 'Inbox';
-      if (uiState.activeFolder != 'Inbox') {
+      if (uiState.activeFolder != 'Inbox' && currentUri != '/colab') {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             ref.read(appUiProvider.notifier).selectFolder('Inbox');

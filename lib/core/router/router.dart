@@ -161,27 +161,31 @@ final goRouter = GoRouter(
       routes: [
         GoRoute(
           path: '/home',
-          builder: (context, state) {
-            return const EmailListScreen();
-          },
+          pageBuilder: (context, state) => NoTransitionPage(
+            key: state.pageKey,
+            child: const EmailListScreen(),
+          ),
         ),
         GoRoute(
           path: '/colab',
-          builder: (context, state) {
-            return const ColabScreen();
-          },
+          pageBuilder: (context, state) => NoTransitionPage(
+            key: state.pageKey,
+            child: const ColabScreen(),
+          ),
         ),
         GoRoute(
           path: '/compose',
-          builder: (context, state) {
-            return const ComposeScreen();
-          },
+          pageBuilder: (context, state) => NoTransitionPage(
+            key: state.pageKey,
+            child: const ComposeScreen(),
+          ),
         ),
         GoRoute(
           path: '/settings',
-          builder: (context, state) {
-            return const SettingsScreen();
-          },
+          pageBuilder: (context, state) => NoTransitionPage(
+            key: state.pageKey,
+            child: const SettingsScreen(),
+          ),
         ),
         GoRoute(
           path: '/profile',
@@ -191,9 +195,10 @@ final goRouter = GoRouter(
             }
             return null;
           },
-          builder: (context, state) {
-            return const ProfileScreen();
-          },
+          pageBuilder: (context, state) => NoTransitionPage(
+            key: state.pageKey,
+            child: const ProfileScreen(),
+          ),
         ),
         GoRoute(
           path: '/email/:id',
@@ -241,33 +246,38 @@ final goRouter = GoRouter(
         ),
         GoRoute(
           path: '/help',
-          builder: (context, state) {
-            return const HelpSupportScreen();
-          },
+          pageBuilder: (context, state) => NoTransitionPage(
+            key: state.pageKey,
+            child: const HelpSupportScreen(),
+          ),
         ),
         GoRoute(
           path: '/analytics',
-          builder: (context, state) {
-            return const AnalyticsScreen();
-          },
+          pageBuilder: (context, state) => NoTransitionPage(
+            key: state.pageKey,
+            child: const AnalyticsScreen(),
+          ),
         ),
         GoRoute(
           path: '/connect-settings',
-          builder: (context, state) {
-            return const ConnectSettingsScreen();
-          },
+          pageBuilder: (context, state) => NoTransitionPage(
+            key: state.pageKey,
+            child: const ConnectSettingsScreen(),
+          ),
         ),
         GoRoute(
           path: '/manage-account',
-          builder: (context, state) {
-            return const ManageAccountScreen();
-          },
+          pageBuilder: (context, state) => NoTransitionPage(
+            key: state.pageKey,
+            child: const ManageAccountScreen(),
+          ),
         ),
         GoRoute(
           path: '/manage-labels',
-          builder: (context, state) {
-            return const ManageLabelsScreen();
-          },
+          pageBuilder: (context, state) => NoTransitionPage(
+            key: state.pageKey,
+            child: const ManageLabelsScreen(),
+          ),
         ),
       ],
     ),
