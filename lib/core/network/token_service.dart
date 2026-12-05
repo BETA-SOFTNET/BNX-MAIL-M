@@ -143,13 +143,12 @@ class TokenService {
 
   static Future<void> _safeDeleteAll() async {
     _ensureFallbackLoaded();
-    // Preserve account onboarding states, user settings, avatars, and account registry
+    // Preserve account onboarding states, user settings, and avatars
     final preserved = <String, String>{};
     _memoryFallback.forEach((k, v) {
       if (k.startsWith('bnx_biz_onboarded_') ||
           k.startsWith('bnx_user_settings_') ||
-          k.startsWith('bnx_user_avatar_') ||
-          k == _kSavedAccountsRegistry) {
+          k.startsWith('bnx_user_avatar_')) {
         preserved[k] = v;
       }
     });
@@ -163,6 +162,7 @@ class TokenService {
         await _safeDelete(key: _kRefresh);
         await _safeDelete(key: _kEmail);
         await _safeDelete(key: _kName);
+        await _safeDelete(key: _kSavedAccountsRegistry);
       } catch (e) {
         print('[TOKEN SERVICE] Secure storage clear error ($e).');
       }
@@ -196,11 +196,13 @@ class TokenService {
     await _safeWrite(key: _kEmail, value: cleanEmail);
     await _safeWrite(key: _kName, value: name);
     final token = await getAccessToken();
+    final refreshToken = await getRefreshToken();
     if (token != null && token.isNotEmpty && cleanEmail.isNotEmpty) {
       await saveAccountToRegistry(
         email: cleanEmail,
         name: name,
         accessToken: token,
+        refreshToken: refreshToken,
       );
     }
   }
@@ -220,18 +222,44 @@ class TokenService {
     if (cleanEmail.isEmpty) return;
 
     final existing = await getSavedAccountsFromRegistry();
-    final updated = existing.where((a) => a['email']?.toString().trim().toLowerCase() != cleanEmail).toList();
+    final prevEntry = existing.firstWhere(
+      (a) => a['email']?.toString().trim().toLowerCase() == cleanEmail,
+      orElse: () => {},
+    );
+    final updated = existing
+        .where((a) => a['email']?.toString().trim().toLowerCase() != cleanEmail)
+        .toList();
+
+    final effectiveRefresh = (refreshToken != null && refreshToken.isNotEmpty)
+        ? refreshToken
+        : (prevEntry['refreshToken']?.toString() ?? '');
+    final effectiveAvatar = (avatarUrl != null && avatarUrl.isNotEmpty)
+        ? avatarUrl
+        : (prevEntry['avatarUrl']?.toString() ?? '');
 
     updated.add({
       'email': cleanEmail,
       'name': name.isNotEmpty ? name : cleanEmail.split('@').first,
       'accessToken': accessToken,
-      'refreshToken': refreshToken ?? '',
-      'avatarUrl': avatarUrl ?? '',
+      'refreshToken': effectiveRefresh,
+      'avatarUrl': effectiveAvatar,
     });
 
     await _safeWrite(key: _kSavedAccountsRegistry, value: jsonEncode(updated));
     print('[TOKEN SERVICE] Account $cleanEmail saved to registry. Total accounts: ${updated.length}');
+  }
+
+  /// Returns true if [email] has a non-empty saved session token in registry.
+  static Future<bool> hasSavedSession(String email) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail.isEmpty) return false;
+    final accounts = await getSavedAccountsFromRegistry();
+    final target = accounts.firstWhere(
+      (a) => a['email']?.toString().trim().toLowerCase() == cleanEmail,
+      orElse: () => {},
+    );
+    final token = target['accessToken']?.toString() ?? '';
+    return token.isNotEmpty;
   }
 
   /// Get list of all saved accounts from registry

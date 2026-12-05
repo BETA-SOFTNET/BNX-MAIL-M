@@ -12,11 +12,14 @@ import '../../../../data/email_provider.dart';
 import '../../../../data/account_provider.dart';
 import '../../../../data/colab_provider.dart';
 import '../../../../data/app_state_provider.dart';
+import '../../../../data/settings_provider.dart';
+import '../../../../data/storage_provider.dart';
 import '../../../../core/network/token_service.dart';
 import '../../../../data/repositories/user_repository.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  final String? initialEmail;
+  const LoginScreen({super.key, this.initialEmail});
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -39,6 +42,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   @override
   void initState() {
     super.initState();
+    if (widget.initialEmail != null && widget.initialEmail!.isNotEmpty) {
+      _emailController.text = widget.initialEmail!;
+    }
     _fadeController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 800),
@@ -84,8 +90,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
 
     if (success && mounted) {
-      final newEmail = _emailController.text.trim().toLowerCase();
       final user = _loginNotifier.authenticatedUser;
+      final newEmail =
+          (user != null && user.email.trim().isNotEmpty
+                  ? user.email
+                  : _emailController.text)
+              .trim()
+              .toLowerCase();
 
       // Instantly set logged in state
       ref.read(authProvider.notifier).login();
@@ -96,9 +107,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       ref.read(colabListProvider.notifier).switchAccountContext(newEmail);
       ref.read(colabInvitationsProvider.notifier).switchAccountContext(newEmail);
       ref.read(casboxMessagesProvider.notifier).switchAccountContext(newEmail);
+      ref.read(storageQuotaProvider.notifier).onAccountSwitched();
+      ref.invalidate(settingsProvider);
+      ref.read(settingsProvider.notifier).loadAllSettings(force: true);
 
-      // Load mailboxes in parallel
-      ref.read(accountsProvider.notifier).loadMailboxes();
+      // Refresh account list immediately so added accounts appear in switcher
+      await ref.read(accountsProvider.notifier).loadMailboxes();
+      ref.read(appUiProvider.notifier).loadUserSettings(newEmail);
 
       // FAST PATH: Determine if onboarding is required.
       // Onboarding applies ONLY to BUSINESS accounts, and ONLY ONCE!

@@ -3214,190 +3214,330 @@ class DashboardShell extends ConsumerWidget {
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.15),
       builder: (ctx) {
-        final double sw = MediaQuery.of(ctx).size.width;
-        return Dialog(
-          alignment: Alignment.topRight,
-          insetPadding: EdgeInsets.only(
-            top: 52,
-            right: sw < 500 ? 12 : 48,
-            left: 12,
-          ),
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 320),
-            width: double.infinity,
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.12),
-                  blurRadius: 24,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Avatar with camera badge
-                Stack(
-                  children: [
-                    AvatarWidget(
-                      name: activeAccount.name,
-                      avatarUrl: activeAccount.avatarUrl,
-                      size: 72,
-                      fontSize: 26,
-                    ),
-                    Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.15),
-                              blurRadius: 4,
-                              offset: const Offset(0, 1),
-                            ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.camera_alt,
-                          size: 13,
-                          color: Color(0xFF1E293B),
-                        ),
-                      ),
+        return Consumer(
+          builder: (ctx, popupRef, _) {
+            final double sw = MediaQuery.of(ctx).size.width;
+            final accounts = popupRef.watch(accountsProvider);
+            final currentActive = popupRef.watch(activeAccountProvider);
+            final displayActive =
+                currentActive.id != 'loading' ? currentActive : activeAccount;
+            final activeEmailLower = displayActive.email.trim().toLowerCase();
+            final otherAccounts = accounts.where((a) {
+              final e = a.email.trim().toLowerCase();
+              return a.id != 'loading' &&
+                  e.isNotEmpty &&
+                  e != activeEmailLower &&
+                  !a.isActive;
+            }).toList();
+
+            return Dialog(
+              alignment: Alignment.topRight,
+              insetPadding: EdgeInsets.only(
+                top: 52,
+                right: sw < 500 ? 12 : 48,
+                left: 12,
+              ),
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 320),
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 14),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.12),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  activeAccount.name.isNotEmpty
-                      ? activeAccount.name
-                      : 'ravinew2004',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  activeAccount.email.isNotEmpty
-                      ? activeAccount.email
-                      : 'ravinew2004@bnxmail.com',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? Colors.white60 : const Color(0xFF64748B),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                // Manage your account button
-                InkWell(
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    context.push('/manage-account');
-                  },
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: isDark ? Colors.white24 : Colors.grey.shade300,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Avatar with camera badge
+                    Stack(
                       children: [
-                        Icon(
-                          Icons.manage_accounts_outlined,
-                          size: 16,
-                          color: isDark
-                              ? Colors.white70
-                              : const Color(0xFF1E293B),
+                        AvatarWidget(
+                          name: displayActive.name,
+                          avatarUrl: displayActive.avatarUrl,
+                          size: 72,
+                          fontSize: 26,
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Manage your account',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF1E293B),
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.15),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 1),
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.camera_alt,
+                              size: 13,
+                              color: Color(0xFF1E293B),
+                            ),
                           ),
                         ),
                       ],
                     ),
-                  ),
+                    const SizedBox(height: 12),
+                    Text(
+                      displayActive.name.isNotEmpty
+                          ? displayActive.name
+                          : 'ravinew2004',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      displayActive.email.isNotEmpty
+                          ? displayActive.email
+                          : 'ravinew2004@bnxmail.com',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark
+                            ? Colors.white60
+                            : const Color(0xFF64748B),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    // Manage your account button
+                    InkWell(
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        context.push('/manage-account');
+                      },
+                      borderRadius: BorderRadius.circular(20),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: isDark
+                                ? Colors.white24
+                                : Colors.grey.shade300,
+                          ),
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.manage_accounts_outlined,
+                                size: 16,
+                                color: isDark
+                                    ? Colors.white70
+                                    : const Color(0xFF1E293B),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Manage your account',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF1E293B),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Divider(
+                      height: 1,
+                      color: isDark ? Colors.white12 : Colors.grey.shade200,
+                    ),
+
+                    // Other added / signed-in accounts
+                    if (otherAccounts.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 196),
+                        child: SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: otherAccounts.map((acc) {
+                              return InkWell(
+                                onTap: () async {
+                                  Navigator.of(ctx).pop();
+                                  final targetId = acc.email.isNotEmpty
+                                      ? acc.email
+                                      : acc.id;
+                                  final hasSession =
+                                      await TokenService.hasSavedSession(
+                                        targetId,
+                                      );
+                                  if (!hasSession) {
+                                    if (context.mounted) {
+                                      context.push(
+                                        '/login',
+                                        extra: {'prefillEmail': acc.email},
+                                      );
+                                    }
+                                    return;
+                                  }
+
+                                  await ref
+                                      .read(accountsProvider.notifier)
+                                      .switchAccount(targetId, ref);
+                                  if (context.mounted) {
+                                    context.go('/home');
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Switched to ${acc.email.isNotEmpty ? acc.email : acc.name}',
+                                        ),
+                                        duration: const Duration(seconds: 2),
+                                      ),
+                                    );
+                                  }
+                                },
+                                borderRadius: BorderRadius.circular(10),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 8,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      AvatarWidget(
+                                        name: acc.name,
+                                        avatarUrl: acc.avatarUrl,
+                                        size: 32,
+                                        fontSize: 13,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              acc.name.isNotEmpty
+                                                  ? acc.name
+                                                  : acc.email.split('@').first,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w600,
+                                                color: isDark
+                                                    ? Colors.white
+                                                    : const Color(0xFF0F172A),
+                                              ),
+                                            ),
+                                            Text(
+                                              acc.email,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: isDark
+                                                    ? Colors.white60
+                                                    : const Color(0xFF64748B),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Divider(
+                        height: 1,
+                        color: isDark ? Colors.white12 : Colors.grey.shade200,
+                      ),
+                    ],
+
+                    const SizedBox(height: 6),
+                    // Add another account
+                    _buildAccountPopupItem(
+                      icon: Icons.person_add_alt_1_outlined,
+                      title: 'Add another account',
+                      isDark: isDark,
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        context.push('/login');
+                      },
+                    ),
+                    // Sign out of this account
+                    _buildAccountPopupItem(
+                      icon: Icons.logout_rounded,
+                      title: 'Sign out of this account',
+                      isDark: isDark,
+                      onTap: () async {
+                        Navigator.of(ctx).pop();
+                        final activeEmail = displayActive.email.isNotEmpty
+                            ? displayActive.email
+                            : displayActive.id;
+                        await ref
+                            .read(accountsProvider.notifier)
+                            .signOutSingleAccount(
+                              targetEmail: activeEmail,
+                              ref: ref,
+                              context: context,
+                            );
+                      },
+                    ),
+                    const SizedBox(height: 4),
+                    Divider(
+                      height: 1,
+                      color: isDark ? Colors.white12 : Colors.grey.shade200,
+                    ),
+                    const SizedBox(height: 4),
+                    // Sign out of all accounts
+                    _buildAccountPopupItem(
+                      icon: Icons.logout_rounded,
+                      title: 'Sign out of all accounts',
+                      isDark: isDark,
+                      isDanger: true,
+                      onTap: () async {
+                        Navigator.of(ctx).pop();
+                        await AuthRepository.logout();
+                        ref.read(emailProvider.notifier).clear();
+                        ref.read(accountsProvider.notifier).clear();
+                        ref.read(allInboxesProvider.notifier).clear();
+                        ref.invalidate(settingsProvider);
+                        ref.read(authProvider.notifier).logout();
+                        if (context.mounted) {
+                          context.go('/login');
+                        }
+                      },
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
-                Divider(
-                  height: 1,
-                  color: isDark ? Colors.white12 : Colors.grey.shade200,
-                ),
-                const SizedBox(height: 10),
-                // Add another account
-                _buildAccountPopupItem(
-                  icon: Icons.person_add_alt_1_outlined,
-                  title: 'Add another account',
-                  isDark: isDark,
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    context.push('/login');
-                  },
-                ),
-                // Sign out of this account
-                _buildAccountPopupItem(
-                  icon: Icons.logout_rounded,
-                  title: 'Sign out of this account',
-                  isDark: isDark,
-                  onTap: () async {
-                    Navigator.of(ctx).pop();
-                    final activeEmail = activeAccount.email.isNotEmpty
-                        ? activeAccount.email
-                        : activeAccount.id;
-                    await ref
-                        .read(accountsProvider.notifier)
-                        .signOutSingleAccount(
-                          targetEmail: activeEmail,
-                          ref: ref,
-                          context: context,
-                        );
-                  },
-                ),
-                // Sign out of all accounts
-                _buildAccountPopupItem(
-                  icon: Icons.logout_rounded,
-                  title: 'Sign out of all accounts',
-                  isDark: isDark,
-                  isDanger: true,
-                  onTap: () async {
-                    Navigator.of(ctx).pop();
-                    await AuthRepository.logout();
-                    ref.read(emailProvider.notifier).clear();
-                    ref.read(accountsProvider.notifier).clear();
-                    ref.read(allInboxesProvider.notifier).clear();
-                    ref.read(authProvider.notifier).logout();
-                    if (context.mounted) {
-                      context.go('/login');
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
@@ -3422,12 +3562,16 @@ class DashboardShell extends ConsumerWidget {
           children: [
             Icon(icon, size: 18, color: color),
             const SizedBox(width: 14),
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: isDanger ? FontWeight.bold : FontWeight.w500,
-                color: color,
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: isDanger ? FontWeight.bold : FontWeight.w500,
+                  color: color,
+                ),
               ),
             ),
           ],

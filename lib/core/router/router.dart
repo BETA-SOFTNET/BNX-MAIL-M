@@ -30,7 +30,17 @@ final goRouter = GoRouter(
   initialLocation: '/',
   routes: [
     GoRoute(path: '/', builder: (context, state) => const SplashScreen()),
-    GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+    GoRoute(
+      path: '/login',
+      builder: (context, state) {
+        final extra = state.extra;
+        String? prefillEmail;
+        if (extra is Map) {
+          prefillEmail = extra['prefillEmail']?.toString();
+        }
+        return LoginScreen(initialEmail: prefillEmail);
+      },
+    ),
     GoRoute(
       path: '/register',
       builder: (context, state) => const RegisterAccountTypeScreen(),

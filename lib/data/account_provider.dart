@@ -86,43 +86,7 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
       );
     }
 
-    // 2. Fetch backend mailboxes if available and merge
-    try {
-      final list = await UserRepository.getMailboxes();
-      if (list.isNotEmpty) {
-        for (final acc in list) {
-          final accEmail = acc.email.trim().toLowerCase();
-          if (accEmail.isNotEmpty &&
-              !mergedList.any(
-                (a) => a.email.trim().toLowerCase() == accEmail,
-              )) {
-            final savedAvatar = await TokenService.getUserAvatar(accEmail);
-            final cachedSettings = await TokenService.getUserSettings(accEmail) ?? {};
-            final avatar = (savedAvatar != null && savedAvatar.isNotEmpty)
-                ? savedAvatar
-                : acc.avatarUrl;
-            final phone = cachedSettings['phoneNumber']?.toString() ??
-                cachedSettings['phone']?.toString() ??
-                acc.phone;
-            final recovery = cachedSettings['recoveryEmail']?.toString() ??
-                acc.recoveryEmail;
-            final dobStr = cachedSettings['dob']?.toString();
-            final dob = dobStr != null ? DateTime.tryParse(dobStr) : acc.dob;
-
-            mergedList.add(
-              acc.copyWith(
-                id: accEmail,
-                isActive: accEmail == loggedInEmail,
-                avatarUrl: avatar,
-                phone: phone,
-                recoveryEmail: recovery,
-                dob: dob,
-              ),
-            );
-          }
-        }
-      }
-    } catch (_) {}
+    // 2. Only include accounts explicitly added/signed-in via savedRegistry.
 
     // 3. Fallback to active loggedInEmail if registry was empty
     if (mergedList.isEmpty && loggedInEmail.isNotEmpty) {
