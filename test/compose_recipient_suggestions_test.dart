@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -275,6 +276,86 @@ void main() {
       expect(find.text('cravi667@gmail.com'), findsOneWidget);
 
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('desktop Compose shows inline TEMPLATES, SIGNATURES, and Enter link popovers cleanly', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      try {
+        final uiNotifier = AppUiNotifier()
+          ..setComposeStatus(ComposeStatus.normal);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              appUiProvider.overrideWith((_) => uiNotifier),
+              activeAccountProvider.overrideWithValue(
+                const AccountModel(
+                  id: '1',
+                  name: 'chandran123',
+                  email: 'chandran123@bnxmail.com',
+                  avatarColor: Color(0xFF195BAC),
+                  isActive: true,
+                ),
+              ),
+              emailListProvider.overrideWithValue(sampleEmails),
+              casboxConnectionsProvider.overrideWith(
+                (_) => _TestConnectionsNotifier(sampleConnections),
+              ),
+              settingsProvider.overrideWith((ref) => _TestSettingsNotifier(ref)),
+            ],
+            child: MaterialApp(
+              theme: ThemeData(platform: TargetPlatform.macOS),
+              home: const Scaffold(
+                body: ComposeDialog(),
+              ),
+            ),
+          ),
+        );
+
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        // 1. Signatures popover when none configured
+        await tester.tap(find.byTooltip('Signature'));
+        await tester.pump();
+        expect(find.text('SIGNATURES'), findsOneWidget);
+        expect(find.text('No signatures configured'), findsOneWidget);
+
+        // 2. Templates popover opens and applies template on tap
+        await tester.tap(find.byTooltip('Templates'));
+        await tester.pump();
+        expect(find.text('TEMPLATES'), findsOneWidget);
+        expect(find.text('SIGNATURES'), findsNothing);
+        expect(find.text('Meeting Request'), findsOneWidget);
+        expect(find.text('Follow-Up Discussion'), findsOneWidget);
+        await tester.tap(find.text('Meeting Request'));
+        await tester.pump();
+        expect(find.text('TEMPLATES'), findsNothing);
+        expect(uiNotifier.state.composeSubject, contains('Meeting Request'));
+
+        // 3. Inline Link popover opens above formatting toolbar and saves URL
+        await tester.tap(find.byTooltip('Link'));
+        await tester.pump();
+        expect(find.text('Enter link:'), findsOneWidget);
+        expect(find.text('Save'), findsOneWidget);
+        final linkInput = find.widgetWithText(TextField, 'https://...');
+        await tester.enterText(linkInput, 'https://bnxmail.com');
+        await tester.tap(find.text('Save'));
+        await tester.pump();
+        expect(find.text('Enter link:'), findsNothing);
+        expect(uiNotifier.state.composeBody, contains('[https://bnxmail.com]'));
+
+        expect(tester.takeException(), isNull);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
   });
 }

@@ -280,8 +280,16 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   final List<String> _cbToChips = [];
 
   static const Object _recipientTapGroupId = 'compose_recipient_autocomplete';
+  static const Object _toolPopoverTapGroupId = 'compose_tool_popover';
   String? _activeRecipientField;
+  String? _activeToolPopover; // 'templates', 'signatures', 'link'
   int _highlightedSuggestionIndex = 0;
+
+  final _linkUrlCtrl = TextEditingController();
+  final _linkFocus = FocusNode();
+  List<BNXTemplate> _customTemplates = [];
+  bool _loadingTemplates = false;
+  bool _loadingSignatures = false;
 
   bool _showCcBcc = false;
   final List<AttachmentModel> _emailFiles = [];
@@ -523,8 +531,12 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     super.initState();
     _tab = TabController(length: 2, vsync: this);
     _tab.addListener(() {
-      if (mounted && _activeRecipientField != null) {
-        setState(() => _activeRecipientField = null);
+      if (mounted &&
+          (_activeRecipientField != null || _activeToolPopover != null)) {
+        setState(() {
+          _activeRecipientField = null;
+          _activeToolPopover = null;
+        });
       }
     });
     _toFocus.addListener(() => _handleRecipientFocusChange('to', _toFocus));
@@ -563,6 +575,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     _ccFocus.dispose();
     _bccFocus.dispose();
     _cbToFocus.dispose();
+    _linkFocus.dispose();
     _tab.dispose();
     for (final c in [
       _toCtrl,
@@ -573,6 +586,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       _cbToCtrl,
       _cbSubCtrl,
       _cbBodyCtrl,
+      _linkUrlCtrl,
     ]) {
       c.dispose();
     }
@@ -597,7 +611,10 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     _bccChips.clear();
     _cbToChips.clear();
     _activeRecipientField = null;
+    _activeToolPopover = null;
     _highlightedSuggestionIndex = 0;
+    _showCcBcc = false;
+    _linkUrlCtrl.clear();
     _toCtrl.clear();
     _subCtrl.clear();
     _bodyCtrl.clear();
@@ -1590,12 +1607,12 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       onTap: onTap,
       hoverColor: isDark
           ? Colors.white.withValues(alpha: 0.06)
-          : const Color(0xFFF8FAFC),
+          : const Color(0xFFF1F6FF),
       child: Container(
         color: isHighlighted
             ? (isDark
                   ? Colors.white.withValues(alpha: 0.08)
-                  : const Color(0xFFF8FAFC))
+                  : const Color(0xFFF1F6FF))
             : Colors.transparent,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
@@ -1814,22 +1831,44 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                 ],
               ],
             ),
-            if (activeLink != null &&
-                activeSuggestions.isNotEmpty &&
-                onSelectActive != null)
-              _buildSuggestionOverlay(
-                layerLink: activeLink,
-                suggestions: activeSuggestions,
-                width: dropdownW,
-                maxHeight: maxDropdownH,
-                isDark: isDark,
-                onSelect: onSelectActive,
-              ),
-          ],
+                if (activeLink != null &&
+                    activeSuggestions.isNotEmpty &&
+                    onSelectActive != null)
+                  _buildSuggestionOverlay(
+                    layerLink: activeLink,
+                    suggestions: activeSuggestions,
+                    width: dropdownW,
+                    maxHeight: maxDropdownH,
+                    isDark: isDark,
+                    onSelect: onSelectActive,
+                  ),
+                if (_activeToolPopover == 'templates')
+                  _buildTemplatesPopover(
+                    isDark: isDark,
+                    maxW: constraints.maxWidth,
+                    maxH: constraints.maxHeight,
+                    bottomOffset: useDesktopWebCompose ? 54 : 68,
+                  ),
+                if (_activeToolPopover == 'signatures')
+                  _buildSignaturesPopover(
+                    isDark: isDark,
+                    maxW: constraints.maxWidth,
+                    maxH: constraints.maxHeight,
+                    bottomOffset: useDesktopWebCompose ? 54 : 68,
+                  ),
+                if (_activeToolPopover == 'link')
+                  _buildLinkPopover(
+                    isDark: isDark,
+                    maxW: constraints.maxWidth,
+                    bottomOffset: (useDesktopWebCompose ? 50 : 64) +
+                        (useDesktopWebCompose ? 48 : 50) +
+                        6,
+                  ),
+              ],
+            );
+          },
         );
-      },
-    );
-  }
+      }
 
   // ────────────────────────────────────────────────────────────
   // CASBOX TAB
@@ -1910,6 +1949,14 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                   _cbToFocus,
                   isToField: true,
                 ),
+              ),
+            if (_activeToolPopover == 'link')
+              _buildLinkPopover(
+                isDark: isDark,
+                maxW: constraints.maxWidth,
+                bottomOffset: (useDesktopWebCompose ? 50 : 64) +
+                    (useDesktopWebCompose ? 48 : 50) +
+                    6,
               ),
           ],
         );
@@ -2228,7 +2275,16 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
               isDark,
             ),
             _vDiv(isDark),
-            _fmtBtn(Icons.link_rounded, false, _showLinkDialog, 'Link', isDark),
+            TapRegion(
+              groupId: _toolPopoverTapGroupId,
+              child: _fmtBtn(
+                Icons.link_rounded,
+                _activeToolPopover == 'link',
+                _toggleLinkPopover,
+                'Link',
+                isDark,
+              ),
+            ),
             _fmtBtn(
               Icons.format_clear_rounded,
               false,
@@ -2350,20 +2406,28 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
             isDark: isDark,
           ),
           const SizedBox(width: 4),
-          _desktopFooterActionBtn(
-            icon: Icons.edit_note_rounded,
-            label: showLabels ? 'Signature' : null,
-            tooltip: 'Signature',
-            onTap: () => _loadDefaultSignature(userTriggered: true),
-            isDark: isDark,
+          TapRegion(
+            groupId: _toolPopoverTapGroupId,
+            child: _desktopFooterActionBtn(
+              icon: Icons.edit_note_rounded,
+              label: showLabels ? 'Signature' : null,
+              tooltip: 'Signature',
+              isActive: _activeToolPopover == 'signatures',
+              onTap: _toggleSignaturesPopover,
+              isDark: isDark,
+            ),
           ),
           const SizedBox(width: 4),
-          _desktopFooterActionBtn(
-            icon: Icons.description_outlined,
-            label: showLabels ? 'Templates' : null,
-            tooltip: 'Templates',
-            onTap: () => _showTemplatesDialog(isDark),
-            isDark: isDark,
+          TapRegion(
+            groupId: _toolPopoverTapGroupId,
+            child: _desktopFooterActionBtn(
+              icon: Icons.description_outlined,
+              label: showLabels ? 'Templates' : null,
+              tooltip: 'Templates',
+              isActive: _activeToolPopover == 'templates',
+              onTap: _toggleTemplatesPopover,
+              isDark: isDark,
+            ),
           ),
           const Spacer(),
           _desktopFooterActionBtn(
@@ -2541,15 +2605,25 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     required String tooltip,
     required VoidCallback onTap,
     required bool isDark,
+    bool isActive = false,
     Color? color,
   }) {
-    final clr = color ?? (isDark ? Colors.white60 : const Color(0xFF475569));
+    final clr = color ??
+        (isActive
+            ? const Color(0xFF2563EB)
+            : (isDark ? Colors.white60 : const Color(0xFF475569)));
     return Tooltip(
       message: tooltip,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
-        child: Padding(
+        child: Container(
+          decoration: isActive
+              ? BoxDecoration(
+                  color: const Color(0xFF2563EB).withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(8),
+                )
+              : null,
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -2880,7 +2954,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       onSelected: (v) {
         if (v == 'signature') _loadDefaultSignature(userTriggered: true);
-        if (v == 'templates') _showTemplatesDialog(isDark);
+        if (v == 'templates') _toggleTemplatesPopover();
       },
       itemBuilder: (_) => const [
         PopupMenuItem(
@@ -3030,39 +3104,624 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     );
   }
 
-  void _showLinkDialog() {
-    final ctrl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Insert Link'),
-        content: TextField(
-          controller: ctrl,
-          decoration: const InputDecoration(
-            hintText: 'https://',
-            border: OutlineInputBorder(),
-            prefixIcon: Icon(Icons.link_rounded),
+  void _toggleLinkPopover() {
+    setState(() {
+      if (_activeToolPopover == 'link') {
+        _activeToolPopover = null;
+      } else {
+        _activeToolPopover = 'link';
+        _linkUrlCtrl.clear();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _linkFocus.requestFocus();
+        });
+      }
+    });
+  }
+
+  void _commitLink() {
+    final url = _linkUrlCtrl.text.trim();
+    if (url.isNotEmpty) {
+      final ctrl = _activeBodyCtrl;
+      final sel = ctrl.selection;
+      final insertion = ' [$url]';
+      if (sel.isValid && sel.start >= 0 && sel.end <= ctrl.text.length) {
+        final newText = ctrl.text.replaceRange(sel.start, sel.end, insertion);
+        final offset = sel.start + insertion.length;
+        ctrl.value = TextEditingValue(
+          text: newText,
+          selection: TextSelection.collapsed(offset: offset),
+        );
+      } else {
+        ctrl.text = '${ctrl.text}$insertion';
+      }
+      if (_tab.index == 0) {
+        ref.read(appUiProvider.notifier).updateComposeDraft(body: ctrl.text);
+      }
+    }
+    setState(() {
+      _activeToolPopover = null;
+      _linkUrlCtrl.clear();
+    });
+  }
+
+  Future<void> _toggleTemplatesPopover() async {
+    final opening = _activeToolPopover != 'templates';
+    setState(() {
+      _activeToolPopover = opening ? 'templates' : null;
+    });
+    if (opening && !_loadingTemplates) {
+      _loadingTemplates = true;
+      try {
+        final email = ref.read(activeAccountProvider).email;
+        final fetched = await TemplateRepository.getTemplates(email);
+        if (mounted) {
+          setState(() {
+            _customTemplates = fetched
+                .map(
+                  (t) => BNXTemplate(
+                    id: t.id,
+                    title: t.title,
+                    category: t.category,
+                    type: 'CUSTOM',
+                    subject: t.subject,
+                    body: t.body,
+                  ),
+                )
+                .toList();
+          });
+        }
+      } catch (e) {
+        debugPrint('Templates load error: $e');
+      } finally {
+        _loadingTemplates = false;
+      }
+    }
+  }
+
+  Future<void> _toggleSignaturesPopover() async {
+    final opening = _activeToolPopover != 'signatures';
+    setState(() {
+      _activeToolPopover = opening ? 'signatures' : null;
+    });
+    if (opening &&
+        ref.read(settingsProvider).signatures.isEmpty &&
+        !_loadingSignatures) {
+      setState(() => _loadingSignatures = true);
+      try {
+        final sigs = await SettingsRepository.getSignatures();
+        if (sigs.isNotEmpty && mounted) {
+          ref.read(settingsProvider.notifier).loadAllSettings();
+        }
+      } catch (_) {
+      } finally {
+        if (mounted) setState(() => _loadingSignatures = false);
+      }
+    }
+  }
+
+  void _selectSignature(SignatureModel sig) {
+    String cleaned = _cleanHtml(sig.content);
+    if (cleaned.isEmpty && sig.name.isNotEmpty) {
+      cleaned = sig.name;
+    }
+    setState(() {
+      _sig = cleaned;
+      _sigHtml = sig.content;
+      _sigRemovedByUser = false;
+      _activeToolPopover = null;
+    });
+  }
+
+  Widget _buildTemplatesPopover({
+    required bool isDark,
+    required double maxW,
+    required double maxH,
+    required double bottomOffset,
+  }) {
+    final allTemplates = [
+      ...BNXTemplate.defaultTemplates,
+      ..._customTemplates,
+    ];
+    final cardWidth = (maxW - 24).clamp(180.0, 248.0).toDouble();
+    final cardMaxH = (maxH - bottomOffset - 16).clamp(140.0, 236.0).toDouble();
+
+    return Positioned(
+      right: 12,
+      bottom: bottomOffset,
+      child: TapRegion(
+        groupId: _toolPopoverTapGroupId,
+        onTapOutside: (_) {
+          if (_activeToolPopover == 'templates') {
+            setState(() => _activeToolPopover = null);
+          }
+        },
+        child: Material(
+          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          elevation: 10,
+          shadowColor: Colors.black.withValues(alpha: isDark ? 0.45 : 0.16),
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: Container(
+            width: cardWidth,
+            constraints: BoxConstraints(maxHeight: cardMaxH),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 10, 8),
+                  child: Row(
+                    children: [
+                      Text(
+                        'TEMPLATES',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.6,
+                          color: isDark
+                              ? Colors.white60
+                              : const Color(0xFF64748B),
+                        ),
+                      ),
+                      const Spacer(),
+                      InkWell(
+                        onTap: () => setState(() => _activeToolPopover = null),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 15,
+                            color: isDark
+                                ? Colors.white54
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(
+                  height: 1,
+                  color: isDark
+                      ? Colors.white10
+                      : const Color(0xFFF1F5F9),
+                ),
+                Flexible(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 6,
+                    ),
+                    shrinkWrap: true,
+                    itemCount: allTemplates.length,
+                    itemBuilder: (context, index) {
+                      final t = allTemplates[index];
+                      final preview = t.subject.isNotEmpty
+                          ? t.subject
+                          : t.body.replaceAll('\n', ' ');
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        hoverColor: isDark
+                            ? Colors.white.withValues(alpha: 0.08)
+                            : const Color(0xFFF1F5F9),
+                        onTap: () {
+                          _applyTemplate(t);
+                          setState(() => _activeToolPopover = null);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 8,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                t.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                preview,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: isDark
+                                      ? Colors.white54
+                                      : const Color(0xFF64748B),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF195BAC),
+      ),
+    );
+  }
+
+  Widget _buildSignaturesPopover({
+    required bool isDark,
+    required double maxW,
+    required double maxH,
+    required double bottomOffset,
+  }) {
+    final signatures = ref.watch(settingsProvider).signatures;
+    final cardWidth = (maxW - 24).clamp(180.0, 236.0).toDouble();
+    final cardMaxH = (maxH - bottomOffset - 16).clamp(100.0, 220.0).toDouble();
+
+    return Positioned(
+      right: maxW >= 420 ? 32 : 12,
+      bottom: bottomOffset,
+      child: TapRegion(
+        groupId: _toolPopoverTapGroupId,
+        onTapOutside: (_) {
+          if (_activeToolPopover == 'signatures') {
+            setState(() => _activeToolPopover = null);
+          }
+        },
+        child: Material(
+          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          elevation: 10,
+          shadowColor: Colors.black.withValues(alpha: isDark ? 0.45 : 0.16),
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: Container(
+            width: cardWidth,
+            constraints: BoxConstraints(maxHeight: cardMaxH),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+              ),
             ),
-            onPressed: () {
-              if (ctrl.text.isNotEmpty) {
-                _bodyCtrl.text += ' [${ctrl.text}]';
-              }
-              Navigator.pop(context);
-            },
-            child: const Text('Insert'),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 10, 8),
+                  child: Row(
+                    children: [
+                      Text(
+                        'SIGNATURES',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.6,
+                          color: isDark
+                              ? Colors.white60
+                              : const Color(0xFF64748B),
+                        ),
+                      ),
+                      const Spacer(),
+                      InkWell(
+                        onTap: () => setState(() => _activeToolPopover = null),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 15,
+                            color: isDark
+                                ? Colors.white54
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(
+                  height: 1,
+                  color: isDark
+                      ? Colors.white10
+                      : const Color(0xFFF1F5F9),
+                ),
+                if (signatures.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 18,
+                    ),
+                    child: Center(
+                      child: Text(
+                        _loadingSignatures
+                            ? 'Loading signatures...'
+                            : 'No signatures configured',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: isDark
+                              ? Colors.white54
+                              : const Color(0xFF94A3B8),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 6,
+                      ),
+                      shrinkWrap: true,
+                      children: [
+                        for (final sig in signatures)
+                          InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            hoverColor: isDark
+                                ? Colors.white.withValues(alpha: 0.08)
+                                : const Color(0xFFF1F5F9),
+                            onTap: () => _selectSignature(sig),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                sig.name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: isDark
+                                                      ? Colors.white
+                                                      : const Color(0xFF0F172A),
+                                                ),
+                                              ),
+                                            ),
+                                            if (sig.isDefault) ...[
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 1.5,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(
+                                                    0xFF2563EB,
+                                                  ).withValues(alpha: 0.12),
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
+                                                ),
+                                                child: const Text(
+                                                  'Default',
+                                                  style: TextStyle(
+                                                    fontSize: 9.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Color(0xFF2563EB),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        if (_cleanHtml(sig.content).isNotEmpty)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 2,
+                                            ),
+                                            child: Text(
+                                              _cleanHtml(
+                                                sig.content,
+                                              ).replaceAll('\n', ' '),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: isDark
+                                                    ? Colors.white54
+                                                    : const Color(0xFF64748B),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (_sig == _cleanHtml(sig.content) &&
+                                      !_sigRemovedByUser)
+                                    const Icon(
+                                      Icons.check_rounded,
+                                      size: 15,
+                                      color: Color(0xFF2563EB),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        if (_sig != null && _sig!.trim().isNotEmpty) ...[
+                          Divider(
+                            height: 8,
+                            color: isDark
+                                ? Colors.white10
+                                : const Color(0xFFF1F5F9),
+                          ),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => setState(() {
+                              _sig = null;
+                              _sigHtml = null;
+                              _sigRemovedByUser = true;
+                              _activeToolPopover = null;
+                            }),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 7,
+                              ),
+                              child: Text(
+                                'Remove signature',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFFEF4444),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLinkPopover({
+    required bool isDark,
+    required double maxW,
+    required double bottomOffset,
+  }) {
+    final cardWidth = (maxW - 24).clamp(220.0, 320.0).toDouble();
+    return Positioned(
+      right: 12,
+      bottom: bottomOffset,
+      child: TapRegion(
+        groupId: _toolPopoverTapGroupId,
+        onTapOutside: (_) {
+          if (_activeToolPopover == 'link') {
+            setState(() => _activeToolPopover = null);
+          }
+        },
+        child: Material(
+          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          elevation: 10,
+          shadowColor: Colors.black.withValues(alpha: isDark ? 0.45 : 0.16),
+          borderRadius: BorderRadius.circular(10),
+          clipBehavior: Clip.antiAlias,
+          child: Container(
+            width: cardWidth,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+              ),
+            ),
+            child: Row(
+              children: [
+                Text(
+                  'Enter link:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: isDark ? Colors.white70 : const Color(0xFF334155),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _linkUrlCtrl,
+                    focusNode: _linkFocus,
+                    onSubmitted: (_) => _commitLink(),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'https://...',
+                      hintStyle: TextStyle(
+                        fontSize: 12,
+                        color: isDark
+                            ? Colors.white38
+                            : const Color(0xFF94A3B8),
+                      ),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(6),
+                        borderSide: BorderSide(
+                          color: isDark
+                              ? Colors.white24
+                              : const Color(0xFFCBD5E1),
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(6),
+                        borderSide: BorderSide(
+                          color: isDark
+                              ? Colors.white24
+                              : const Color(0xFFCBD5E1),
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(6),
+                        borderSide: const BorderSide(
+                          color: Color(0xFF3B82F6),
+                          width: 1.4,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: _commitLink,
+                  borderRadius: BorderRadius.circular(6),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    child: Text(
+                      'Save',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF2563EB),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -3088,30 +3747,6 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
           );
     }
     _snack('Applied "${template.title}" template.');
-  }
-
-  void _openTemplatesFolder() {
-    _save();
-    ref.read(appUiProvider.notifier).selectFolder('Templates');
-    ref
-        .read(appUiProvider.notifier)
-        .setComposeStatus(ComposeStatus.minimized);
-    try {
-      final r = GoRouterState.of(context).uri.toString();
-      if (r != '/home') GoRouter.of(context).go('/home');
-    } catch (_) {}
-    _snack('Compose minimized. Opening Templates folder.');
-  }
-
-  void _showTemplatesDialog(bool isDark) {
-    showDialog(
-      context: context,
-      builder: (_) => _TemplatesPickerDialog(
-        isDark: isDark,
-        onSelectTemplate: _applyTemplate,
-        onManageTemplates: _openTemplatesFolder,
-      ),
-    );
   }
 
   TextEditingController get _activeBodyCtrl =>
