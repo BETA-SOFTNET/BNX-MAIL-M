@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart' show CupertinoSwitch;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/network/token_service.dart';
 import '../../../core/widgets/create_label_dialog.dart';
+import '../../../core/widgets/wallpaper_image.dart';
 import '../../../data/app_state_provider.dart';
 import '../../../data/account_provider.dart';
 import '../../../data/repositories/storage_repository.dart';
@@ -961,9 +963,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         context.go('/home');
       },
       child: Scaffold(
-        backgroundColor: isDark
-            ? const Color(0xFF0F172A)
-            : const Color(0xFFEBF3FA),
+        backgroundColor: (ref.watch(settingsProvider.select((s) => s.wallpaper))?.trim().isNotEmpty ?? false)
+            ? Colors.transparent
+            : (isDark ? const Color(0xFF0F172A) : const Color(0xFFEBF3FA)),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(
@@ -5094,12 +5096,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(20),
-                child: Image.network(
-                  _selectedWallpaperUrl,
+                child: WallpaperImage(
+                  source: _selectedWallpaperUrl,
                   fit: BoxFit.cover,
                   width: double.infinity,
                   height: double.infinity,
-                  errorBuilder: (context, error, stackTrace) => Container(
+                  fallback: Container(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         colors: [
@@ -5332,8 +5334,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   'Upload from device',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
-                onPressed: () {
-                  _showSnackBar('Device upload ready.');
+                onPressed: () async {
+                  try {
+                    final result = await FilePicker.platform.pickFiles(
+                      type: FileType.image,
+                      withData: true,
+                    );
+                    if (result == null || result.files.isEmpty) return;
+                    final file = result.files.first;
+                    final bytes = file.bytes;
+                    if (bytes == null || bytes.isEmpty) {
+                      _showSnackBar('Could not read selected image.');
+                      return;
+                    }
+                    final dataUri = WallpaperImage.encodeBytesToDataUri(
+                      bytes,
+                      fileName: file.name,
+                    );
+                    if (!mounted) return;
+                    setState(() {
+                      _selectedWallpaperUrl = dataUri;
+                      _customWallpaperController.clear();
+                    });
+                    await ref
+                        .read(settingsProvider.notifier)
+                        .updateWallpaper(dataUri);
+                    if (mounted) {
+                      _showSnackBar('Custom wallpaper applied and saved.');
+                    }
+                  } catch (e) {
+                    if (mounted) {
+                      _showSnackBar('Failed to load image: $e');
+                    }
+                  }
                 },
               ),
               OutlinedButton.icon(

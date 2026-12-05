@@ -7,6 +7,8 @@ import 'package:bit_tool_module/bit_tool_module.dart';
 import '../../../core/network/token_service.dart';
 import '../../../data/app_state_provider.dart';
 import '../../../data/account_provider.dart';
+import '../../../data/settings_provider.dart';
+import '../../../core/widgets/wallpaper_image.dart';
 import '../../../core/constants/constants.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/neumorphic.dart';
@@ -42,6 +44,8 @@ class DashboardShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final uiState = ref.watch(appUiProvider);
     final activeAccount = ref.watch(activeAccountProvider);
+    final wallpaper = ref.watch(settingsProvider.select((s) => s.wallpaper));
+    final bool hasWallpaper = wallpaper != null && wallpaper.trim().isNotEmpty;
     final isDark = uiState.isDarkMode;
     final isVirtualKeyboardOpen = ref.watch(isVirtualKeyboardOpenProvider);
 
@@ -393,6 +397,21 @@ class DashboardShell extends ConsumerWidget {
               : null,
           body: Stack(
             children: [
+              if (hasWallpaper) ...[
+                Positioned.fill(
+                  child: WallpaperImage(
+                    source: wallpaper.trim(),
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                Positioned.fill(
+                  child: ColoredBox(
+                    color: isDark
+                        ? Colors.black.withValues(alpha: 0.25)
+                        : Colors.white.withValues(alpha: 0.12),
+                  ),
+                ),
+              ],
               if (isDesktopOS)
                 Column(
                   children: [
@@ -413,9 +432,11 @@ class DashboardShell extends ConsumerWidget {
                       ),
                     Expanded(
                       child: Container(
-                        color: isDark
-                            ? BNXColors.darkBg
-                            : const Color(0xFFE9F4FF),
+                        color: hasWallpaper
+                            ? Colors.transparent
+                            : (isDark
+                                ? BNXColors.darkBg
+                                : const Color(0xFFE9F4FF)),
                         child: Stack(
                           children: [
                             Row(
@@ -603,6 +624,8 @@ class DashboardShell extends ConsumerWidget {
   ) {
     final activeAccount = ref.watch(activeAccountProvider);
     final isColab = currentRoute == '/colab';
+    final wallpaper = ref.watch(settingsProvider.select((s) => s.wallpaper));
+    final hasWallpaper = wallpaper != null && wallpaper.trim().isNotEmpty;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -958,7 +981,7 @@ class DashboardShell extends ConsumerWidget {
         return Container(
           height: 58,
           padding: EdgeInsets.symmetric(horizontal: isSuperCompact ? 10 : 18),
-          color: const Color(0xFF195BAC),
+          color: hasWallpaper ? Colors.transparent : const Color(0xFF195BAC),
           child: isBalancedCenter
               ? Row(
                   children: [

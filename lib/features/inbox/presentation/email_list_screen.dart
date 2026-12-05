@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../data/email_provider.dart';
 import '../../../data/app_state_provider.dart';
+import '../../../data/settings_provider.dart';
 import '../../../core/widgets/email_tile.dart';
 import '../../../core/widgets/bnx_animations.dart';
 import '../../../core/theme/colors.dart';
@@ -1012,10 +1013,17 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           )
         : mainBody;
 
+    final hasWallpaper =
+        ref.watch(settingsProvider.select((s) => s.wallpaper))?.trim().isNotEmpty ??
+        false;
     return Container(
-      color: isDark
-          ? Colors.transparent
-          : (isDesktopOS ? Colors.white : const Color(0xFFE9F4FF)),
+      color: hasWallpaper
+          ? (isDark
+              ? BNXColors.darkBg.withValues(alpha: 0.72)
+              : Colors.white.withValues(alpha: 0.72))
+          : (isDark
+              ? Colors.transparent
+              : (isDesktopOS ? Colors.white : const Color(0xFFE9F4FF))),
       child: finalBody,
     );
   }

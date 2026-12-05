@@ -362,13 +362,13 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
   Future<({bool success, String? message})> updateWallpaper(
     String wallpaper,
   ) async {
+    state = state.copyWith(
+      wallpaper: wallpaper,
+      settings: state.settings?.copyWith(wallpaper: wallpaper),
+      clearError: true,
+    );
     try {
       await SettingsRepository.updateWallpaper(wallpaper);
-      state = state.copyWith(
-        wallpaper: wallpaper,
-        settings: state.settings?.copyWith(wallpaper: wallpaper),
-        clearError: true,
-      );
       return (success: true, message: null);
     } on ApiException catch (e) {
       return (success: false, message: e.message);
@@ -379,13 +379,13 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
 
   /// Reset wallpaper: POST/PUT /api/settings/wallpaper/reset
   Future<({bool success, String? message})> resetWallpaper() async {
+    state = state.copyWith(
+      wallpaper: '',
+      settings: state.settings?.copyWith(wallpaper: ''),
+      clearError: true,
+    );
     try {
       await SettingsRepository.resetWallpaper();
-      state = state.copyWith(
-        wallpaper: '',
-        settings: state.settings?.copyWith(wallpaper: ''),
-        clearError: true,
-      );
       return (success: true, message: null);
     } on ApiException catch (e) {
       return (success: false, message: e.message);

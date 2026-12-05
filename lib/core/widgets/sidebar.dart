@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../data/app_state_provider.dart';
+import '../../data/settings_provider.dart';
 import '../../data/email_provider.dart';
 import '../../data/account_provider.dart';
 import '../../data/storage_provider.dart';
@@ -863,9 +864,13 @@ class _SidebarState extends ConsumerState<Sidebar> {
     final currentRoute = GoRouterState.of(context).uri.toString();
     final labelsVis = uiState.sidebarLabelVisibility;
     final isColab = currentRoute == '/colab';
+    final wallpaper = ref.watch(settingsProvider.select((s) => s.wallpaper));
+    final hasWallpaper = wallpaper != null && wallpaper.trim().isNotEmpty;
 
     return Container(
-      color: isDark ? BNXColors.darkBg : const Color(0xFFE9F4FF),
+      color: hasWallpaper
+          ? Colors.transparent
+          : (isDark ? BNXColors.darkBg : const Color(0xFFE9F4FF)),
       child: SafeArea(
         top: false,
         bottom: false,
