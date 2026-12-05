@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/network/api_exception.dart';
+import '../core/network/token_service.dart';
+import '../core/widgets/wallpaper_image.dart';
 import '../models/signature_model.dart';
 import '../models/two_factor_model.dart';
 import '../models/user_settings_model.dart';
@@ -110,10 +112,21 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
   String get _activeAccountEmail =>
       _ref.read(activeAccountProvider).email.trim().toLowerCase();
 
+  Future<void> _saveCachedSettings(
+    String accountEmail,
+    Map<String, dynamic> patch,
+  ) async {
+    if (accountEmail.isEmpty) return;
+    try {
+      await TokenService.saveUserSettings(accountEmail, patch);
+    } catch (_) {}
+  }
+
   /// Loads full settings for the active account.
   /// Safe to call multiple times; guards against duplicate and stale responses.
   Future<void> loadAllSettings({bool force = false}) async {
     final accountEmail = _activeAccountEmail;
+    if (accountEmail.isEmpty) return;
 
     // Guard: skip duplicate load for same account unless forced
     if (!force && state.isLoading && _loadingAccountId == accountEmail) {
@@ -130,8 +143,9 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
       return;
     }
 
-    // Detect and log account change
-    if (state.accountEmail != null && state.accountEmail != accountEmail) {
+    final bool accountChanged =
+        state.accountEmail != null && state.accountEmail != accountEmail;
+    if (accountChanged) {
       print('[SETTINGS] Account changed: ${state.accountEmail} → $accountEmail');
       print('[SETTINGS] Clearing previous account settings');
     }
@@ -139,11 +153,47 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
     _loadingAccountId = accountEmail;
     print('[SETTINGS] Loading settings for: $accountEmail');
 
-    // Reset to a clean loading state for this account (clears all old data)
-    state = SettingsState(
-      accountEmail: accountEmail,
-      isLoading: true,
-    );
+    // Hydrate immediately from per-account local cache (and keep current
+    // same-account values while loading so UI/wallpaper doesn't flicker/wipe).
+    Map<String, dynamic>? cached;
+    try {
+      cached = await TokenService.getUserSettings(accountEmail);
+    } catch (_) {}
+    if (_loadingAccountId != accountEmail) return;
+
+    final String cachedWall = WallpaperImage.sanitizeSource(cached?['wallpaper']);
+    final bool localOnlyWall = cached?['wallpaperIsLocalOnly'] == true;
+    final UserSettings? cachedSettings = cached != null
+        ? UserSettings.fromJson(cached)
+        : null;
+
+    if (accountChanged || state.accountEmail != accountEmail) {
+      state = SettingsState(
+        accountEmail: accountEmail,
+        settings: cachedSettings,
+        currentLanguage: cached?['language']?.toString(),
+        spellingCheckEnabled: cached?['spellingCheckEnabled'] as bool?,
+        grammarCheckEnabled: cached?['grammarCheckEnabled'] as bool?,
+        autoCorrectEnabled: cached?['autoCorrectEnabled'] as bool?,
+        smartComposeEnabled: cached?['smartComposeEnabled'] as bool?,
+        fontFamily: cached?['fontFamily']?.toString(),
+        textStyleFontSize: cached?['textStyleFontSize']?.toString(),
+        textColor: cached?['textColor']?.toString(),
+        wallpaper: cachedWall,
+        isLoading: true,
+      );
+    } else {
+      state = state.copyWith(
+        accountEmail: accountEmail,
+        settings: state.settings ?? cachedSettings,
+        wallpaper: (state.wallpaper != null &&
+                WallpaperImage.isValidSource(state.wallpaper))
+            ? state.wallpaper
+            : cachedWall,
+        isLoading: true,
+        clearError: true,
+      );
+    }
 
     try {
       // 1. GET /api/users/settings
@@ -163,7 +213,7 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
       }
 
       // 2. GET /api/settings/language
-      String? lang = fullSettings?.language;
+      String? lang = fullSettings?.language ?? state.currentLanguage;
       try {
         final fetched = await SettingsRepository.getLanguage();
         lang = fetched;
@@ -172,10 +222,14 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
       if (_loadingAccountId != accountEmail) return;
 
       // 3. GET /api/settings/composing
-      bool? spell = fullSettings?.spellingCheckEnabled;
-      bool? grammar = fullSettings?.grammarCheckEnabled;
-      bool? autoCorr = fullSettings?.autoCorrectEnabled;
-      bool? smartComp = fullSettings?.smartComposeEnabled;
+      bool? spell =
+          fullSettings?.spellingCheckEnabled ?? state.spellingCheckEnabled;
+      bool? grammar =
+          fullSettings?.grammarCheckEnabled ?? state.grammarCheckEnabled;
+      bool? autoCorr =
+          fullSettings?.autoCorrectEnabled ?? state.autoCorrectEnabled;
+      bool? smartComp =
+          fullSettings?.smartComposeEnabled ?? state.smartComposeEnabled;
       try {
         final composing = await SettingsRepository.getComposing();
         if (composing.containsKey('spellingCheckEnabled')) spell = composing['spellingCheckEnabled'];
@@ -187,9 +241,10 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
       if (_loadingAccountId != accountEmail) return;
 
       // 4. GET /api/settings/text-style
-      String? font = fullSettings?.fontFamily;
-      String? size = fullSettings?.textStyleFontSize;
-      String? color = fullSettings?.textColor;
+      String? font = fullSettings?.fontFamily ?? state.fontFamily;
+      String? size =
+          fullSettings?.textStyleFontSize ?? state.textStyleFontSize;
+      String? color = fullSettings?.textColor ?? state.textColor;
       try {
         final textStyle = await SettingsRepository.getTextStyle();
         if (textStyle.containsKey('fontFamily')) font = textStyle['fontFamily'];
@@ -200,19 +255,69 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
       if (_loadingAccountId != accountEmail) return;
 
       // 5. GET /api/settings/wallpaper
-      String? wall = fullSettings?.wallpaper;
+      bool backendWallpaperResponded = fullSettings?.wallpaper != null;
+      String backendWall = WallpaperImage.sanitizeSource(fullSettings?.wallpaper);
       try {
         final wp = await SettingsRepository.getWallpaper();
-        if (wp != null) wall = wp;
+        if (wp != null) {
+          backendWallpaperResponded = true;
+          backendWall = WallpaperImage.sanitizeSource(wp);
+        }
       } catch (_) {}
 
       if (_loadingAccountId != accountEmail) return;
 
+      // Resolve effective wallpaper for this account:
+      // - If user uploaded/saved a local-only wallpaper (e.g. data URI not stored
+      //   by backend), keep it unless backend explicitly returned a valid remote one
+      //   after localOnly was cleared.
+      // - If backend responded cleanly and localOnlyWall is false, prefer backend.
+      // - Otherwise fall back to per-account cached or current wallpaper.
+      final String effectiveWall;
+      if (localOnlyWall && WallpaperImage.isValidSource(cachedWall)) {
+        effectiveWall = cachedWall;
+      } else if (backendWallpaperResponded) {
+        effectiveWall = backendWall;
+      } else if (WallpaperImage.isValidSource(cachedWall)) {
+        effectiveWall = cachedWall;
+      } else {
+        effectiveWall = WallpaperImage.sanitizeSource(state.wallpaper);
+      }
+
       // 6. GET /api/signatures
-      List<SignatureModel> sigs = [];
+      List<SignatureModel> sigs = state.signatures;
       try {
         sigs = await SettingsRepository.getSignatures();
       } catch (_) {}
+
+      if (_loadingAccountId != accountEmail) return;
+
+      final mergedSettings = (fullSettings ?? cachedSettings)?.copyWith(
+        wallpaper: effectiveWall,
+        language: lang,
+        spellingCheckEnabled: spell,
+        grammarCheckEnabled: grammar,
+        autoCorrectEnabled: autoCorr,
+        smartComposeEnabled: smartComp,
+        fontFamily: font,
+        textStyleFontSize: size,
+        textColor: color,
+      );
+
+      // Persist per-account snapshot for instant restore on next login/switch
+      await _saveCachedSettings(accountEmail, {
+        if (mergedSettings != null) ...mergedSettings.toJson(),
+        'language': ?lang,
+        'spellingCheckEnabled': ?spell,
+        'grammarCheckEnabled': ?grammar,
+        'autoCorrectEnabled': ?autoCorr,
+        'smartComposeEnabled': ?smartComp,
+        'fontFamily': ?font,
+        'textStyleFontSize': ?size,
+        'textColor': ?color,
+        'wallpaper': effectiveWall,
+        'wallpaperIsLocalOnly': localOnlyWall && effectiveWall == cachedWall,
+      });
 
       if (_loadingAccountId != accountEmail) return;
 
@@ -222,7 +327,7 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
 
       state = SettingsState(
         accountEmail: accountEmail,
-        settings: fullSettings,
+        settings: mergedSettings,
         signatures: sigs,
         currentLanguage: lang,
         spellingCheckEnabled: spell,
@@ -232,13 +337,13 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
         fontFamily: font,
         textStyleFontSize: size,
         textColor: color,
-        wallpaper: wall,
+        wallpaper: effectiveWall,
         isLoading: false,
         error: null,
       );
     } on ApiException catch (e) {
       if (_loadingAccountId == accountEmail) {
-        state = SettingsState(
+        state = state.copyWith(
           accountEmail: accountEmail,
           isLoading: false,
           error: e.message,
@@ -246,7 +351,7 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
       }
     } catch (e) {
       if (_loadingAccountId == accountEmail) {
-        state = SettingsState(
+        state = state.copyWith(
           accountEmail: accountEmail,
           isLoading: false,
           error: e.toString(),
@@ -260,10 +365,39 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
     Map<String, dynamic> partialUpdates,
   ) async {
     print('[SETTINGS] PATCH payload fields = ${partialUpdates.keys.toList()}');
+    final accountEmail = _activeAccountEmail;
+    final sanitizedUpdates = Map<String, dynamic>.from(partialUpdates);
+    if (sanitizedUpdates.containsKey('wallpaper')) {
+      sanitizedUpdates['wallpaper'] = WallpaperImage.sanitizeSource(
+        sanitizedUpdates['wallpaper'],
+      );
+    }
+    await _saveCachedSettings(accountEmail, sanitizedUpdates);
+
+    // Avoid sending multi-hundred-KB data URIs in PATCH /api/users/settings
+    final apiPayload = Map<String, dynamic>.from(sanitizedUpdates);
+    if (apiPayload['wallpaper'] is String &&
+        (apiPayload['wallpaper'] as String).startsWith('data:image/')) {
+      apiPayload.remove('wallpaper');
+    }
+
     try {
-      final updated = await SettingsRepository.updateSettings(partialUpdates);
+      final updated = apiPayload.isNotEmpty
+          ? await SettingsRepository.updateSettings(apiPayload)
+          : (state.settings ?? const UserSettings());
+      final effectiveUpdated = sanitizedUpdates.containsKey('wallpaper')
+          ? updated.copyWith(wallpaper: sanitizedUpdates['wallpaper'] as String)
+          : updated;
       print('[SETTINGS] Update success');
-      state = state.copyWith(settings: updated, clearError: true);
+      state = state.copyWith(
+        accountEmail: accountEmail.isNotEmpty ? accountEmail : state.accountEmail,
+        settings: effectiveUpdated,
+        wallpaper: sanitizedUpdates.containsKey('wallpaper')
+            ? sanitizedUpdates['wallpaper'] as String
+            : state.wallpaper,
+        clearError: true,
+      );
+      await _saveCachedSettings(accountEmail, effectiveUpdated.toJson());
       print('[SETTINGS] Provider state synchronized');
       return (success: true, message: null);
     } on ApiException catch (e) {
@@ -277,6 +411,7 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
   Future<({bool success, String? message})> updateLanguage(
     String languageCode,
   ) async {
+    final accountEmail = _activeAccountEmail;
     try {
       await SettingsRepository.updateLanguage(languageCode);
       state = state.copyWith(
@@ -284,6 +419,7 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
         settings: state.settings?.copyWith(language: languageCode),
         clearError: true,
       );
+      await _saveCachedSettings(accountEmail, {'language': languageCode});
       return (success: true, message: null);
     } on ApiException catch (e) {
       return (success: false, message: e.message);
@@ -299,6 +435,7 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
     required bool autoCorrectEnabled,
     required bool smartComposeEnabled,
   }) async {
+    final accountEmail = _activeAccountEmail;
     try {
       await SettingsRepository.updateComposing(
         spellingCheckEnabled: spellingCheckEnabled,
@@ -319,6 +456,12 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
         ),
         clearError: true,
       );
+      await _saveCachedSettings(accountEmail, {
+        'spellingCheckEnabled': spellingCheckEnabled,
+        'grammarCheckEnabled': grammarCheckEnabled,
+        'autoCorrectEnabled': autoCorrectEnabled,
+        'smartComposeEnabled': smartComposeEnabled,
+      });
       return (success: true, message: null);
     } on ApiException catch (e) {
       return (success: false, message: e.message);
@@ -333,6 +476,7 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
     required String fontSize,
     String textColor = '#000000',
   }) async {
+    final accountEmail = _activeAccountEmail;
     try {
       await SettingsRepository.updateTextStyle(
         fontFamily: fontFamily,
@@ -350,6 +494,11 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
         ),
         clearError: true,
       );
+      await _saveCachedSettings(accountEmail, {
+        'fontFamily': fontFamily,
+        'textStyleFontSize': fontSize,
+        'textColor': textColor,
+      });
       return (success: true, message: null);
     } on ApiException catch (e) {
       return (success: false, message: e.message);
@@ -358,32 +507,66 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
     }
   }
 
-  /// Update wallpaper: PUT /api/settings/wallpaper
+  /// Update wallpaper: PUT /api/settings/wallpaper + per-account persistence.
   Future<({bool success, String? message})> updateWallpaper(
     String wallpaper,
   ) async {
+    final accountEmail = _activeAccountEmail;
+    final clean = WallpaperImage.sanitizeSource(wallpaper);
+    if (clean.isEmpty) {
+      return (success: false, message: 'Invalid wallpaper image or URL.');
+    }
+
     state = state.copyWith(
-      wallpaper: wallpaper,
-      settings: state.settings?.copyWith(wallpaper: wallpaper),
+      accountEmail: accountEmail.isNotEmpty ? accountEmail : state.accountEmail,
+      wallpaper: clean,
+      settings: (state.settings ?? const UserSettings()).copyWith(
+        wallpaper: clean,
+      ),
       clearError: true,
     );
+    await _saveCachedSettings(accountEmail, {
+      'wallpaper': clean,
+      'wallpaperIsLocalOnly': true,
+    });
+
     try {
-      await SettingsRepository.updateWallpaper(wallpaper);
+      await SettingsRepository.updateWallpaper(clean);
+      await _saveCachedSettings(accountEmail, {
+        'wallpaper': clean,
+        'wallpaperIsLocalOnly': false,
+      });
       return (success: true, message: null);
     } on ApiException catch (e) {
+      // Custom uploaded images (`data:image/...`) may exceed API body size
+      // limits; they remain persisted per account locally.
+      if (clean.startsWith('data:image/')) {
+        return (success: true, message: null);
+      }
       return (success: false, message: e.message);
     } catch (e) {
+      if (clean.startsWith('data:image/')) {
+        return (success: true, message: null);
+      }
       return (success: false, message: e.toString());
     }
   }
 
-  /// Reset wallpaper: POST/PUT /api/settings/wallpaper/reset
+  /// Reset wallpaper: POST/PUT /api/settings/wallpaper/reset + clear cache.
   Future<({bool success, String? message})> resetWallpaper() async {
+    final accountEmail = _activeAccountEmail;
     state = state.copyWith(
+      accountEmail: accountEmail.isNotEmpty ? accountEmail : state.accountEmail,
       wallpaper: '',
-      settings: state.settings?.copyWith(wallpaper: ''),
+      settings: (state.settings ?? const UserSettings()).copyWith(
+        wallpaper: '',
+      ),
       clearError: true,
     );
+    await _saveCachedSettings(accountEmail, {
+      'wallpaper': '',
+      'wallpaperIsLocalOnly': false,
+    });
     try {
       await SettingsRepository.resetWallpaper();
       return (success: true, message: null);

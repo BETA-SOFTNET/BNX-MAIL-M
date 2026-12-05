@@ -228,6 +228,7 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
       ref.read(customLabelsProvider.notifier).switchAccountContext(cleanId);
       ref.read(storageQuotaProvider.notifier).onAccountSwitched();
       ref.invalidate(settingsProvider);
+      ref.read(settingsProvider.notifier).loadAllSettings(force: true);
 
       // Reset active folder to 'Inbox' so app lands on Mail section
       ref.read(appUiProvider.notifier).selectFolder('Inbox');

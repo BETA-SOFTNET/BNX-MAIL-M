@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/colors.dart';
 import '../../../data/app_state_provider.dart';
+import '../../../data/settings_provider.dart';
 import '../../../data/account_provider.dart';
 import '../../../models/account_model.dart';
 import '../../../data/colab_provider.dart';
@@ -17,6 +18,7 @@ import '../../../models/attachment_model.dart';
 import '../../../models/email_model.dart';
 import '../../../core/widgets/avatar_widget.dart';
 import '../../../core/widgets/email_body.dart';
+import '../../../core/widgets/wallpaper_image.dart';
 import 'package:file_picker/file_picker.dart';
 
 bool checkCasboxMessageSentByMe(
@@ -215,7 +217,9 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
           }).toList();
 
     return Scaffold(
-      backgroundColor: isDark ? BNXColors.darkBg : const Color(0xFFE9F4FF),
+      backgroundColor: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+          ? Colors.transparent
+          : (isDark ? BNXColors.darkBg : const Color(0xFFE9F4FF)),
       body: SafeArea(
         child: Padding(
           padding: EdgeInsets.all(isMobile ? 12 : 20),
@@ -507,7 +511,9 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
         _archiveFilterTab == 'All' || _archiveFilterTab == 'Messages';
 
     return Scaffold(
-      backgroundColor: isDark ? BNXColors.darkBg : const Color(0xFFE9F4FF),
+      backgroundColor: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+          ? Colors.transparent
+          : (isDark ? BNXColors.darkBg : const Color(0xFFE9F4FF)),
       body: SafeArea(
         child: Padding(
           padding: EdgeInsets.all(isMobile ? 12 : 20),
@@ -829,7 +835,9 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
     final showMsgs = _starFilterTab == 'All' || _starFilterTab == 'Messages';
 
     return Scaffold(
-      backgroundColor: isDark ? BNXColors.darkBg : const Color(0xFFE9F4FF),
+      backgroundColor: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+          ? Colors.transparent
+          : (isDark ? BNXColors.darkBg : const Color(0xFFE9F4FF)),
       body: SafeArea(
         child: Padding(
           padding: EdgeInsets.all(isMobile ? 12 : 20),
@@ -4830,10 +4838,19 @@ class _CasboxInteractiveWidgetState
         final double paneWidth = constraints.maxWidth;
         final isNarrow = paneWidth < 620;
 
+        final bool hasWallpaper = WallpaperImage.isValidSource(
+          ref.watch(settingsProvider.select((s) => s.wallpaper)),
+        );
+        final Color desktopCasboxCardColor = hasWallpaper
+            ? (isDark
+                ? BNXColors.darkSurface.withValues(alpha: 0.92)
+                : Colors.white.withValues(alpha: 0.94))
+            : (isDark ? BNXColors.darkSurface : Colors.white);
+
         if (_selectedDesktopMessage != null) {
           if (_activeTab == 'Combine' || _activeTab == 'Combined Chat') {
             return Container(
-              color: isDark ? BNXColors.darkSurface : Colors.white,
+              color: desktopCasboxCardColor,
               child: _buildCombineChatConversationView(
                 isDark,
                 _selectedDesktopMessage!,
@@ -4843,7 +4860,7 @@ class _CasboxInteractiveWidgetState
             );
           }
           return Container(
-            color: isDark ? BNXColors.darkSurface : Colors.white,
+            color: desktopCasboxCardColor,
             child: _buildDesktopChatConversationView(
               isDark,
               _selectedDesktopMessage!,
@@ -4854,7 +4871,7 @@ class _CasboxInteractiveWidgetState
         }
 
         return Container(
-          color: isDark ? BNXColors.darkSurface : Colors.white,
+          color: desktopCasboxCardColor,
           child: Stack(
             children: [
               Column(

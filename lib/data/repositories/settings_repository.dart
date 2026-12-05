@@ -1,4 +1,5 @@
 import '../../core/network/api_client.dart';
+import '../../core/widgets/wallpaper_image.dart';
 import '../../models/signature_model.dart';
 import '../../models/two_factor_model.dart';
 import '../../models/user_settings_model.dart';
@@ -121,7 +122,18 @@ class SettingsRepository {
     print('[SETTINGS] GET /api/settings/wallpaper');
     final res = await ApiClient.get('/api/settings/wallpaper');
     final data = res['data'] as Map<String, dynamic>? ?? res;
-    return data['wallpaper']?.toString();
+    if (!data.containsKey('wallpaper') &&
+        !data.containsKey('url') &&
+        !data.containsKey('wallpaperUrl') &&
+        !res.containsKey('wallpaper')) {
+      return null;
+    }
+    final raw =
+        data['wallpaper'] ??
+        data['url'] ??
+        data['wallpaperUrl'] ??
+        res['wallpaper'];
+    return WallpaperImage.sanitizeSource(raw);
   }
 
   /// PUT /api/settings/wallpaper

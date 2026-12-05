@@ -44,10 +44,22 @@ class DashboardShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final uiState = ref.watch(appUiProvider);
     final activeAccount = ref.watch(activeAccountProvider);
-    final wallpaper = ref.watch(settingsProvider.select((s) => s.wallpaper));
-    final bool hasWallpaper = wallpaper != null && wallpaper.trim().isNotEmpty;
+    final settingsState = ref.watch(settingsProvider);
+    final wallpaper = WallpaperImage.sanitizeSource(settingsState.wallpaper);
+    final bool hasWallpaper = WallpaperImage.isValidSource(wallpaper);
     final isDark = uiState.isDarkMode;
     final isVirtualKeyboardOpen = ref.watch(isVirtualKeyboardOpenProvider);
+
+    // Ensure settings & wallpaper are always loaded for the active account
+    final activeEmailLower = activeAccount.email.trim().toLowerCase();
+    if (activeAccount.id != 'loading' &&
+        activeEmailLower.isNotEmpty &&
+        settingsState.accountEmail != activeEmailLower &&
+        !settingsState.isLoading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(settingsProvider.notifier).loadAllSettings();
+      });
+    }
 
     // Keep Bit Tool token, account, and navigation callback synchronized with host app
     if (ref.read(bitToolTokenProvider) == null) {
@@ -400,8 +412,17 @@ class DashboardShell extends ConsumerWidget {
               if (hasWallpaper) ...[
                 Positioned.fill(
                   child: WallpaperImage(
-                    source: wallpaper.trim(),
+                    source: wallpaper,
                     fit: BoxFit.cover,
+                    fallback: Container(
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF195BAC), Color(0xFF3B82F6)],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
                 Positioned.fill(
@@ -411,6 +432,25 @@ class DashboardShell extends ConsumerWidget {
                         : Colors.white.withValues(alpha: 0.12),
                   ),
                 ),
+                if (isDesktopOS)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: 64,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.24),
+                            Colors.transparent,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
               ],
               if (isDesktopOS)
                 Column(
@@ -451,22 +491,49 @@ class DashboardShell extends ConsumerWidget {
                                   ),
                                 Expanded(
                                   child: Container(
-                                    margin: EdgeInsets.zero,
+                                    margin: hasWallpaper
+                                        ? EdgeInsets.fromLTRB(
+                                            4,
+                                            4,
+                                            isRightRailVisible ? 4 : 14,
+                                            12,
+                                          )
+                                        : EdgeInsets.zero,
                                     decoration: BoxDecoration(
-                                      color: isDark
-                                          ? BNXColors.darkSurface
-                                          : Colors.white,
-                                      borderRadius: const BorderRadius.only(
-                                        topLeft: Radius.circular(20),
-                                        bottomLeft: Radius.circular(20),
-                                      ),
+                                      color: hasWallpaper
+                                          ? Colors.transparent
+                                          : (isDark
+                                              ? BNXColors.darkSurface
+                                              : Colors.white),
+                                      borderRadius: hasWallpaper
+                                          ? BorderRadius.circular(18)
+                                          : const BorderRadius.only(
+                                              topLeft: Radius.circular(20),
+                                              bottomLeft: Radius.circular(20),
+                                            ),
+                                      border: hasWallpaper
+                                          ? Border.all(
+                                              color: isDark
+                                                  ? Colors.white.withValues(
+                                                      alpha: 0.14,
+                                                    )
+                                                  : Colors.white.withValues(
+                                                      alpha: 0.55,
+                                                    ),
+                                              width: 1,
+                                            )
+                                          : null,
                                       boxShadow: [
                                         BoxShadow(
                                           color: Colors.black.withValues(
-                                            alpha: isDark ? 0.2 : 0.03,
+                                            alpha: hasWallpaper
+                                                ? (isDark ? 0.25 : 0.08)
+                                                : (isDark ? 0.2 : 0.03),
                                           ),
-                                          blurRadius: 6,
-                                          offset: const Offset(-2, 0),
+                                          blurRadius: hasWallpaper ? 16 : 6,
+                                          offset: hasWallpaper
+                                              ? const Offset(0, 4)
+                                              : const Offset(-2, 0),
                                         ),
                                       ],
                                     ),
@@ -625,7 +692,7 @@ class DashboardShell extends ConsumerWidget {
     final activeAccount = ref.watch(activeAccountProvider);
     final isColab = currentRoute == '/colab';
     final wallpaper = ref.watch(settingsProvider.select((s) => s.wallpaper));
-    final hasWallpaper = wallpaper != null && wallpaper.trim().isNotEmpty;
+    final hasWallpaper = WallpaperImage.isValidSource(wallpaper);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -675,13 +742,22 @@ class DashboardShell extends ConsumerWidget {
             ),
             if (showBrandTitle) ...[
               const SizedBox(width: 10),
-              const Text(
+              Text(
                 'BNXmail',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 19,
                   fontWeight: FontWeight.bold,
                   letterSpacing: -0.5,
+                  shadows: hasWallpaper
+                      ? const [
+                          Shadow(
+                            color: Colors.black26,
+                            blurRadius: 6,
+                            offset: Offset(0, 1),
+                          ),
+                        ]
+                      : null,
                 ),
               ),
             ],
@@ -746,8 +822,14 @@ class DashboardShell extends ConsumerWidget {
             height: 36,
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
+              color: Colors.white.withValues(alpha: hasWallpaper ? 0.30 : 0.18),
               borderRadius: BorderRadius.circular(20),
+              border: hasWallpaper
+                  ? Border.all(
+                      color: Colors.white.withValues(alpha: 0.45),
+                      width: 1,
+                    )
+                  : null,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -774,7 +856,9 @@ class DashboardShell extends ConsumerWidget {
                       'Mail',
                       style: TextStyle(
                         color: !isColab
-                            ? const Color(0xFF195BAC)
+                            ? (hasWallpaper
+                                ? const Color(0xFF1E293B)
+                                : const Color(0xFF195BAC))
                             : Colors.white,
                         fontWeight: !isColab
                             ? FontWeight.bold
@@ -806,7 +890,9 @@ class DashboardShell extends ConsumerWidget {
                       'Casbox',
                       style: TextStyle(
                         color: isColab
-                            ? const Color(0xFF195BAC)
+                            ? (hasWallpaper
+                                ? const Color(0xFF1E293B)
+                                : const Color(0xFF195BAC))
                             : Colors.white,
                         fontWeight:
                             isColab ? FontWeight.bold : FontWeight.w500,

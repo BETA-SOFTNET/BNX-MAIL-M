@@ -1,3 +1,5 @@
+import '../core/widgets/wallpaper_image.dart';
+
 class UserSettings {
   final int? storageLimit;
   final String? phoneNumber;
@@ -14,9 +16,11 @@ class UserSettings {
   final bool quietHoursEnabled;
 
   final String? themeMode;
+  final String? visualTheme;
   final String? accentColor;
   final String? fontSize;
   final String? density;
+  final int? emailsPerPage;
 
   final String? profilePictureUrl;
 
@@ -54,9 +58,11 @@ class UserSettings {
     this.vibrationEnabled = true,
     this.quietHoursEnabled = false,
     this.themeMode,
+    this.visualTheme,
     this.accentColor,
     this.fontSize,
     this.density,
+    this.emailsPerPage,
     this.profilePictureUrl,
     this.undoSendDelay,
     this.spellingCheckEnabled = true,
@@ -110,9 +116,11 @@ class UserSettings {
       quietHoursEnabled: json['quietHoursEnabled'] == true ||
           json['muteNotificationsSchedule'] == true,
       themeMode: json['themeMode']?.toString() ?? json['visualTheme']?.toString(),
+      visualTheme: json['visualTheme']?.toString(),
       accentColor: json['accentColor']?.toString(),
       fontSize: json['fontSize']?.toString(),
       density: json['density']?.toString(),
+      emailsPerPage: parseStorage(json['emailsPerPage']),
       profilePictureUrl: json['profilePictureUrl']?.toString(),
       undoSendDelay: parseDelay(json['undoSendDelay']),
       spellingCheckEnabled: json['spellingCheckEnabled'] != false,
@@ -130,7 +138,9 @@ class UserSettings {
           json['fontSize']?.toString(),
       textColor: json['textColor']?.toString(),
       casboxAccepted: json['casboxAccepted'] != false,
-      wallpaper: json['wallpaper']?.toString(),
+      wallpaper: json.containsKey('wallpaper')
+          ? WallpaperImage.sanitizeSource(json['wallpaper'])
+          : null,
     );
   }
 
@@ -147,9 +157,11 @@ class UserSettings {
         'vibrationEnabled': vibrationEnabled,
         'quietHoursEnabled': quietHoursEnabled,
         if (themeMode != null) 'themeMode': themeMode,
+        if (visualTheme != null) 'visualTheme': visualTheme,
         if (accentColor != null) 'accentColor': accentColor,
         if (fontSize != null) 'fontSize': fontSize,
         if (density != null) 'density': density,
+        if (emailsPerPage != null) 'emailsPerPage': emailsPerPage,
         if (profilePictureUrl != null) 'profilePictureUrl': profilePictureUrl,
         if (undoSendDelay != null) 'undoSendDelay': undoSendDelay,
         'spellingCheckEnabled': spellingCheckEnabled,
@@ -180,9 +192,11 @@ class UserSettings {
     bool? vibrationEnabled,
     bool? quietHoursEnabled,
     String? themeMode,
+    String? visualTheme,
     String? accentColor,
     String? fontSize,
     String? density,
+    int? emailsPerPage,
     String? profilePictureUrl,
     int? undoSendDelay,
     bool? spellingCheckEnabled,
@@ -212,9 +226,11 @@ class UserSettings {
       vibrationEnabled: vibrationEnabled ?? this.vibrationEnabled,
       quietHoursEnabled: quietHoursEnabled ?? this.quietHoursEnabled,
       themeMode: themeMode ?? this.themeMode,
+      visualTheme: visualTheme ?? this.visualTheme,
       accentColor: accentColor ?? this.accentColor,
       fontSize: fontSize ?? this.fontSize,
       density: density ?? this.density,
+      emailsPerPage: emailsPerPage ?? this.emailsPerPage,
       profilePictureUrl: profilePictureUrl ?? this.profilePictureUrl,
       undoSendDelay: undoSendDelay ?? this.undoSendDelay,
       spellingCheckEnabled: spellingCheckEnabled ?? this.spellingCheckEnabled,

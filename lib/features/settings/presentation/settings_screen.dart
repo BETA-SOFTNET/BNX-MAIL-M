@@ -419,6 +419,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    _syncFromSettingsState(ref.read(settingsProvider));
     // Schedule settings load after the widget tree has fully built.
     // This prevents the "Tried to modify a provider while the widget tree
     // was building" exception that occurs when providers are mutated
@@ -515,10 +516,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
       _undoSendDelay = _formatUndoDelay(s.undoSendDelay);
       _density = _formatDensity(s.density);
+      if (s.emailsPerPage != null && s.emailsPerPage! > 0) {
+        _emailsPerPage = s.emailsPerPage!;
+      }
+      if (s.fontSize != null && s.fontSize!.isNotEmpty) {
+        final parsedScale = double.tryParse(s.fontSize!);
+        if (parsedScale != null && parsedScale >= 0.7 && parsedScale <= 1.6) {
+          _fontSizeScale = parsedScale;
+        }
+      }
       if (s.accentColor != null && s.accentColor!.isNotEmpty) {
         _accentColor = s.accentColor!;
       }
-      if (s.themeMode != null) {
+      if (s.visualTheme != null && s.visualTheme!.isNotEmpty) {
+        _visualTheme = s.visualTheme!;
+      } else if (s.themeMode != null) {
         if (s.themeMode!.toUpperCase() == 'DARK') {
           _visualTheme = 'Dark';
         } else if (s.themeMode!.toUpperCase() == 'LIGHT') {
@@ -564,9 +576,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _fontSize = state.textStyleFontSize!;
     }
     if (state.wallpaper != null) {
-      _selectedWallpaperUrl = state.wallpaper!;
-      if (_selectedWallpaperUrl.isNotEmpty) {
-        _customWallpaperController.text = _selectedWallpaperUrl;
+      final sanitizedWall = WallpaperImage.sanitizeSource(state.wallpaper);
+      _selectedWallpaperUrl = sanitizedWall;
+      if (sanitizedWall.isNotEmpty && !sanitizedWall.startsWith('data:image/')) {
+        _customWallpaperController.text = sanitizedWall;
+      } else {
+        _customWallpaperController.clear();
       }
     }
 
@@ -963,8 +978,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         context.go('/home');
       },
       child: Scaffold(
-        backgroundColor: (ref.watch(settingsProvider.select((s) => s.wallpaper))?.trim().isNotEmpty ?? false)
-            ? Colors.transparent
+        backgroundColor: WallpaperImage.isValidSource(
+          ref.watch(settingsProvider.select((s) => s.wallpaper)),
+        )
+            ? (isDark
+                ? const Color(0xFF0F172A).withValues(alpha: 0.92)
+                : Colors.white.withValues(alpha: 0.94))
             : (isDark ? const Color(0xFF0F172A) : const Color(0xFFEBF3FA)),
         body: SafeArea(
           child: Padding(
@@ -5296,11 +5315,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ),
                 onPressed: () {
-                  final text = _customWallpaperController.text.trim();
-                  if (text.isNotEmpty) {
-                    setState(() => _selectedWallpaperUrl = text);
-                    ref.read(settingsProvider.notifier).updateWallpaper(text);
+                  final raw = _customWallpaperController.text.trim();
+                  final sanitized = WallpaperImage.sanitizeSource(raw);
+                  if (sanitized.isEmpty) {
+                    _showSnackBar('Please enter a valid image URL.');
+                    return;
                   }
+                  setState(() {
+                    _selectedWallpaperUrl = sanitized;
+                    _customWallpaperController.text = sanitized;
+                  });
+                  ref.read(settingsProvider.notifier).updateWallpaper(sanitized);
                 },
                 child: const Text(
                   'Apply',

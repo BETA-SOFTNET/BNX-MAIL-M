@@ -1,3 +1,4 @@
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import '../../../data/email_provider.dart';
 import '../../../data/app_state_provider.dart';
 import '../../../data/settings_provider.dart';
 import '../../../core/widgets/email_tile.dart';
+import '../../../core/widgets/wallpaper_image.dart';
 import '../../../core/widgets/bnx_animations.dart';
 import '../../../core/theme/colors.dart';
 import '../../../models/email_model.dart';
@@ -649,7 +651,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
               uiState.activeLabel == null &&
               uiState.searchQuery.isEmpty)
             Container(
-              color: isDark ? BNXColors.darkBg : Colors.white,
+              color: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+            ? Colors.transparent
+            : (isDark ? BNXColors.darkBg : Colors.white),
               child: TabBar(
                 controller: _tabController,
                 onTap: (index) => setState(() {}),
@@ -718,9 +722,13 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                           separatorBuilder: (context, idx) => Divider(
                             height: 1,
                             thickness: 0.6,
-                            color: isDark
-                                ? BNXColors.darkBorder
-                                : const Color(0xFFF1F5F9),
+                            color: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+                                ? (isDark
+                                    ? Colors.white.withValues(alpha: 0.10)
+                                    : Colors.white.withValues(alpha: 0.55))
+                                : (isDark
+                                    ? BNXColors.darkBorder
+                                    : const Color(0xFFF1F5F9)),
                           ),
                           itemBuilder: (context, idx) {
                             final email = desktopPagedList[idx];
@@ -1013,18 +1021,23 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           )
         : mainBody;
 
-    final hasWallpaper =
-        ref.watch(settingsProvider.select((s) => s.wallpaper))?.trim().isNotEmpty ??
-        false;
-    return Container(
+    final hasWallpaper = WallpaperImage.isValidSource(
+      ref.watch(settingsProvider.select((s) => s.wallpaper)),
+    );
+    final Widget container = Container(
       color: hasWallpaper
           ? (isDark
-              ? BNXColors.darkBg.withValues(alpha: 0.72)
-              : Colors.white.withValues(alpha: 0.72))
+              ? BNXColors.darkBg.withValues(alpha: 0.58)
+              : Colors.white.withValues(alpha: 0.54))
           : (isDark
               ? Colors.transparent
               : (isDesktopOS ? Colors.white : const Color(0xFFE9F4FF))),
       child: finalBody,
+    );
+    if (!hasWallpaper) return container;
+    return BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+      child: container,
     );
   }
 
@@ -1119,7 +1132,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
-        color: isDark ? BNXColors.darkBg : Colors.white,
+        color: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+            ? Colors.transparent
+            : (isDark ? BNXColors.darkBg : Colors.white),
         border: Border(
           bottom: BorderSide(
             color: isDark ? BNXColors.darkBorder : const Color(0xFFF1F5F9),
@@ -1288,7 +1303,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
-        color: isDark ? BNXColors.darkBg : Colors.white,
+        color: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+            ? Colors.transparent
+            : (isDark ? BNXColors.darkBg : Colors.white),
         border: Border(
           bottom: BorderSide(
             color: isDark ? BNXColors.darkBorder : const Color(0xFFF1F5F9),
@@ -1696,7 +1713,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: isDark ? BNXColors.darkBg : Colors.white,
+        color: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+            ? Colors.transparent
+            : (isDark ? BNXColors.darkBg : Colors.white),
         border: Border(
           bottom: BorderSide(
             color: isDark ? BNXColors.darkBorder : const Color(0xFFF1F5F9),
@@ -2382,7 +2401,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
-        color: isDark ? BNXColors.darkBg : Colors.white,
+        color: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+            ? Colors.transparent
+            : (isDark ? BNXColors.darkBg : Colors.white),
         border: Border(
           top: BorderSide(
             color: isDark ? BNXColors.darkBorder : const Color(0xFFF1F5F9),

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../data/app_state_provider.dart';
 import '../../data/settings_provider.dart';
+import 'wallpaper_image.dart';
 import '../../data/email_provider.dart';
 import '../../data/account_provider.dart';
 import '../../data/storage_provider.dart';
@@ -865,7 +866,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
     final labelsVis = uiState.sidebarLabelVisibility;
     final isColab = currentRoute == '/colab';
     final wallpaper = ref.watch(settingsProvider.select((s) => s.wallpaper));
-    final hasWallpaper = wallpaper != null && wallpaper.trim().isNotEmpty;
+    final hasWallpaper = WallpaperImage.isValidSource(wallpaper);
 
     return Container(
       color: hasWallpaper

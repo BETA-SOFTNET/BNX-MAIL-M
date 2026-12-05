@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import '../network/api_client.dart';
 
-/// Renders a wallpaper from a network URL (`http`/`https`) or a base64 data URI
-/// (`data:image/...;base64,...`).
+/// Renders a wallpaper from a network URL (`http`/`https`), a relative server
+/// path (`/uploads/...`), or a base64 data URI (`data:image/...;base64,...`).
 class WallpaperImage extends StatelessWidget {
   final String source;
   final BoxFit fit;
@@ -19,6 +20,55 @@ class WallpaperImage extends StatelessWidget {
     this.height,
     this.fallback,
   });
+
+  static const Set<String> _sentinelValues = {
+    'null',
+    'none',
+    'default',
+    'undefined',
+    'false',
+    'true',
+    '[object object]',
+  };
+
+  /// Normalizes backend or cached wallpaper values. Returns `''` for null,
+  /// sentinel keywords (`'null'`, `'none'`, `'default'`), or malformed strings.
+  static String sanitizeSource(dynamic raw) {
+    if (raw == null) return '';
+    dynamic value = raw;
+    if (value is Map) {
+      value =
+          value['url'] ??
+          value['wallpaper'] ??
+          value['imageUrl'] ??
+          value['src'] ??
+          value['path'];
+      if (value == null) return '';
+    }
+    final trimmed = value.toString().trim();
+    if (trimmed.isEmpty) return '';
+    if (_sentinelValues.contains(trimmed.toLowerCase())) return '';
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) return '';
+
+    if (trimmed.startsWith('data:image/')) {
+      return tryDecodeDataUri(trimmed) != null ? trimmed : '';
+    }
+    if (trimmed.startsWith('//')) {
+      return 'https:$trimmed';
+    }
+    if (trimmed.startsWith('/')) {
+      return '${ApiClient.baseUrl}$trimmed';
+    }
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      final parsed = Uri.tryParse(trimmed);
+      if (parsed == null || parsed.host.isEmpty) return '';
+      return trimmed;
+    }
+    return '';
+  }
+
+  /// Returns true only when [raw] resolves to a renderable image source.
+  static bool isValidSource(dynamic raw) => sanitizeSource(raw).isNotEmpty;
 
   static String encodeBytesToDataUri(Uint8List bytes, {String? fileName}) {
     final ext = (fileName ?? '').split('.').last.toLowerCase();
@@ -43,13 +93,13 @@ class WallpaperImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final trimmed = source.trim();
-    if (trimmed.isEmpty) {
+    final sanitized = sanitizeSource(source);
+    if (sanitized.isEmpty) {
       return fallback ?? const SizedBox.shrink();
     }
 
-    if (trimmed.startsWith('data:image/')) {
-      final bytes = tryDecodeDataUri(trimmed);
+    if (sanitized.startsWith('data:image/')) {
+      final bytes = tryDecodeDataUri(sanitized);
       if (bytes == null || bytes.isEmpty) {
         return fallback ?? const SizedBox.shrink();
       }
@@ -64,12 +114,20 @@ class WallpaperImage extends StatelessWidget {
     }
 
     return Image.network(
-      trimmed,
+      sanitized,
       fit: fit,
       width: width,
       height: height,
       gaplessPlayback: true,
-      errorBuilder: (_, __, ___) => fallback ?? const SizedBox.shrink(),
+      loadingBuilder: (context, child, loadingProgress) {
+        if (loadingProgress == null) return child;
+        if (fallback == null) return child;
+        return Stack(
+          fit: StackFit.expand,
+          children: [fallback!, child],
+        );
+      },
+      errorBuilder: (_, _, _) => fallback ?? const SizedBox.shrink(),
     );
   }
 }

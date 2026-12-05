@@ -8,6 +8,8 @@ import '../../models/email_model.dart';
 import '../../models/label_model.dart';
 import '../../data/email_provider.dart';
 import '../../data/app_state_provider.dart';
+import '../../data/settings_provider.dart';
+import 'wallpaper_image.dart';
 import '../constants/constants.dart';
 import '../theme/colors.dart';
 
@@ -451,7 +453,9 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                       ? (isDark
                             ? const Color(0xFF334155)
                             : const Color(0xFFF1F5F9))
-                      : (isDark ? const Color(0xFF0F172A) : Colors.white)),
+                      : (WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+                            ? Colors.transparent
+                            : (isDark ? const Color(0xFF0F172A) : Colors.white))),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: widget.isSelected
@@ -830,9 +834,11 @@ class _EmailTileState extends ConsumerState<EmailTile> {
             color: widget.isSelected || isSelectedForBulk
                 ? (isDark ? const Color(0xFF1E293B) : const Color(0xFFEAF2FF))
                 : (_isHovered
-                    ? (isDark
-                        ? const Color(0xFF1E293B)
-                        : const Color(0xFFF8FAFC))
+                    ? (WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+                        ? Colors.white.withValues(alpha: isDark ? 0.08 : 0.28)
+                        : (isDark
+                            ? const Color(0xFF1E293B)
+                            : const Color(0xFFF8FAFC)))
                     : Colors.transparent),
           ),
           child: Row(
@@ -1010,9 +1016,11 @@ class _EmailTileState extends ConsumerState<EmailTile> {
             color: widget.isSelected || isSelectedForBulk
                 ? (isDark ? const Color(0xFF1E293B) : const Color(0xFFEAF2FF))
                 : (_isHovered
-                    ? (isDark
-                        ? const Color(0xFF1E293B)
-                        : const Color(0xFFF8FAFC))
+                    ? (WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+                        ? Colors.white.withValues(alpha: isDark ? 0.08 : 0.28)
+                        : (isDark
+                            ? const Color(0xFF1E293B)
+                            : const Color(0xFFF8FAFC)))
                     : Colors.transparent),
           ),
           child: Row(
