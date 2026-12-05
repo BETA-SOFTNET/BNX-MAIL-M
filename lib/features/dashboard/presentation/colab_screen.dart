@@ -202,10 +202,11 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
     final allGroups = ref.watch(colabListProvider);
     final activeGroups = allGroups.where((g) => !g.isArchived).toList();
     final bool isDesktopOS =
-        !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.macOS ||
-            defaultTargetPlatform == TargetPlatform.windows ||
-            defaultTargetPlatform == TargetPlatform.linux);
+        (!kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.macOS ||
+                defaultTargetPlatform == TargetPlatform.windows ||
+                defaultTargetPlatform == TargetPlatform.linux)) ||
+        (kIsWeb && MediaQuery.of(context).size.width >= 600);
 
     final query = _colabSearchQuery.trim().toLowerCase();
     final displayedGroups = query.isEmpty

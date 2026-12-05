@@ -326,11 +326,17 @@ void main() {
         final switcherCenter = (mailCenter + casboxCenter) / 2;
         expect((switcherCenter - 600.0).abs(), lessThan(40.0));
 
-        // Top-right Search icon opens compact search bar cleanly
-        expect(find.text('Search mail...'), findsNothing);
+        // Top-right Search icon opens inline search pill inside the 58px header
+        expect(find.text('Search mail... All Mail...'), findsNothing);
         await tester.tap(find.byTooltip('Search'));
         await tester.pump();
-        expect(find.text('Search mail...'), findsOneWidget);
+        expect(find.text('Search mail... All Mail...'), findsOneWidget);
+        expect(
+          tester.getCenter(find.text('Search mail... All Mail...')).dy,
+          lessThan(58.0),
+        );
+        expect(find.byTooltip('Filter by date'), findsOneWidget);
+        expect(find.byTooltip('Close search'), findsOneWidget);
 
         // All Mail toolbar: ALL MAIL (2) on left; From, To, Date, More Filters on right
         expect(find.text('ALL MAIL (2)'), findsOneWidget);

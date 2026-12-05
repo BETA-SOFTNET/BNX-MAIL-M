@@ -386,10 +386,12 @@ class _EmailTileState extends ConsumerState<EmailTile> {
       );
     }
 
-    final bool isDesktopOS = !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.macOS ||
-            defaultTargetPlatform == TargetPlatform.windows ||
-            defaultTargetPlatform == TargetPlatform.linux);
+    final bool isDesktopOS =
+        (!kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.macOS ||
+                defaultTargetPlatform == TargetPlatform.windows ||
+                defaultTargetPlatform == TargetPlatform.linux)) ||
+        (kIsWeb && screenWidth >= 600);
 
     if (isDesktopOS) {
       return LayoutBuilder(
@@ -816,6 +818,10 @@ class _EmailTileState extends ConsumerState<EmailTile> {
     required String tileSenderName,
     required String avatarName,
   }) {
+    final bool hasWallpaper = WallpaperImage.isValidSource(
+      ref.watch(settingsProvider.select((s) => s.wallpaper)),
+    );
+    final bool rowSelected = widget.isSelected || isSelectedForBulk;
     return MouseRegion(
       onEnter: (_) => setState(() => _isHovered = true),
       onExit: (_) => setState(() => _isHovered = false),
@@ -829,17 +835,28 @@ class _EmailTileState extends ConsumerState<EmailTile> {
           }
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: EdgeInsets.fromLTRB(rowSelected ? 9 : 12, 10, 12, 10),
           decoration: BoxDecoration(
-            color: widget.isSelected || isSelectedForBulk
-                ? (isDark ? const Color(0xFF1E293B) : const Color(0xFFEAF2FF))
+            color: rowSelected
+                ? (isDark
+                    ? const Color(0xFF1E293B).withValues(
+                        alpha: hasWallpaper ? 0.85 : 1.0,
+                      )
+                    : const Color(0xFFEAF2FF).withValues(
+                        alpha: hasWallpaper ? 0.82 : 1.0,
+                      ))
                 : (_isHovered
-                    ? (WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+                    ? (hasWallpaper
                         ? Colors.white.withValues(alpha: isDark ? 0.08 : 0.28)
                         : (isDark
                             ? const Color(0xFF1E293B)
                             : const Color(0xFFF8FAFC)))
                     : Colors.transparent),
+            border: rowSelected
+                ? const Border(
+                    left: BorderSide(color: Color(0xFF195BAC), width: 3),
+                  )
+                : null,
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -949,25 +966,29 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        GestureDetector(
-                          onTap: () {
-                            ref
-                                .read(emailProvider.notifier)
-                                .toggleStar(email.id, 'Inbox');
-                          },
-                          child: Icon(
-                            email.isStarred
-                                ? Icons.star_rounded
-                                : Icons.star_border_rounded,
-                            color: email.isStarred
-                                ? const Color(0xFFF59E0B)
-                                : (isDark
-                                    ? Colors.white38
-                                    : Colors.grey.shade400),
-                            size: 18,
+                        if (!(uiState.activeFolder == 'Trash' ||
+                            email.isTrash ||
+                            email.memberOfFolders.contains('Trash'))) ...[
+                          const SizedBox(width: 6),
+                          GestureDetector(
+                            onTap: () {
+                              ref
+                                  .read(emailProvider.notifier)
+                                  .toggleStar(email.id, 'Inbox');
+                            },
+                            child: Icon(
+                              email.isStarred
+                                  ? Icons.star_rounded
+                                  : Icons.star_border_rounded,
+                              color: email.isStarred
+                                  ? const Color(0xFFF59E0B)
+                                  : (isDark
+                                      ? Colors.white38
+                                      : Colors.grey.shade400),
+                              size: 18,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ],
@@ -995,8 +1016,23 @@ class _EmailTileState extends ConsumerState<EmailTile> {
     double maxWidth = 900,
   }) {
     final bool isTight = maxWidth < 680;
+    final bool isTrashRow =
+        uiState.activeFolder == 'Trash' ||
+        email.isTrash ||
+        email.memberOfFolders.contains('Trash');
+    final bool isArchiveRow =
+        uiState.activeFolder == 'Archive' ||
+        email.isArchive ||
+        email.memberOfFolders.contains('Archive');
     final double senderWidth = isTight ? 105.0 : 150.0;
     final double dateWidth = isTight ? 84.0 : 110.0;
+    final bool hasWallpaper = WallpaperImage.isValidSource(
+      ref.watch(settingsProvider.select((s) => s.wallpaper)),
+    );
+    final bool rowSelected = widget.isSelected || isSelectedForBulk;
+    final Color idleOutlineColor = hasWallpaper && !isDark
+        ? const Color(0xFF64748B)
+        : (isDark ? Colors.white38 : Colors.grey.shade400);
     return MouseRegion(
       onEnter: (_) => setState(() => _isHovered = true),
       onExit: (_) => setState(() => _isHovered = false),
@@ -1011,17 +1047,28 @@ class _EmailTileState extends ConsumerState<EmailTile> {
         },
         child: Container(
           height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.only(left: rowSelected ? 13 : 16, right: 16),
           decoration: BoxDecoration(
-            color: widget.isSelected || isSelectedForBulk
-                ? (isDark ? const Color(0xFF1E293B) : const Color(0xFFEAF2FF))
+            color: rowSelected
+                ? (isDark
+                    ? const Color(0xFF1E293B).withValues(
+                        alpha: hasWallpaper ? 0.85 : 1.0,
+                      )
+                    : const Color(0xFFEAF2FF).withValues(
+                        alpha: hasWallpaper ? 0.82 : 1.0,
+                      ))
                 : (_isHovered
-                    ? (WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+                    ? (hasWallpaper
                         ? Colors.white.withValues(alpha: isDark ? 0.08 : 0.28)
                         : (isDark
                             ? const Color(0xFF1E293B)
                             : const Color(0xFFF8FAFC)))
                     : Colors.transparent),
+            border: rowSelected
+                ? const Border(
+                    left: BorderSide(color: Color(0xFF195BAC), width: 3),
+                  )
+                : null,
           ),
           child: Row(
             children: [
@@ -1039,29 +1086,31 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                   size: 18,
                   color: isSelectedForBulk
                       ? const Color(0xFF195BAC)
-                      : (isDark ? Colors.white38 : Colors.grey.shade400),
+                      : idleOutlineColor,
                 ),
               ),
               const SizedBox(width: 14),
 
-              // 2. Star
-              GestureDetector(
-                onTap: () {
-                  ref
-                      .read(emailProvider.notifier)
-                      .toggleStar(email.id, 'Inbox');
-                },
-                child: Icon(
-                  email.isStarred
-                      ? Icons.star_rounded
-                      : Icons.star_border_rounded,
-                  color: email.isStarred
-                      ? const Color(0xFFF59E0B)
-                      : (isDark ? Colors.white38 : Colors.grey.shade400),
-                  size: 19,
+              // 2. Star (hidden in Trash to match Web layout)
+              if (!isTrashRow) ...[
+                GestureDetector(
+                  onTap: () {
+                    ref
+                        .read(emailProvider.notifier)
+                        .toggleStar(email.id, 'Inbox');
+                  },
+                  child: Icon(
+                    email.isStarred
+                        ? Icons.star_rounded
+                        : Icons.star_border_rounded,
+                    color: email.isStarred
+                        ? const Color(0xFFF59E0B)
+                        : idleOutlineColor,
+                    size: 19,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 16),
+                const SizedBox(width: 16),
+              ],
 
               // 3. Sender Name
               SizedBox(
@@ -1129,45 +1178,179 @@ class _EmailTileState extends ConsumerState<EmailTile> {
 
               // 7. Right side: Date or Quick Actions on Hover
               SizedBox(
-                width: dateWidth,
+                width: _isHovered ? (dateWidth < 104 ? 104 : dateWidth) : dateWidth,
                 child: Align(
                   alignment: Alignment.centerRight,
                   child: _isHovered
-                      ? Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _buildQuickAction(
-                              icon: Icons.archive_outlined,
-                              tooltip: 'Archive',
-                              onTap: () {
-                                ref.read(emailProvider.notifier).archiveEmail(
-                                      email.id,
-                                      uiState.activeFolder,
-                                    );
-                              },
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF1E293B).withValues(alpha: 0.92)
+                                : Colors.white.withValues(alpha: 0.94),
+                            borderRadius: BorderRadius.circular(18),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.06),
+                                blurRadius: 6,
+                                offset: const Offset(0, 1),
+                              ),
+                            ],
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: isTrashRow
+                                  ? [
+                                      Tooltip(
+                                        message: 'Restore',
+                                        child: InkWell(
+                                          onTap: () {
+                                            ref
+                                                .read(emailProvider.notifier)
+                                                .restoreEmail(email.id);
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'Restored email to Inbox.',
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                          child: Container(
+                                            width: 26,
+                                            height: 26,
+                                            decoration: const BoxDecoration(
+                                              color: Color(0xFFDCFCE7),
+                                              shape: BoxShape.circle,
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: const Icon(
+                                              Icons.restore_rounded,
+                                              size: 16,
+                                              color: Color(0xFF16A34A),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      _buildQuickAction(
+                                        icon: Icons.delete_outline_rounded,
+                                        tooltip: 'Delete forever',
+                                        onTap: () {
+                                          ref
+                                              .read(emailProvider.notifier)
+                                              .permanentlyDeleteEmail(
+                                                email.id,
+                                                folder: uiState.activeFolder,
+                                              );
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'Permanently deleted.',
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                      _buildQuickAction(
+                                        icon: Icons.access_time_rounded,
+                                        tooltip: 'Snooze',
+                                        onTap: () {
+                                          ref
+                                              .read(emailProvider.notifier)
+                                              .snoozeEmail(
+                                                email.id,
+                                                DateTime.now().add(
+                                                  const Duration(hours: 4),
+                                                ),
+                                                uiState.activeFolder,
+                                              );
+                                        },
+                                      ),
+                                    ]
+                                  : isScheduledItem
+                                  ? [
+                                      _buildQuickAction(
+                                        icon: Icons.send_rounded,
+                                        tooltip: 'Send now',
+                                        onTap: () {
+                                          ref
+                                              .read(emailProvider.notifier)
+                                              .sendScheduledEmailNow(email);
+                                        },
+                                      ),
+                                      _buildQuickAction(
+                                        icon: Icons.delete_outline_rounded,
+                                        tooltip: 'Cancel schedule',
+                                        onTap: () {
+                                          ref
+                                              .read(emailProvider.notifier)
+                                              .cancelScheduledEmail(email.id);
+                                        },
+                                      ),
+                                    ]
+                                  : [
+                                      _buildQuickAction(
+                                        icon: isArchiveRow
+                                            ? Icons.unarchive_outlined
+                                            : Icons.archive_outlined,
+                                        tooltip:
+                                            isArchiveRow ? 'Unarchive' : 'Archive',
+                                        onTap: () {
+                                          if (isArchiveRow) {
+                                            ref
+                                                .read(emailProvider.notifier)
+                                                .unarchiveEmail(email.id);
+                                          } else {
+                                            ref
+                                                .read(emailProvider.notifier)
+                                                .archiveEmail(
+                                                  email.id,
+                                                  uiState.activeFolder,
+                                                );
+                                          }
+                                        },
+                                      ),
+                                      _buildQuickAction(
+                                        icon: Icons.delete_outline_rounded,
+                                        tooltip: 'Delete',
+                                        onTap: () {
+                                          ref
+                                              .read(emailProvider.notifier)
+                                              .deleteEmail(
+                                                email.id,
+                                                uiState.activeFolder,
+                                              );
+                                        },
+                                      ),
+                                      _buildQuickAction(
+                                        icon: Icons.access_time_rounded,
+                                        tooltip: 'Snooze',
+                                        onTap: () {
+                                          ref
+                                              .read(emailProvider.notifier)
+                                              .snoozeEmail(
+                                                email.id,
+                                                DateTime.now().add(
+                                                  const Duration(hours: 4),
+                                                ),
+                                                uiState.activeFolder,
+                                              );
+                                        },
+                                      ),
+                                    ],
                             ),
-                            _buildQuickAction(
-                              icon: Icons.delete_outline_rounded,
-                              tooltip: 'Delete',
-                              onTap: () {
-                                ref.read(emailProvider.notifier).deleteEmail(
-                                      email.id,
-                                      uiState.activeFolder,
-                                    );
-                              },
-                            ),
-                            _buildQuickAction(
-                              icon: Icons.access_time_rounded,
-                              tooltip: 'Snooze',
-                              onTap: () {
-                                ref.read(emailProvider.notifier).snoozeEmail(
-                                      email.id,
-                                      DateTime.now().add(const Duration(hours: 4)),
-                                      uiState.activeFolder,
-                                    );
-                              },
-                            ),
-                          ],
+                          ),
                         )
                       : Text(
                           _formatDate(email.date),

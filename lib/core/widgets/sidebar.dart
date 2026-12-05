@@ -182,10 +182,11 @@ class _SidebarState extends ConsumerState<Sidebar> {
     final double screenWidth = MediaQuery.of(context).size.width;
     final bool isMobile = screenWidth < 600;
     final bool isDesktopOS =
-        !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.macOS ||
-            defaultTargetPlatform == TargetPlatform.windows ||
-            defaultTargetPlatform == TargetPlatform.linux);
+        (!kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.macOS ||
+                defaultTargetPlatform == TargetPlatform.windows ||
+                defaultTargetPlatform == TargetPlatform.linux)) ||
+        (kIsWeb && screenWidth >= 600);
     // On desktop OS (macOS, Windows, Linux), resize < 840px collapses sidebar into icon rail instead of closing
     final bool isCollapsed = isDesktopOS
         ? (screenWidth < 840 || uiState.isSidebarCollapsed)
@@ -949,7 +950,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                               icon: Icons.chat_bubble_outline_rounded,
                               title: 'Casbox',
                               isSelected: uiState.activeFolder == 'Casbox',
-                              hasLeftBar: effectiveCollapsed,
+                              hasLeftBar: true,
                               collapsed: effectiveCollapsed,
                               onTap: () {
                                 ref.read(selectedColabIdProvider.notifier).state = null;
@@ -963,7 +964,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                               isSelected:
                                   uiState.activeFolder == 'Chat' ||
                                   uiState.activeFolder == 'Colab',
-                              hasLeftBar: effectiveCollapsed,
+                              hasLeftBar: true,
                               collapsed: effectiveCollapsed,
                               trailing: effectiveCollapsed
                                   ? null
@@ -1033,7 +1034,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Inbox' &&
                                     uiState.activeLabel == null,
-                                hasLeftBar: effectiveCollapsed,
+                                hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () => navigateToFolder('Inbox', '/home'),
                               ),
@@ -1044,7 +1045,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Starred' &&
                                     uiState.activeLabel == null,
-                                hasLeftBar: effectiveCollapsed,
+                                hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () => navigateToFolder('Starred', '/home'),
                               ),
@@ -1055,7 +1056,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Sent' &&
                                     uiState.activeLabel == null,
-                                hasLeftBar: effectiveCollapsed,
+                                hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () => navigateToFolder('Sent', '/home'),
                               ),
@@ -1066,7 +1067,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Draft' &&
                                     uiState.activeLabel == null,
-                                hasLeftBar: effectiveCollapsed,
+                                hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () => navigateToFolder('Draft', '/home'),
                               ),
@@ -1077,7 +1078,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Trash' &&
                                     uiState.activeLabel == null,
-                                hasLeftBar: effectiveCollapsed,
+                                hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () => navigateToFolder('Trash', '/home'),
                               ),
@@ -1088,7 +1089,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Snoozed' &&
                                     uiState.activeLabel == null,
-                                hasLeftBar: effectiveCollapsed,
+                                hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () => navigateToFolder('Snoozed', '/home'),
                               ),
@@ -1114,7 +1115,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   icon: Icons.schedule_rounded,
                                   title: 'Scheduled',
                                   isSelected: uiState.activeFolder == 'Scheduled',
-                                  hasLeftBar: effectiveCollapsed,
+                                  hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () => navigateToFolder('Scheduled', '/home'),
                                 ),
@@ -1123,7 +1124,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   icon: Icons.label_important_outline_rounded,
                                   title: 'Important',
                                   isSelected: uiState.activeFolder == 'Important',
-                                  hasLeftBar: effectiveCollapsed,
+                                  hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () => navigateToFolder('Important', '/home'),
                                 ),
@@ -1132,7 +1133,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   icon: Icons.error_outline_rounded,
                                   title: 'Spam',
                                   isSelected: uiState.activeFolder == 'Spam',
-                                  hasLeftBar: effectiveCollapsed,
+                                  hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () => navigateToFolder('Spam', '/home'),
                                 ),
@@ -1141,7 +1142,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   icon: Icons.mail_outline_rounded,
                                   title: 'All Mail',
                                   isSelected: uiState.activeFolder == 'All Mail',
-                                  hasLeftBar: effectiveCollapsed,
+                                  hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () => navigateToFolder('All Mail', '/home'),
                                 ),
@@ -1150,7 +1151,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   icon: Icons.archive_outlined,
                                   title: 'Archive',
                                   isSelected: uiState.activeFolder == 'Archive',
-                                  hasLeftBar: effectiveCollapsed,
+                                  hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () => navigateToFolder('Archive', '/home'),
                                 ),
@@ -1159,7 +1160,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   icon: Icons.mark_email_unread_outlined,
                                   title: 'Unread',
                                   isSelected: uiState.activeFolder == 'Unread',
-                                  hasLeftBar: effectiveCollapsed,
+                                  hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () => navigateToFolder('Unread', '/home'),
                                 ),
@@ -1167,7 +1168,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 icon: Icons.assignment_outlined,
                                 title: 'Templates',
                                 isSelected: uiState.activeFolder == 'Templates',
-                                hasLeftBar: effectiveCollapsed,
+                                hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () => navigateToFolder('Templates', '/home'),
                               ),
@@ -1176,7 +1177,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   icon: Icons.notifications_none_rounded,
                                   title: 'Subscriptions',
                                   isSelected: uiState.activeFolder == 'Subscriptions',
-                                  hasLeftBar: effectiveCollapsed,
+                                  hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () =>
                                       navigateToFolder('Subscriptions', '/home'),
@@ -1195,7 +1196,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 icon: Icons.bar_chart_outlined,
                                 title: 'Analytics',
                                 isSelected: uiState.activeFolder == 'Analytics',
-                                hasLeftBar: effectiveCollapsed,
+                                hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () =>
                                     navigateToFolder('Analytics', '/analytics'),
@@ -1204,7 +1205,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 icon: Icons.cloud_upload_outlined,
                                 title: 'Mail Backup',
                                 isSelected: uiState.activeFolder == 'Mail Backup',
-                                hasLeftBar: effectiveCollapsed,
+                                hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () =>
                                     navigateToFolder('Mail Backup', '/backup'),
@@ -1266,7 +1267,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                   iconColor: const Color(0xFF195BAC),
                   title: 'Settings',
                   isSelected: uiState.activeFolder == 'Settings' || currentRoute == '/settings',
-                  hasLeftBar: effectiveCollapsed,
+                  hasLeftBar: true,
                   collapsed: effectiveCollapsed,
                   onTap: () => navigateToFolder('Settings', '/settings'),
                 ),
@@ -1275,7 +1276,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                   iconColor: const Color(0xFF195BAC),
                   title: 'Support & Help',
                   isSelected: uiState.activeFolder == 'Help' || currentRoute == '/help',
-                  hasLeftBar: effectiveCollapsed,
+                  hasLeftBar: true,
                   collapsed: effectiveCollapsed,
                   onTap: () => navigateToFolder('Help', '/help'),
                 ),

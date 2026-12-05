@@ -110,10 +110,11 @@ class DashboardShell extends ConsumerWidget {
 
     final double screenWidth = MediaQuery.of(context).size.width;
     final bool isDesktopOS =
-        !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.macOS ||
-            defaultTargetPlatform == TargetPlatform.windows ||
-            defaultTargetPlatform == TargetPlatform.linux);
+        (!kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.macOS ||
+                defaultTargetPlatform == TargetPlatform.windows ||
+                defaultTargetPlatform == TargetPlatform.linux)) ||
+        (kIsWeb && screenWidth >= 600);
     final bool isMobileDevice = !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
@@ -462,7 +463,8 @@ class DashboardShell extends ConsumerWidget {
                       currentRoute,
                       isDark,
                     ),
-                    if (ref.watch(isDesktopHeaderSearchOpenProvider))
+                    if (ref.watch(isDesktopHeaderSearchOpenProvider) &&
+                        screenWidth < 820)
                       _buildCompactHeaderSearchBar(
                         context,
                         ref,
@@ -906,61 +908,165 @@ class DashboardShell extends ConsumerWidget {
           ),
         );
 
+        final bool useInlineSearchPill = maxW >= 820 && isSearchOverlayOpen;
+        final double inlineSearchWidth = (maxW * 0.24).clamp(210.0, 310.0);
+        final String searchPlaceholder = isColab
+            ? 'Search messages...'
+            : (uiState.activeFolder.trim().isNotEmpty
+                  ? 'Search mail... ${uiState.activeFolder}...'
+                  : 'Search mail...');
+
         final Widget rightCluster = Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // 4. Compact Search Icon Button (matching Web header)
-            Tooltip(
-              message: 'Search',
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () {
-                    ref
-                        .read(isDesktopHeaderSearchOpenProvider.notifier)
-                        .update((v) => !v);
-                  },
-                  borderRadius: BorderRadius.circular(17),
-                  child: Container(
-                    width: toolBtnSize,
-                    height: toolBtnSize,
-                    decoration: BoxDecoration(
-                      color: (isSearchOverlayOpen || hasSearchQuery)
-                          ? Colors.white.withValues(alpha: 0.28)
-                          : Colors.transparent,
-                      shape: BoxShape.circle,
-                      border: (isSearchOverlayOpen || hasSearchQuery)
-                          ? Border.all(color: Colors.white70, width: 1.0)
-                          : null,
+            // 4. Inline Search Pill when open on desktop (matching Web header),
+            //    or Compact Search Icon Button when closed.
+            if (useInlineSearchPill)
+              Container(
+                width: inlineSearchWidth,
+                height: 36,
+                padding: const EdgeInsets.only(left: 12, right: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: hasWallpaper ? 0.24 : 0.16),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.28),
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.search_rounded,
+                      color: Colors.white70,
+                      size: 16,
                     ),
-                    alignment: Alignment.center,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        const Icon(
-                          Icons.search_rounded,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextFormField(
+                        initialValue: uiState.searchQuery,
+                        autofocus: true,
+                        style: const TextStyle(
                           color: Colors.white,
-                          size: 19,
+                          fontSize: 13,
                         ),
-                        if (hasSearchQuery)
-                          Positioned(
-                            top: 5,
-                            right: 5,
-                            child: Container(
-                              width: 6,
-                              height: 6,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFF60A5FA),
-                                shape: BoxShape.circle,
+                        cursorColor: Colors.white,
+                        decoration: InputDecoration(
+                          hintText: searchPlaceholder,
+                          hintStyle: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12.5,
+                          ),
+                          border: InputBorder.none,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 6,
+                          ),
+                        ),
+                        onChanged: (val) {
+                          ref.read(appUiProvider.notifier).setSearchQuery(val);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Tooltip(
+                      message: 'Filter by date',
+                      child: InkWell(
+                        onTap: () => _showFilterDropdown(context, ref, isDark),
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          width: 26,
+                          height: 26,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.tune_rounded,
+                            color: Colors.white,
+                            size: 14,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Tooltip(
+                      message: 'Close search',
+                      child: InkWell(
+                        onTap: () {
+                          ref.read(appUiProvider.notifier).setSearchQuery('');
+                          ref
+                              .read(isDesktopHeaderSearchOpenProvider.notifier)
+                              .state = false;
+                        },
+                        borderRadius: BorderRadius.circular(14),
+                        child: const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: Icon(
+                            Icons.close_rounded,
+                            color: Colors.white70,
+                            size: 16,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Tooltip(
+                message: 'Search',
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () {
+                      ref
+                          .read(isDesktopHeaderSearchOpenProvider.notifier)
+                          .update((v) => !v);
+                    },
+                    borderRadius: BorderRadius.circular(17),
+                    child: Container(
+                      width: toolBtnSize,
+                      height: toolBtnSize,
+                      decoration: BoxDecoration(
+                        color: (isSearchOverlayOpen || hasSearchQuery)
+                            ? Colors.white.withValues(alpha: 0.28)
+                            : Colors.transparent,
+                        shape: BoxShape.circle,
+                        border: (isSearchOverlayOpen || hasSearchQuery)
+                            ? Border.all(color: Colors.white70, width: 1.0)
+                            : null,
+                      ),
+                      alignment: Alignment.center,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          const Icon(
+                            Icons.search_rounded,
+                            color: Colors.white,
+                            size: 19,
+                          ),
+                          if (hasSearchQuery)
+                            Positioned(
+                              top: 5,
+                              right: 5,
+                              child: Container(
+                                width: 6,
+                                height: 6,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFF60A5FA),
+                                  shape: BoxShape.circle,
+                                ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
             SizedBox(width: isSuperCompact ? 6 : 10),
 
             // 5. User Profile (Full pill when wide, avatar-only circle when compact)
@@ -1120,9 +1226,12 @@ class DashboardShell extends ConsumerWidget {
     bool isColab,
     bool isDark,
   ) {
+    final hasWallpaper = WallpaperImage.isValidSource(
+      ref.watch(settingsProvider.select((s) => s.wallpaper)),
+    );
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-      color: const Color(0xFF195BAC),
+      color: hasWallpaper ? Colors.transparent : const Color(0xFF195BAC),
       alignment: Alignment.center,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),

@@ -10,6 +10,8 @@ import '../../../data/app_state_provider.dart';
 import '../../../data/settings_provider.dart';
 import '../../../core/widgets/email_tile.dart';
 import '../../../core/widgets/wallpaper_image.dart';
+import '../../../core/widgets/create_label_dialog.dart';
+import 'snooze_scheduler_dialog.dart';
 import '../../../core/widgets/bnx_animations.dart';
 import '../../../core/theme/colors.dart';
 import '../../../models/email_model.dart';
@@ -213,10 +215,11 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     final activeAccount = ref.watch(activeAccountProvider);
     final isDark = uiState.isDarkMode;
     final bool isDesktopOS =
-        !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.macOS ||
-            defaultTargetPlatform == TargetPlatform.windows ||
-            defaultTargetPlatform == TargetPlatform.linux);
+        (!kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.macOS ||
+                defaultTargetPlatform == TargetPlatform.windows ||
+                defaultTargetPlatform == TargetPlatform.linux)) ||
+        (kIsWeb && MediaQuery.of(context).size.width >= 600);
 
     String currentUri = '';
     try {
@@ -607,7 +610,16 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         children: [
           // --- INBOX TAB / ACTION BAR ---
           if (isDesktopOS)
-            isFilterToolbarView
+            (uiState.selectedEmailIds.isNotEmpty
+                ? _buildDesktopSelectionHeaderBar(
+                    context: context,
+                    ref: ref,
+                    uiState: uiState,
+                    isDark: isDark,
+                    visibleEmails: desktopPagedList,
+                    effectiveFolder: effectiveFolder,
+                  )
+                : (isFilterToolbarView
                 ? _buildDesktopAllMailHeaderBar(
                     context: context,
                     ref: ref,
@@ -645,7 +657,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                         totalCount: totalEmailCount,
                         effectiveFolder: effectiveFolder,
                         isLabelView: false,
-                      ))
+                      ))))
           else if ((effectiveFolder == 'Inbox' ||
                   effectiveFolder == 'Primary') &&
               uiState.activeLabel == null &&
@@ -1118,6 +1130,458 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           child: EmailSkeletonTile(isDark: isDark),
         );
       },
+    );
+  }
+
+  Widget _buildDesktopSelectionHeaderBar({
+    required BuildContext context,
+    required WidgetRef ref,
+    required AppUiState uiState,
+    required bool isDark,
+    required List<EmailModel> visibleEmails,
+    required String effectiveFolder,
+  }) {
+    final bool hasWallpaper = WallpaperImage.isValidSource(
+      ref.watch(settingsProvider.select((s) => s.wallpaper)),
+    );
+    final selectedIds = uiState.selectedEmailIds;
+    final visibleIds = visibleEmails.map((e) => e.id).toList();
+    final bool allSelected =
+        visibleIds.isNotEmpty && visibleIds.every(selectedIds.contains);
+    final bool isArchiveSection = effectiveFolder == 'Archive';
+    final bool isTrashSection = effectiveFolder == 'Trash';
+
+    final selectedEmails = visibleEmails
+        .where((e) => selectedIds.contains(e.id))
+        .toList();
+    final bool allSelectedRead =
+        selectedEmails.isNotEmpty && selectedEmails.every((e) => e.isRead);
+
+    final Color iconColor = isDark ? Colors.white70 : const Color(0xFF475569);
+
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        color: hasWallpaper
+            ? Colors.transparent
+            : (isDark ? BNXColors.darkBg : Colors.white),
+        border: Border(
+          bottom: BorderSide(
+            color: hasWallpaper
+                ? (isDark
+                    ? Colors.white.withValues(alpha: 0.16)
+                    : Colors.white.withValues(alpha: 0.60))
+                : (isDark
+                    ? const Color(0xFF1D4ED8).withValues(alpha: 0.5)
+                    : const Color(0xFF93C5FD)),
+            width: 1.5,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Tooltip(
+            message: allSelected ? 'Deselect all' : 'Select all',
+            child: InkWell(
+              onTap: () =>
+                  ref.read(appUiProvider.notifier).selectAllEmails(visibleIds),
+              borderRadius: BorderRadius.circular(4),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Icon(
+                  allSelected
+                      ? Icons.check_box_rounded
+                      : Icons.check_box_outline_blank_rounded,
+                  size: 18,
+                  color: allSelected
+                      ? const Color(0xFF195BAC)
+                      : (hasWallpaper && !isDark
+                          ? const Color(0xFF475569)
+                          : (isDark ? Colors.white60 : const Color(0xFF64748B))),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '${selectedIds.length} selected',
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: isDark ? Colors.white : const Color(0xFF1E293B),
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            icon: Icon(Icons.close_rounded, size: 17, color: iconColor),
+            tooltip: 'Clear selection',
+            onPressed: () =>
+                ref.read(appUiProvider.notifier).clearSelection(),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+          ),
+          const Spacer(),
+          if (isTrashSection) ...[
+            IconButton(
+              icon: Icon(
+                Icons.unarchive_outlined,
+                size: 18,
+                color: iconColor,
+              ),
+              tooltip: 'Restore',
+              onPressed: () {
+                for (final id in selectedIds) {
+                  ref.read(emailProvider.notifier).restoreEmail(id);
+                }
+                ref.read(appUiProvider.notifier).clearSelection();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Restored email(s) to Inbox.')),
+                );
+              },
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              icon: Icon(
+                allSelectedRead
+                    ? Icons.mark_email_unread_outlined
+                    : Icons.mark_email_read_outlined,
+                size: 18,
+                color: iconColor,
+              ),
+              tooltip: allSelectedRead ? 'Mark as unread' : 'Mark as read',
+              onPressed: () {
+                for (final id in selectedIds) {
+                  ref
+                      .read(emailProvider.notifier)
+                      .toggleRead(
+                        id,
+                        effectiveFolder,
+                        forceValue: !allSelectedRead,
+                      );
+                }
+                ref.read(appUiProvider.notifier).clearSelection();
+              },
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              icon: const Icon(
+                Icons.delete_outline_rounded,
+                size: 18,
+                color: Color(0xFFDC2626),
+              ),
+              tooltip: 'Delete forever',
+              onPressed: () {
+                for (final id in selectedIds) {
+                  ref
+                      .read(emailProvider.notifier)
+                      .permanentlyDeleteEmail(id, folder: uiState.activeFolder);
+                }
+                ref.read(appUiProvider.notifier).clearSelection();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Permanently deleted.')),
+                );
+              },
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            ),
+          ] else ...[
+            IconButton(
+              icon: Icon(Icons.push_pin_outlined, size: 18, color: iconColor),
+              tooltip: 'Pin / Star',
+              onPressed: () {
+                for (final id in selectedIds) {
+                  ref
+                      .read(emailProvider.notifier)
+                      .toggleStar(id, effectiveFolder);
+                }
+                ref.read(appUiProvider.notifier).clearSelection();
+              },
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              icon: Icon(
+                isArchiveSection
+                    ? Icons.unarchive_outlined
+                    : Icons.archive_outlined,
+                size: 18,
+                color: iconColor,
+              ),
+              tooltip: isArchiveSection ? 'Unarchive' : 'Archive',
+              onPressed: () {
+                for (final id in selectedIds) {
+                  if (isArchiveSection) {
+                    ref.read(emailProvider.notifier).unarchiveEmail(id);
+                  } else {
+                    ref
+                        .read(emailProvider.notifier)
+                        .archiveEmail(id, uiState.activeFolder);
+                  }
+                }
+                ref.read(appUiProvider.notifier).clearSelection();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      isArchiveSection
+                          ? 'Unarchived (Moved back to Inbox).'
+                          : 'Archived.',
+                    ),
+                  ),
+                );
+              },
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              icon: Icon(
+                Icons.report_gmailerrorred_outlined,
+                size: 18,
+                color: iconColor,
+              ),
+              tooltip: 'Report spam',
+              onPressed: () {
+                for (final id in selectedIds) {
+                  ref
+                      .read(emailProvider.notifier)
+                      .markSpam(id, uiState.activeFolder);
+                }
+                ref.read(appUiProvider.notifier).clearSelection();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Marked as spam.')),
+                );
+              },
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              icon: Icon(
+                allSelectedRead
+                    ? Icons.mark_email_unread_outlined
+                    : Icons.mark_email_read_outlined,
+                size: 18,
+                color: iconColor,
+              ),
+              tooltip: allSelectedRead ? 'Mark as unread' : 'Mark as read',
+              onPressed: () {
+                for (final id in selectedIds) {
+                  ref
+                      .read(emailProvider.notifier)
+                      .toggleRead(
+                        id,
+                        effectiveFolder,
+                        forceValue: !allSelectedRead,
+                      );
+                }
+                ref.read(appUiProvider.notifier).clearSelection();
+              },
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              icon: const Icon(
+                Icons.delete_outline_rounded,
+                size: 18,
+                color: Color(0xFFDC2626),
+              ),
+              tooltip: 'Delete',
+              onPressed: () {
+                for (final id in selectedIds) {
+                  ref
+                      .read(emailProvider.notifier)
+                      .deleteEmail(id, uiState.activeFolder);
+                }
+                ref.read(appUiProvider.notifier).clearSelection();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Moved to Trash.')),
+                );
+              },
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            ),
+            const SizedBox(width: 2),
+          ],
+          PopupMenuButton<String>(
+              icon: Icon(Icons.more_vert_rounded, size: 18, color: iconColor),
+              tooltip: 'More actions',
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              offset: const Offset(0, 40),
+              padding: EdgeInsets.zero,
+              onSelected: (val) {
+                if (val == 'read') {
+                  for (final id in selectedIds) {
+                    ref
+                        .read(emailProvider.notifier)
+                        .toggleRead(id, effectiveFolder, forceValue: true);
+                  }
+                  ref.read(appUiProvider.notifier).clearSelection();
+                } else if (val == 'unread') {
+                  for (final id in selectedIds) {
+                    ref
+                        .read(emailProvider.notifier)
+                        .toggleRead(id, effectiveFolder, forceValue: false);
+                  }
+                  ref.read(appUiProvider.notifier).clearSelection();
+                } else if (val == 'restore') {
+                  for (final id in selectedIds) {
+                    ref.read(emailProvider.notifier).restoreEmail(id);
+                  }
+                  ref.read(appUiProvider.notifier).clearSelection();
+                } else if (val == 'snooze') {
+                  if (selectedIds.isNotEmpty) {
+                    SnoozeSchedulerDialog.show(
+                      context,
+                      emailId: selectedIds.first,
+                      emailSubject: '${selectedIds.length} emails selected',
+                    );
+                  }
+                } else if (val == 'label') {
+                  _showBulkLabelDialog(context, ref, selectedIds);
+                }
+              },
+              itemBuilder: (_) => [
+                if (isTrashSection)
+                  const PopupMenuItem<String>(
+                    value: 'restore',
+                    child: Row(
+                      children: [
+                        Icon(Icons.restore_rounded, size: 18, color: Color(0xFF16A34A)),
+                        SizedBox(width: 10),
+                        Text('Restore to Inbox', style: TextStyle(fontSize: 13.5)),
+                      ],
+                    ),
+                  ),
+                const PopupMenuItem<String>(
+                  value: 'read',
+                  child: Row(
+                    children: [
+                      Icon(Icons.mark_email_read_outlined, size: 18),
+                      SizedBox(width: 10),
+                      Text('Mark as read', style: TextStyle(fontSize: 13.5)),
+                    ],
+                  ),
+                ),
+                PopupMenuItem<String>(
+                  value: 'unread',
+                  child: Row(
+                    children: [
+                      Icon(Icons.mark_email_unread_outlined, size: 18),
+                      SizedBox(width: 10),
+                      Text('Mark as unread', style: TextStyle(fontSize: 13.5)),
+                    ],
+                  ),
+                ),
+                PopupMenuItem<String>(
+                  value: 'snooze',
+                  child: Row(
+                    children: [
+                      Icon(Icons.access_time_rounded, size: 18),
+                      SizedBox(width: 10),
+                      Text('Snooze...', style: TextStyle(fontSize: 13.5)),
+                    ],
+                  ),
+                ),
+                PopupMenuItem<String>(
+                  value: 'label',
+                  child: Row(
+                    children: [
+                      Icon(Icons.label_outlined, size: 18),
+                      SizedBox(width: 10),
+                      Text('Label as...', style: TextStyle(fontSize: 13.5)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _showBulkLabelDialog(
+    BuildContext context,
+    WidgetRef ref,
+    Set<String> selectedIds,
+  ) {
+    final customLabels = ref.read(customLabelsProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Label as...',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 320, maxWidth: 340),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ...customLabels.map(
+                  (l) => ListTile(
+                    leading: Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: l.color,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    title: Text(l.name),
+                    onTap: () {
+                      final allLabels = ref.read(customLabelsProvider);
+                      ref.read(emailProvider.notifier).bulkApplyLabel(
+                        selectedIds.toList(),
+                        l.name,
+                        allLabels: allLabels,
+                      );
+                      ref.read(appUiProvider.notifier).clearSelection();
+                      Navigator.pop(ctx);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Applied label "${l.name}" to selected emails.',
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: const Icon(Icons.add, color: Color(0xFF2563EB)),
+                  title: const Text(
+                    'Create New Label',
+                    style: TextStyle(
+                      color: Color(0xFF2563EB),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    await CreateLabelDialog.show(context);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
