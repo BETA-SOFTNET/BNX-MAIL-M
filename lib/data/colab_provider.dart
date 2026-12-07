@@ -958,32 +958,43 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
     return true;
   }
 
-  Future<void> fetchMessages([List<EmailModel>? mailboxEmails]) async {
+  Future<void>? _inFlightFetch;
+
+  Future<void> fetchMessages([List<EmailModel>? mailboxEmails]) {
+    if (_inFlightFetch != null) return _inFlightFetch!;
+    final future = _fetchMessagesImpl(mailboxEmails).whenComplete(() {
+      _inFlightFetch = null;
+    });
+    _inFlightFetch = future;
+    return future;
+  }
+
+  Future<void> _fetchMessagesImpl([List<EmailModel>? mailboxEmails]) async {
     isLoading = true;
+    try {
     CasboxRepository.markAllDelivered();
     final userEmail = await TokenService.getUserEmail() ?? '';
-    final results = await Future.wait([
-      CasboxRepository.fetchCasbox(userEmail),
-      TokenService.getAcceptedCasboxIds(),
-      TokenService.getRejectedCasboxIds(),
-      TokenService.getAcceptedCasboxSenders(),
-      TokenService.getRejectedCasboxSenders(),
-      TokenService.getReadCasboxIds(),
-      TokenService.getArchivedCasboxIds(userEmail),
-      TokenService.getUnarchivedCasboxIds(userEmail),
-      TokenService.getStarredCasboxIds(userEmail),
-      TokenService.getUnstarredCasboxIds(userEmail),
-    ]);
-    final fetched = results[0] as List<CasboxMessage>;
-    final acceptedIds = results[1] as Set<String>;
-    final rejectedIds = results[2] as Set<String>;
-    final acceptedSenders = results[3] as Set<String>;
-    final rejectedSenders = results[4] as Set<String>;
-    final readIds = results[5] as Set<String>;
-    final persistentArchivedIds = results[6] as Set<String>;
-    final persistentUnarchivedIds = results[7] as Set<String>;
-    final persistentStarredIds = results[8] as Set<String>;
-    final persistentUnstarredIds = results[9] as Set<String>;
+    final fetchedFuture = CasboxRepository.fetchCasbox(userEmail);
+    final acceptedIdsFuture = TokenService.getAcceptedCasboxIds();
+    final rejectedIdsFuture = TokenService.getRejectedCasboxIds();
+    final acceptedSendersFuture = TokenService.getAcceptedCasboxSenders();
+    final rejectedSendersFuture = TokenService.getRejectedCasboxSenders();
+    final readIdsFuture = TokenService.getReadCasboxIds();
+    final archivedIdsFuture = TokenService.getArchivedCasboxIds(userEmail);
+    final unarchivedIdsFuture = TokenService.getUnarchivedCasboxIds(userEmail);
+    final starredIdsFuture = TokenService.getStarredCasboxIds(userEmail);
+    final unstarredIdsFuture = TokenService.getUnstarredCasboxIds(userEmail);
+
+    final fetched = await fetchedFuture;
+    final acceptedIds = (await acceptedIdsFuture).toSet();
+    final rejectedIds = (await rejectedIdsFuture).toSet();
+    final acceptedSenders = (await acceptedSendersFuture).toSet();
+    final rejectedSenders = (await rejectedSendersFuture).toSet();
+    final readIds = (await readIdsFuture).toSet();
+    final persistentArchivedIds = (await archivedIdsFuture).toSet();
+    final persistentUnarchivedIds = (await unarchivedIdsFuture).toSet();
+    final persistentStarredIds = (await starredIdsFuture).toSet();
+    final persistentUnstarredIds = (await unstarredIdsFuture).toSet();
     print('[DIAGNOSTIC] fetchMessages() retrieved ${fetched.length} messages from server.');
 
     final Set<String> allAcceptedSenders = {...acceptedSenders};
@@ -1093,7 +1104,9 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
         .toList()
       ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
     print('[DIAGNOSTIC] fetchMessages() updated state. Total stored messages: ${state.length}');
-    isLoading = false;
+    } finally {
+      isLoading = false;
+    }
   }
 
   Future<void> fetchThreadMessages(String contactEmail) async {
