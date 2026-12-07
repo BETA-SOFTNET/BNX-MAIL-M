@@ -1347,22 +1347,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
       ),
       child: Row(
         children: [
-          // On mobile, show back button
-          if (isMobile) ...[
-            IconButton(
-              icon: Icon(
-                Icons.arrow_back_rounded,
-                color: isDark ? Colors.white70 : const Color(0xFF5F6368),
-                size: 20,
-              ),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              tooltip: 'Back',
-              onPressed: _handleBackNavigation,
-            ),
-            const SizedBox(width: 4),
-          ],
-
           // Logo (B Beta) + "Account" title
           InkWell(
             onTap: _handleBackNavigation,

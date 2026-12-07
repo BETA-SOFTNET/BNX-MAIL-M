@@ -3008,8 +3008,8 @@ class DashboardShell extends ConsumerWidget {
       duration: BNXDurations.micro,
       onTap: onTap,
       child: AnimatedContainer(
-        duration: BNXDurations.normal,
-        curve: BNXCurves.standard,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
         padding: EdgeInsets.symmetric(
           horizontal: isSelected ? 16.0 : 12.0,
           vertical: 8.0,
@@ -3021,38 +3021,24 @@ class DashboardShell extends ConsumerWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AnimatedSwitcher(
-              duration: BNXDurations.fast,
-              transitionBuilder: (child, anim) =>
-                  FadeTransition(opacity: anim, child: child),
-              child: Icon(
-                icon,
-                key: ValueKey(isSelected),
-                color: isSelected
-                    ? Colors.white
-                    : (isDark ? Colors.white54 : Colors.black54),
-                size: 20,
+            Icon(
+              icon,
+              color: isSelected
+                  ? Colors.white
+                  : (isDark ? Colors.white54 : Colors.black54),
+              size: 20,
+            ),
+            if (isSelected) ...[
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-            ),
-            AnimatedSize(
-              duration: BNXDurations.normal,
-              curve: BNXCurves.standard,
-              child: isSelected
-                  ? Row(
-                      children: [
-                        const SizedBox(width: 8),
-                        Text(
-                          label,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    )
-                  : const SizedBox.shrink(),
-            ),
+            ],
           ],
         ),
       ),

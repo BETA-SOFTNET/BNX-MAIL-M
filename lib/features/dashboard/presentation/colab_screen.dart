@@ -256,7 +256,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 12),
                           ],
                           const Icon(
                             Icons.people_alt_rounded,
@@ -1369,7 +1369,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                           size: 16,
                           color: const Color(0xFF64748B),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 12),
                         Text(group.isArchived ? 'Unarchive' : 'Archive'),
                       ],
                     ),
@@ -1387,7 +1387,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                               ? const Color(0xFFF59E0B)
                               : const Color(0xFF64748B),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 12),
                         Text(group.isStarred ? 'Unstar' : 'Star'),
                       ],
                     ),
@@ -3150,7 +3150,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                             color: Color(0xFF195BAC),
                             size: 20,
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 12),
                           Text(
                             'Colab Channel Info',
                             style: TextStyle(
@@ -3588,7 +3588,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: 12),
                                 Text(
                                   _formatBroadcastDate(b.timestamp),
                                   style: const TextStyle(
@@ -3796,7 +3796,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                                   color: Color(0xFF195BAC),
                                   size: 22,
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: 12),
                                 Text(
                                   'New Colab Broadcast',
                                   style: TextStyle(
@@ -4567,8 +4567,11 @@ class _CasboxInteractiveWidgetState
     }
 
     final mailboxEmails = ref.read(emailProvider).emails;
-    await Future.wait([
-      ref.read(casboxMessagesProvider.notifier).fetchMessages(mailboxEmails),
+    await ref.read(casboxMessagesProvider.notifier).fetchMessages(mailboxEmails);
+    if (mounted) setState(() => _isLoading = false);
+
+    // Load secondary Casbox metadata in background without blocking message list
+    Future.wait([
       ref.read(casboxBlockedContactsProvider.notifier).loadBlockedContacts(),
       ref.read(casboxConnectionsProvider.notifier).fetchConnections(),
       ref.read(casboxAliasesProvider.notifier).fetchAliases(),
@@ -4595,8 +4598,11 @@ class _CasboxInteractiveWidgetState
       _isLoading = true;
     });
     final mailboxEmails = ref.read(emailProvider).emails;
-    await Future.wait([
-      ref.read(casboxMessagesProvider.notifier).fetchMessages(mailboxEmails),
+    await ref.read(casboxMessagesProvider.notifier).fetchMessages(mailboxEmails);
+    if (mounted) setState(() => _isLoading = false);
+
+    // Load secondary Casbox metadata in background without blocking message list
+    Future.wait([
       ref.read(casboxBlockedContactsProvider.notifier).loadBlockedContacts(),
       ref.read(casboxConnectionsProvider.notifier).fetchConnections(),
       ref.read(casboxAliasesProvider.notifier).fetchAliases(),
@@ -6603,8 +6609,8 @@ class _CasboxInteractiveWidgetState
             onTap: () => _openCasboxThreadPage(context, msg, isDark),
             child: Container(
               padding: EdgeInsets.symmetric(
-                horizontal: isMobile ? 8 : 16,
-                vertical: isMobile ? 8 : 10,
+                horizontal: isMobile ? 14 : 16,
+                vertical: isMobile ? 12 : 10,
               ),
               decoration: BoxDecoration(
                 color: isSelected
@@ -6654,11 +6660,11 @@ class _CasboxInteractiveWidgetState
                               ),
                             ),
                           ),
-                          const SizedBox(width: 4),
+                          const SizedBox(width: 8),
                         ],
                         Container(
-                          width: 28,
-                          height: 28,
+                          width: 34,
+                          height: 34,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: avatarBg,
@@ -6673,7 +6679,7 @@ class _CasboxInteractiveWidgetState
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -6791,7 +6797,7 @@ class _CasboxInteractiveWidgetState
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
+                                    const SizedBox(width: 12),
                                     Text(
                                       timeStr,
                                       style: TextStyle(
@@ -7083,7 +7089,7 @@ class _CasboxInteractiveWidgetState
                           ),
                         ),
                         if (sentByMe) ...[
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 12),
                           _buildStatusTick(msg, isDark),
                         ],
                         const SizedBox(width: 10),
@@ -7638,7 +7644,7 @@ class _CasboxInteractiveWidgetState
                               ),
                             ),
                             if (!isMobile) ...[
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 12),
                               Text(
                                 _formatDetailDate(selectedMsg.timestamp),
                                 style: TextStyle(
@@ -8893,7 +8899,7 @@ class _CommentsSectionState extends State<CommentsSection> {
                             fontSize: 12,
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 12),
                       ],
                       IconButton(
                         icon: const Icon(
@@ -9578,7 +9584,7 @@ class _CommentsSectionState extends State<CommentsSection> {
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 12),
                                 ],
                                 Flexible(
                                   child: Column(
@@ -10228,7 +10234,7 @@ class _CasboxDetailPageState extends ConsumerState<_CasboxDetailPage> {
                                                             .ellipsis,
                                                       ),
                                                     ),
-                                                    const SizedBox(width: 8),
+                                                    const SizedBox(width: 12),
                                                     Text(
                                                       formattedTime,
                                                       style: TextStyle(
@@ -10341,7 +10347,7 @@ class _CasboxDetailPageState extends ConsumerState<_CasboxDetailPage> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 12),
                               IconButton(
                                 icon: const Icon(
                                   Icons.send_rounded,

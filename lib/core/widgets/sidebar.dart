@@ -19,7 +19,6 @@ import '../../data/colab_provider.dart';
 import '../theme/colors.dart';
 import '../theme/neumorphic.dart';
 import 'create_label_dialog.dart';
-import 'bnx_calculator.dart';
 
 class Sidebar extends ConsumerStatefulWidget {
   final bool isDrawer;
@@ -46,9 +45,9 @@ class _SidebarState extends ConsumerState<Sidebar> {
   // Master list of all available tools
   final List<Map<String, dynamic>> _allTools = [
     {
-      'icon': Icons.calculate_rounded,
-      'label': 'Calculator',
-      'color': Color(0xFF27AE60),
+      'icon': Icons.apps_rounded,
+      'label': 'Beta Connected Apps',
+      'color': Color(0xFF195BAC),
     },
     {
       'icon': Icons.calendar_today_rounded,
@@ -56,14 +55,14 @@ class _SidebarState extends ConsumerState<Sidebar> {
       'color': Color(0xFFF2994A),
     },
     {
-      'icon': Icons.people_alt_rounded,
-      'label': 'Contacts',
-      'color': Color(0xFF2F80ED),
+      'icon': Icons.calculate_rounded,
+      'label': 'Calculator',
+      'color': Color(0xFF27AE60),
     },
     {
-      'icon': Icons.translate_rounded,
-      'label': 'Translate',
-      'color': Color(0xFFEB5757),
+      'icon': Icons.note_alt_rounded,
+      'label': 'Notes',
+      'color': Color(0xFF9B51E0),
     },
     {
       'icon': Icons.wb_sunny_rounded,
@@ -71,9 +70,14 @@ class _SidebarState extends ConsumerState<Sidebar> {
       'color': Color(0xFFF2C94C),
     },
     {
-      'icon': Icons.newspaper_rounded,
-      'label': 'News',
-      'color': Color(0xFF56CCF2),
+      'icon': Icons.keyboard_rounded,
+      'label': 'Keyboard',
+      'color': Color(0xFF2F80ED),
+    },
+    {
+      'icon': Icons.people_alt_rounded,
+      'label': 'Contacts',
+      'color': Color(0xFF2F80ED),
     },
   ];
 
@@ -1899,7 +1903,12 @@ class _SidebarState extends ConsumerState<Sidebar> {
     Widget content;
     switch (_expandedUtilityTab) {
       case 'Calculator':
-        content = BNXCalculatorWidget(isDark: isDark);
+        content = const SizedBox(
+          height: 460,
+          child: SingleChildScrollView(
+            child: BitToolCalculator(),
+          ),
+        );
         break;
       case 'Calendar':
         content = SidebarCalendarWidget(isDark: isDark);
@@ -1913,8 +1922,17 @@ class _SidebarState extends ConsumerState<Sidebar> {
       case 'Weather':
         content = SidebarWeatherWidget(isDark: isDark);
         break;
-      case 'News':
-        content = SidebarNewsWidget(isDark: isDark);
+      case 'Keyboard':
+        content = const SizedBox(
+          height: 360,
+          child: KeyboardScreen(),
+        );
+        break;
+      case 'Notes':
+        content = SidebarNotesWidget(isDark: isDark);
+        break;
+      case 'Beta Connected Apps':
+        content = SidebarConnectedAppsWidget(isDark: isDark);
         break;
       default:
         content = const SizedBox.shrink();
@@ -1989,15 +2007,16 @@ class _SidebarState extends ConsumerState<Sidebar> {
 // --- ADDITIONAL UTILITY WIDGETS ---
 // ==========================================
 
-class SidebarCalendarWidget extends StatefulWidget {
+class SidebarCalendarWidget extends ConsumerStatefulWidget {
   final bool isDark;
   const SidebarCalendarWidget({super.key, required this.isDark});
 
   @override
-  State<SidebarCalendarWidget> createState() => _SidebarCalendarWidgetState();
+  ConsumerState<SidebarCalendarWidget> createState() =>
+      _SidebarCalendarWidgetState();
 }
 
-class _SidebarCalendarWidgetState extends State<SidebarCalendarWidget> {
+class _SidebarCalendarWidgetState extends ConsumerState<SidebarCalendarWidget> {
   int _selectedDay = 14;
   final Map<int, List<String>> _events = {
     14: ['14:00 - Project Review', '16:30 - Antigravity Sync'],
@@ -2103,13 +2122,24 @@ class _SidebarCalendarWidgetState extends State<SidebarCalendarWidget> {
             const SizedBox(width: 8),
             IconButton(
               icon: Icon(Icons.add_circle, color: themeColor),
-              onPressed: () {
+              onPressed: () async {
                 final txt = _eventController.text.trim();
                 if (txt.isNotEmpty) {
-                  setState(() {
-                    _events.putIfAbsent(_selectedDay, () => []).add(txt);
-                    _eventController.clear();
-                  });
+                  final now = DateTime.now();
+                  final start = DateTime(now.year, now.month, _selectedDay, 9, 0);
+                  final end = start.add(const Duration(hours: 1));
+                  await ref.read(bitToolCalendarProvider.notifier).createEvent(
+                        title: txt,
+                        description: '',
+                        start: start,
+                        end: end,
+                      );
+                  if (mounted) {
+                    setState(() {
+                      _events.putIfAbsent(_selectedDay, () => []).add(txt);
+                      _eventController.clear();
+                    });
+                  }
                 }
               },
             ),
@@ -2195,13 +2225,21 @@ class _SidebarContactsWidgetState extends ConsumerState<SidebarContactsWidget> {
   ];
   String _searchQuery = '';
   final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _lastNameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _companyController = TextEditingController();
+  final TextEditingController _roleController = TextEditingController();
   bool _showAddForm = false;
 
   @override
   void dispose() {
     _nameController.dispose();
+    _lastNameController.dispose();
     _emailController.dispose();
+    _phoneController.dispose();
+    _companyController.dispose();
+    _roleController.dispose();
     super.dispose();
   }
 
@@ -2253,6 +2291,7 @@ class _SidebarContactsWidgetState extends ConsumerState<SidebarContactsWidget> {
         ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 180),
           child: ListView.builder(
+            padding: EdgeInsets.zero,
             shrinkWrap: true,
             itemCount: filtered.length,
             itemBuilder: (context, index) {
@@ -2309,24 +2348,98 @@ class _SidebarContactsWidgetState extends ConsumerState<SidebarContactsWidget> {
         ),
         const Divider(),
         if (_showAddForm) ...[
-          TextField(
-            controller: _nameController,
-            style: const TextStyle(fontSize: 12),
-            decoration: const InputDecoration(
-              hintText: 'Name',
-              isDense: true,
-              contentPadding: EdgeInsets.symmetric(vertical: 6),
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _nameController,
+                  style: const TextStyle(fontSize: 11),
+                  decoration: const InputDecoration(
+                    hintText: 'First Name *',
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: TextField(
+                  controller: _lastNameController,
+                  style: const TextStyle(fontSize: 11),
+                  decoration: const InputDecoration(
+                    hintText: 'Last Name',
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 6),
           TextField(
             controller: _emailController,
-            style: const TextStyle(fontSize: 12),
+            style: const TextStyle(fontSize: 11),
             decoration: const InputDecoration(
-              hintText: 'Email',
+              hintText: 'Email Address *',
               isDense: true,
-              contentPadding: EdgeInsets.symmetric(vertical: 6),
+              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              border: OutlineInputBorder(),
             ),
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _phoneController,
+            style: const TextStyle(fontSize: 11),
+            decoration: const InputDecoration(
+              hintText: 'Phone Number',
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _companyController,
+                  style: const TextStyle(fontSize: 11),
+                  decoration: const InputDecoration(
+                    hintText: 'Company',
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: TextField(
+                  controller: _roleController,
+                  style: const TextStyle(fontSize: 11),
+                  decoration: const InputDecoration(
+                    hintText: 'Role',
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           Row(
@@ -2340,25 +2453,30 @@ class _SidebarContactsWidgetState extends ConsumerState<SidebarContactsWidget> {
                 ),
               ),
               ElevatedButton(
-                onPressed: () {
-                  final name = _nameController.text.trim();
+                onPressed: () async {
+                  final firstName = _nameController.text.trim();
+                  final lastName = _lastNameController.text.trim();
                   final email = _emailController.text.trim();
-                  if (name.isNotEmpty && email.isNotEmpty) {
-                    setState(() {
-                      final parts = name.split(' ');
-                      final initial = parts
-                          .map((p) => p.isNotEmpty ? p[0] : '')
-                          .join()
-                          .toUpperCase();
-                      _contacts.add({
-                        'name': name,
-                        'email': email,
-                        'initial': initial.isNotEmpty ? initial : '?',
-                      });
+                  if (firstName.isNotEmpty && email.isNotEmpty) {
+                    final ok = await ref
+                        .read(bitToolContactsProvider.notifier)
+                        .addContact(
+                          firstName: firstName,
+                          lastName: lastName,
+                          email: email,
+                          phone: _phoneController.text.trim(),
+                          company: _companyController.text.trim(),
+                          role: _roleController.text.trim(),
+                        );
+                    if (ok && mounted) {
                       _nameController.clear();
+                      _lastNameController.clear();
                       _emailController.clear();
-                      _showAddForm = false;
-                    });
+                      _phoneController.clear();
+                      _companyController.clear();
+                      _roleController.clear();
+                      setState(() => _showAddForm = false);
+                    }
                   }
                 },
                 style: ElevatedButton.styleFrom(
@@ -2369,7 +2487,10 @@ class _SidebarContactsWidgetState extends ConsumerState<SidebarContactsWidget> {
                     vertical: 4,
                   ),
                 ),
-                child: const Text('Save', style: TextStyle(fontSize: 11)),
+                child: const Text(
+                  'Save Contact',
+                  style: TextStyle(fontSize: 11),
+                ),
               ),
             ],
           ),
@@ -2551,10 +2672,17 @@ class SidebarWeatherWidget extends ConsumerStatefulWidget {
 }
 
 class _SidebarWeatherWidgetState extends ConsumerState<SidebarWeatherWidget> {
-  String _selectedCity = 'New York';
+  String _selectedCity = 'Current';
   bool _useCelsius = true;
 
   final Map<String, Map<String, dynamic>> _weatherData = {
+    'Current': {
+      'temp': 26,
+      'cond': 'Detecting...',
+      'icon': Icons.my_location_rounded,
+      'humidity': '--%',
+      'wind': '-- km/h',
+    },
     'New York': {
       'temp': 24,
       'cond': 'Partly Cloudy',
@@ -2595,7 +2723,9 @@ class _SidebarWeatherWidgetState extends ConsumerState<SidebarWeatherWidget> {
   @override
   Widget build(BuildContext context) {
     final fallback = _weatherData[_selectedCity]!;
-    final weatherAsync = ref.watch(bitToolCityWeatherProvider(_selectedCity));
+    final weatherAsync = _selectedCity == 'Current'
+        ? ref.watch(bitToolWeatherProvider)
+        : ref.watch(bitToolCityWeatherProvider(_selectedCity));
     final live = weatherAsync.valueOrNull;
     final int baseTemp = live != null
         ? live.current.temperature.round()
@@ -2936,6 +3066,229 @@ class SidebarStorageCardWidget extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class SidebarNotesWidget extends ConsumerStatefulWidget {
+  final bool isDark;
+  const SidebarNotesWidget({super.key, required this.isDark});
+
+  @override
+  ConsumerState<SidebarNotesWidget> createState() => _SidebarNotesWidgetState();
+}
+
+class _SidebarNotesWidgetState extends ConsumerState<SidebarNotesWidget> {
+  final TextEditingController _titleCtrl = TextEditingController();
+  final TextEditingController _contentCtrl = TextEditingController();
+  bool _showAddForm = false;
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _contentCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final notesState = ref.watch(bitToolNotesProvider);
+    final notes = notesState.notes;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (notesState.isLoading && notes.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          )
+        else if (notes.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'No notes yet',
+              style: TextStyle(
+                fontSize: 12,
+                color: widget.isDark ? Colors.white54 : Colors.grey.shade600,
+              ),
+            ),
+          )
+        else
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 180),
+            child: ListView.separated(
+              padding: EdgeInsets.zero,
+              shrinkWrap: true,
+              itemCount: notes.length,
+              separatorBuilder: (_, _) => const Divider(height: 10),
+              itemBuilder: (context, idx) {
+                final note = notes[idx];
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            note.title.isEmpty ? 'Untitled' : note.title,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (note.content.isNotEmpty)
+                            Text(
+                              note.content,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: widget.isDark
+                                    ? Colors.white70
+                                    : Colors.grey.shade700,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        size: 16,
+                        color: Colors.redAccent,
+                      ),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 28,
+                      ),
+                      onPressed: () {
+                        ref
+                            .read(bitToolNotesProvider.notifier)
+                            .deleteNote(note.id);
+                      },
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        const SizedBox(height: 8),
+        if (_showAddForm) ...[
+          TextField(
+            controller: _titleCtrl,
+            style: const TextStyle(fontSize: 12),
+            decoration: const InputDecoration(
+              hintText: 'Note title',
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _contentCtrl,
+            maxLines: 2,
+            style: const TextStyle(fontSize: 12),
+            decoration: const InputDecoration(
+              hintText: 'Note content',
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => setState(() => _showAddForm = false),
+                child: const Text('Cancel', style: TextStyle(fontSize: 11)),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  final title = _titleCtrl.text.trim();
+                  final content = _contentCtrl.text.trim();
+                  if (title.isEmpty && content.isEmpty) return;
+                  final ok = await ref
+                      .read(bitToolNotesProvider.notifier)
+                      .createNote(
+                        title: title.isEmpty ? 'Untitled' : title,
+                        content: content,
+                      );
+                  if (ok && mounted) {
+                    _titleCtrl.clear();
+                    _contentCtrl.clear();
+                    setState(() => _showAddForm = false);
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF195BAC),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                ),
+                child: const Text('Save', style: TextStyle(fontSize: 11)),
+              ),
+            ],
+          ),
+        ] else
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => setState(() => _showAddForm = true),
+              icon: const Icon(Icons.add_rounded, size: 16),
+              label: const Text('Add Note', style: TextStyle(fontSize: 11)),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class SidebarConnectedAppsWidget extends ConsumerWidget {
+  final bool isDark;
+  const SidebarConnectedAppsWidget({super.key, required this.isDark});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final navCallback = ref.watch(bitToolNavigationCallbackProvider);
+    final apps = [
+      {'name': 'BNX Mail', 'target': 'mail', 'icon': Icons.mail_rounded},
+      {'name': 'Casbox', 'target': 'casbox', 'icon': Icons.chat_bubble_rounded},
+      {'name': 'Analytics', 'target': 'analytics', 'icon': Icons.analytics_rounded},
+      {'name': 'Storage', 'target': 'storage', 'icon': Icons.cloud_rounded},
+    ];
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: apps.map((app) {
+        return ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(
+            app['icon'] as IconData,
+            size: 18,
+            color: isDark ? Colors.white70 : const Color(0xFF195BAC),
+          ),
+          title: Text(
+            app['name'] as String,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          onTap: () {
+            if (navCallback != null) {
+              navCallback(app['target'] as String);
+            }
+          },
+        );
+      }).toList(),
     );
   }
 }

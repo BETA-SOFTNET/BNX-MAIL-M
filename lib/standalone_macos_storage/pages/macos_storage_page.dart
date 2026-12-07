@@ -310,29 +310,6 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
       ),
       child: Row(
         children: [
-          // On mobile, show back button
-          if (isMobile) ...[
-            IconButton(
-              icon: const Icon(
-                Icons.arrow_back_rounded,
-                size: 20,
-                color: Color(0xFF0F172A),
-              ),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              tooltip: widget.backButtonTooltip,
-              onPressed: () {
-                if (widget.onBack != null) {
-                  widget.onBack!();
-                } else if (Navigator.of(context).canPop()) {
-                  Navigator.of(context).pop();
-                } else {
-                  context.go('/home');
-                }
-              },
-            ),
-            const SizedBox(width: 4),
-          ],
           // Beta Logo & Brand Name (Back Navigation)
           Flexible(
             child: Tooltip(
