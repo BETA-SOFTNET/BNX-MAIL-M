@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../providers/bit_tool_providers.dart';
 import 'calculator/bit_tool_calculator.dart';
+import 'keyboard/keyboard_screen.dart';
 
 final macosBetaAppsVisibleProvider = StateProvider<bool>((ref) => true);
 typedef BitToolNavCallback = void Function(String target);
@@ -85,7 +86,7 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
   @override
   void initState() {
     super.initState();
-    _activeTool = 'beta';
+    _activeTool = null;
   }
 
   @override
@@ -3374,177 +3375,17 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
         ),
         const Divider(height: 1, color: Color(0xFFF3F4F6)),
 
-        // Live Text Buffer Screen / Area
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-          child: Container(
-            decoration: BoxDecoration(
-              color: const Color(0xFFF9FAFB),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFFE5E7EB)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Top bar of buffer with stats and action buttons
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.vertical(top: Radius.circular(9)),
-                    border: Border(bottom: BorderSide(color: Color(0xFFE5E7EB))),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEEF2FF),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          '${_keyboardTextController.text.length} ch',
-                          style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF4F46E5),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '$_keyboardKeystrokes taps',
-                        style: const TextStyle(fontSize: 10, color: Color(0xFF9CA3AF)),
-                      ),
-                      const Spacer(),
-                      // Copy Button
-                      InkWell(
-                        onTap: () {
-                          if (_keyboardTextController.text.isNotEmpty) {
-                            Clipboard.setData(ClipboardData(text: _keyboardTextController.text));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Copied text to clipboard!'),
-                                duration: Duration(milliseconds: 1200),
-                              ),
-                            );
-                          }
-                        },
-                        borderRadius: BorderRadius.circular(4),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                          child: Icon(LucideIcons.copy, size: 13, color: Color(0xFF4B5563)),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      // Clear Button
-                      InkWell(
-                        onTap: () {
-                          setState(() {
-                            _keyboardTextController.clear();
-                            _keyboardKeystrokes = 0;
-                          });
-                        },
-                        borderRadius: BorderRadius.circular(4),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFEE2E2),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: const Text(
-                            'Clear',
-                            style: TextStyle(fontSize: 10, color: Color(0xFFDC2626), fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                // Text Area
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: TextField(
-                    controller: _keyboardTextController,
-                    maxLines: 4,
-                    minLines: 3,
-                    style: const TextStyle(fontSize: 13, fontFamily: 'monospace'),
-                    decoration: const InputDecoration(
-                      border: InputBorder.none,
-                      hintText: 'Type with on-screen keys below or physical keyboard...',
-                      hintStyle: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)),
-                      isDense: true,
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-
-        // Mode Selector: [ ABC | 123 | Emojis ]
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: _buildKeyboardModeBtn(
-                  title: 'ABC',
-                  isSelected: !_isKeyboardSymbols && !_isKeyboardEmoji,
-                  onTap: () {
-                    setState(() {
-                      _isKeyboardSymbols = false;
-                      _isKeyboardEmoji = false;
-                    });
-                  },
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: _buildKeyboardModeBtn(
-                  title: '123 & Symbols',
-                  isSelected: _isKeyboardSymbols,
-                  onTap: () {
-                    setState(() {
-                      _isKeyboardSymbols = true;
-                      _isKeyboardEmoji = false;
-                    });
-                  },
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: _buildKeyboardModeBtn(
-                  title: '😊 Emojis',
-                  isSelected: _isKeyboardEmoji,
-                  onTap: () {
-                    setState(() {
-                      _isKeyboardEmoji = true;
-                      _isKeyboardSymbols = false;
-                    });
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const Divider(height: 12, color: Color(0xFFF3F4F6)),
-
-        // Keyboard Surface
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: _isKeyboardEmoji
-                ? _buildEmojiGrid()
-                : (_isKeyboardSymbols ? _buildSymbolsKeypad() : _buildQwertyKeypad()),
+        // Tactile Bit Tool Keyboard Module
+        const Expanded(
+          child: Padding(
+            padding: EdgeInsets.all(12),
+            child: KeyboardScreen(),
           ),
         ),
       ],
     );
   }
+
 
   Widget _buildKeyboardModeBtn({
     required String title,

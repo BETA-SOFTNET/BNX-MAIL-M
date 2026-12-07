@@ -754,11 +754,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _loadBackendData() async {
     if (!mounted) return;
-    setState(() => _isLoading = true);
+    final currentSettings = ref.read(settingsProvider);
+    final bool hasPreloaded =
+        currentSettings.isLoaded || currentSettings.settings != null;
+    if (!hasPreloaded) {
+      setState(() => _isLoading = true);
+    }
     try {
-      // 1. Trigger settings load in the provider.
-      // This is safe here because we are called from addPostFrameCallback,
-      // after the widget tree has been fully built.
+      // 1. Trigger settings load in the provider (instant if preloaded,
+      //    refreshes silently in background).
       await ref.read(settingsProvider.notifier).loadAllSettings(force: true);
 
       // 2. Sync the now-loaded state into local widget fields

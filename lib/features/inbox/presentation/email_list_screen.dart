@@ -394,28 +394,6 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           .toList();
     }
 
-    // In Android and iOS alone: for Inbox, show only emails from the past month
-    final bool isMobileOS = !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS);
-    if (isMobileOS &&
-        (effectiveFolder == 'Inbox' || effectiveFolder == 'Primary') &&
-        uiState.activeLabel == null) {
-      final now = DateTime.now();
-      int targetYear = now.year;
-      int targetMonth = now.month - 1;
-      if (targetMonth < 1) {
-        targetMonth = 12;
-        targetYear -= 1;
-      }
-      final daysInTargetMonth = DateTime(targetYear, targetMonth + 1, 0).day;
-      final targetDay =
-          now.day > daysInTargetMonth ? daysInTargetMonth : now.day;
-      final oneMonthAgo = DateTime(targetYear, targetMonth, targetDay, 0, 0, 0);
-
-      filtered = filtered.where((e) => !e.date.isBefore(oneMonthAgo)).toList();
-    }
-
     print(
       '[STAGE 6: UI FILTERED] ActiveFolder: "$effectiveFolder" | SubTab: $currentTabIndex | Total State Emails: ${emails.length} | Rendered Count: ${filtered.length}',
     );

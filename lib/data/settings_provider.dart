@@ -196,76 +196,91 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
     }
 
     try {
-      // 1. GET /api/users/settings
+      // Fetch all settings endpoints in parallel for fast background & login load
       UserSettings? fullSettings;
-      try {
-        fullSettings = await SettingsRepository.getSettings();
-        print('[SETTINGS] Response received');
-        print('[SETTINGS] Parsed settings for: $accountEmail');
-      } catch (e) {
-        print('[SETTINGS] getSettings error: $e');
-      }
+      String? fetchedLang;
+      Map<String, bool>? composing;
+      Map<String, String>? textStyle;
+      String? wp;
+      List<SignatureModel>? fetchedSigs;
 
-      // Race-condition guard after every await
+      await Future.wait([
+        () async {
+          try {
+            fullSettings = await SettingsRepository.getSettings();
+          } catch (e) {
+            print('[SETTINGS] getSettings error: $e');
+          }
+        }(),
+        () async {
+          try {
+            fetchedLang = await SettingsRepository.getLanguage();
+          } catch (_) {}
+        }(),
+        () async {
+          try {
+            composing = await SettingsRepository.getComposing();
+          } catch (_) {}
+        }(),
+        () async {
+          try {
+            textStyle = await SettingsRepository.getTextStyle();
+          } catch (_) {}
+        }(),
+        () async {
+          try {
+            wp = await SettingsRepository.getWallpaper();
+          } catch (_) {}
+        }(),
+        () async {
+          try {
+            fetchedSigs = await SettingsRepository.getSignatures();
+          } catch (_) {}
+        }(),
+      ]);
+
+      // Race-condition guard after parallel await
       if (_loadingAccountId != accountEmail) {
         print('[SETTINGS] Discarding stale response for: $accountEmail (now: $_loadingAccountId)');
         return;
       }
 
-      // 2. GET /api/settings/language
-      String? lang = fullSettings?.language ?? state.currentLanguage;
-      try {
-        final fetched = await SettingsRepository.getLanguage();
-        lang = fetched;
-      } catch (_) {}
+      final String? lang =
+          fetchedLang ?? fullSettings?.language ?? state.currentLanguage;
+      final bool? spell =
+          composing?['spellingCheckEnabled'] ??
+          fullSettings?.spellingCheckEnabled ??
+          state.spellingCheckEnabled;
+      final bool? grammar =
+          composing?['grammarCheckEnabled'] ??
+          fullSettings?.grammarCheckEnabled ??
+          state.grammarCheckEnabled;
+      final bool? autoCorr =
+          composing?['autoCorrectEnabled'] ??
+          fullSettings?.autoCorrectEnabled ??
+          state.autoCorrectEnabled;
+      final bool? smartComp =
+          composing?['smartComposeEnabled'] ??
+          fullSettings?.smartComposeEnabled ??
+          state.smartComposeEnabled;
+      final String? font =
+          textStyle?['fontFamily'] ??
+          fullSettings?.fontFamily ??
+          state.fontFamily;
+      final String? size =
+          textStyle?['fontSize'] ??
+          fullSettings?.textStyleFontSize ??
+          state.textStyleFontSize;
+      final String? color =
+          textStyle?['textColor'] ??
+          fullSettings?.textColor ??
+          state.textColor;
 
-      if (_loadingAccountId != accountEmail) return;
-
-      // 3. GET /api/settings/composing
-      bool? spell =
-          fullSettings?.spellingCheckEnabled ?? state.spellingCheckEnabled;
-      bool? grammar =
-          fullSettings?.grammarCheckEnabled ?? state.grammarCheckEnabled;
-      bool? autoCorr =
-          fullSettings?.autoCorrectEnabled ?? state.autoCorrectEnabled;
-      bool? smartComp =
-          fullSettings?.smartComposeEnabled ?? state.smartComposeEnabled;
-      try {
-        final composing = await SettingsRepository.getComposing();
-        if (composing.containsKey('spellingCheckEnabled')) spell = composing['spellingCheckEnabled'];
-        if (composing.containsKey('grammarCheckEnabled')) grammar = composing['grammarCheckEnabled'];
-        if (composing.containsKey('autoCorrectEnabled')) autoCorr = composing['autoCorrectEnabled'];
-        if (composing.containsKey('smartComposeEnabled')) smartComp = composing['smartComposeEnabled'];
-      } catch (_) {}
-
-      if (_loadingAccountId != accountEmail) return;
-
-      // 4. GET /api/settings/text-style
-      String? font = fullSettings?.fontFamily ?? state.fontFamily;
-      String? size =
-          fullSettings?.textStyleFontSize ?? state.textStyleFontSize;
-      String? color = fullSettings?.textColor ?? state.textColor;
-      try {
-        final textStyle = await SettingsRepository.getTextStyle();
-        if (textStyle.containsKey('fontFamily')) font = textStyle['fontFamily'];
-        if (textStyle.containsKey('fontSize')) size = textStyle['fontSize'];
-        if (textStyle.containsKey('textColor')) color = textStyle['textColor'];
-      } catch (_) {}
-
-      if (_loadingAccountId != accountEmail) return;
-
-      // 5. GET /api/settings/wallpaper
-      bool backendWallpaperResponded = fullSettings?.wallpaper != null;
-      String backendWall = WallpaperImage.sanitizeSource(fullSettings?.wallpaper);
-      try {
-        final wp = await SettingsRepository.getWallpaper();
-        if (wp != null) {
-          backendWallpaperResponded = true;
-          backendWall = WallpaperImage.sanitizeSource(wp);
-        }
-      } catch (_) {}
-
-      if (_loadingAccountId != accountEmail) return;
+      final bool backendWallpaperResponded =
+          wp != null || fullSettings?.wallpaper != null;
+      final String backendWall = wp != null
+          ? WallpaperImage.sanitizeSource(wp)
+          : WallpaperImage.sanitizeSource(fullSettings?.wallpaper);
 
       // Resolve effective wallpaper for this account:
       // - If user uploaded/saved a local-only wallpaper (e.g. data URI not stored
@@ -284,13 +299,8 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
         effectiveWall = WallpaperImage.sanitizeSource(state.wallpaper);
       }
 
-      // 6. GET /api/signatures
-      List<SignatureModel> sigs = state.signatures;
-      try {
-        sigs = await SettingsRepository.getSignatures();
-      } catch (_) {}
-
-      if (_loadingAccountId != accountEmail) return;
+      // 6. Signatures from parallel fetch
+      final List<SignatureModel> sigs = fetchedSigs ?? state.signatures;
 
       final mergedSettings = (fullSettings ?? cachedSettings)?.copyWith(
         wallpaper: effectiveWall,

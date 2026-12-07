@@ -1372,6 +1372,27 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  IconButton(
+                    icon: Icon(
+                      Icons.arrow_back_rounded,
+                      size: 20,
+                      color: isDark ? Colors.white70 : const Color(0xFF5F6368),
+                    ),
+                    tooltip: 'Back',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                    onPressed: () {
+                      if (Navigator.of(context).canPop()) {
+                        Navigator.of(context).pop();
+                      } else {
+                        context.go('/home');
+                      }
+                    },
+                  ),
+                  const SizedBox(width: 4),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(4),
                     child: Image.asset(

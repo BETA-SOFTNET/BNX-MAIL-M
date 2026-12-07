@@ -353,6 +353,29 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      IconButton(
+                        icon: const Icon(
+                          Icons.arrow_back_rounded,
+                          size: 20,
+                          color: Color(0xFF0F172A),
+                        ),
+                        tooltip: widget.backButtonTooltip,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 32,
+                          minHeight: 32,
+                        ),
+                        onPressed: () {
+                          if (widget.onBack != null) {
+                            widget.onBack!();
+                          } else if (Navigator.of(context).canPop()) {
+                            Navigator.of(context).pop();
+                          } else {
+                            context.go('/home');
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 4),
                       _buildBetaHeaderLogo(size: isMobile ? 26 : 32),
                       const SizedBox(width: 8),
                       Flexible(

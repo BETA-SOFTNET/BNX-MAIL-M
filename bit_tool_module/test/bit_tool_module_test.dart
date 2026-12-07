@@ -639,11 +639,9 @@ void main() {
       // Verify obsolete popup menu button is GONE
       expect(find.byTooltip('More Utilities'), findsNothing);
 
-      // Verify default BETA panel layout & Customize Pins mode
-      expect(find.text('BETA'), findsOneWidget);
-      expect(find.text('No recent apps'), findsOneWidget);
-      expect(find.text('BNXmail'), findsOneWidget);
-      expect(find.text('BETA LABS RELEASE'), findsOneWidget);
+      // Initially only the slim icon rail is open (side panel is collapsed)
+      expect(find.text('BETA'), findsNothing);
+      expect(find.text('CALCULATOR'), findsNothing);
 
       await tester.tap(find.byTooltip('Customize Pins'));
       await tester.pumpAndSettle();

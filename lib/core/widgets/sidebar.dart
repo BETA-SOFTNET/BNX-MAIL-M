@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:bit_tool_module/bit_tool_module.dart';
 import 'package:go_router/go_router.dart';
 import '../../data/app_state_provider.dart';
 import '../../data/settings_provider.dart';
@@ -2206,7 +2207,27 @@ class _SidebarContactsWidgetState extends ConsumerState<SidebarContactsWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _contacts
+    final contactsState = ref.watch(bitToolContactsProvider);
+    final sourceContacts = contactsState.contacts.isNotEmpty
+        ? contactsState.contacts
+            .map(
+              (c) {
+                final parts = c.fullName.trim().split(RegExp(r'\s+'));
+                final initials = parts.length >= 2
+                    ? '${parts.first[0]}${parts.last[0]}'.toUpperCase()
+                    : (c.fullName.isNotEmpty
+                        ? c.fullName[0].toUpperCase()
+                        : '?');
+                return {
+                  'name': c.fullName,
+                  'email': c.email,
+                  'initial': initials,
+                };
+              },
+            )
+            .toList()
+        : _contacts;
+    final filtered = sourceContacts
         .where(
           (c) =>
               c['name']!.toLowerCase().contains(_searchQuery.toLowerCase()) ||
@@ -2520,15 +2541,16 @@ class _SidebarTranslateWidgetState extends State<SidebarTranslateWidget> {
   }
 }
 
-class SidebarWeatherWidget extends StatefulWidget {
+class SidebarWeatherWidget extends ConsumerStatefulWidget {
   final bool isDark;
   const SidebarWeatherWidget({super.key, required this.isDark});
 
   @override
-  State<SidebarWeatherWidget> createState() => _SidebarWeatherWidgetState();
+  ConsumerState<SidebarWeatherWidget> createState() =>
+      _SidebarWeatherWidgetState();
 }
 
-class _SidebarWeatherWidgetState extends State<SidebarWeatherWidget> {
+class _SidebarWeatherWidgetState extends ConsumerState<SidebarWeatherWidget> {
   String _selectedCity = 'New York';
   bool _useCelsius = true;
 
@@ -2572,8 +2594,28 @@ class _SidebarWeatherWidgetState extends State<SidebarWeatherWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final data = _weatherData[_selectedCity]!;
-    final int baseTemp = data['temp'];
+    final fallback = _weatherData[_selectedCity]!;
+    final weatherAsync = ref.watch(bitToolCityWeatherProvider(_selectedCity));
+    final live = weatherAsync.valueOrNull;
+    final int baseTemp = live != null
+        ? live.current.temperature.round()
+        : (fallback['temp'] as int);
+    final String cond = live != null
+        ? live.current.condition
+        : (fallback['cond'] as String);
+    final String humidity = live != null
+        ? '${live.current.humidity.round()}%'
+        : (fallback['humidity'] as String);
+    final String wind = live != null
+        ? '${live.current.windSpeed.round()} km/h'
+        : (fallback['wind'] as String);
+    final data = {
+      ...fallback,
+      'temp': baseTemp,
+      'cond': cond,
+      'humidity': humidity,
+      'wind': wind,
+    };
     final displayTemp = _useCelsius
         ? baseTemp
         : ((baseTemp * 9 / 5) + 32).round();

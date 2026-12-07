@@ -111,9 +111,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       ref.invalidate(settingsProvider);
       ref.read(settingsProvider.notifier).loadAllSettings(force: true);
 
-      // Refresh account list immediately so added accounts appear in switcher
-      await ref.read(accountsProvider.notifier).loadMailboxes();
-      ref.read(appUiProvider.notifier).loadUserSettings(newEmail);
+      // Refresh account list & settings in background so login navigates immediately
+      Future.microtask(() {
+        try {
+          ref.read(accountsProvider.notifier).loadMailboxes();
+          ref.read(appUiProvider.notifier).loadUserSettings(newEmail);
+        } catch (_) {}
+      });
 
       // FAST PATH: Determine if onboarding is required.
       // Onboarding applies ONLY to BUSINESS accounts, and ONLY ONCE!
