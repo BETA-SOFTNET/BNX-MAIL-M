@@ -16,7 +16,6 @@ import '../../../core/widgets/sidebar.dart';
 import '../../../core/widgets/top_search_bar.dart';
 import '../../../core/widgets/compose_dialog.dart';
 import '../../../core/widgets/avatar_widget.dart';
-import '../../../core/widgets/bnx_animations.dart';
 import '../../../models/account_model.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../../../data/email_provider.dart';
@@ -246,7 +245,9 @@ class DashboardShell extends ConsumerWidget {
           }
         },
         child: Scaffold(
-          backgroundColor: isDark ? BNXColors.darkBg : BNXColors.lightBg,
+          backgroundColor: isDark
+              ? BNXColors.darkBg
+              : (isDesktopOS ? BNXColors.lightBg : Colors.white),
           extendBody: true,
           drawer: isMobile ? const Drawer(child: Sidebar()) : null,
           bottomNavigationBar:
@@ -3003,13 +3004,9 @@ class DashboardShell extends ConsumerWidget {
     required VoidCallback onTap,
     required bool isDark,
   }) {
-    return PressScaleEffect(
-      scaleFactor: 0.93,
-      duration: BNXDurations.micro,
+    return GestureDetector(
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        curve: Curves.easeOut,
+      child: Container(
         padding: EdgeInsets.symmetric(
           horizontal: isSelected ? 16.0 : 12.0,
           vertical: 8.0,

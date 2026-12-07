@@ -111,11 +111,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       ref.invalidate(settingsProvider);
       ref.read(settingsProvider.notifier).loadAllSettings(force: true);
 
-      // Refresh account list & settings in background so login navigates immediately
+      // Refresh account list, settings & Casbox in background so login navigates immediately
       Future.microtask(() {
         try {
           ref.read(accountsProvider.notifier).loadMailboxes();
           ref.read(appUiProvider.notifier).loadUserSettings(newEmail);
+          ref.read(casboxMessagesProvider.notifier).fetchMessages();
         } catch (_) {}
       });
 

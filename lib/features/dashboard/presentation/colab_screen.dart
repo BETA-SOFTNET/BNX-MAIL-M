@@ -2642,15 +2642,22 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
 
     final headerRow = Container(
       color: isDark ? BNXColors.darkSurface : Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+      padding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 8.0 : 16.0,
+        vertical: 12.0,
+      ),
       child: Row(
         children: [
           IconButton(
             icon: const Icon(Icons.arrow_back_rounded),
+            padding: isMobile ? const EdgeInsets.all(4) : null,
+            constraints: isMobile
+                ? const BoxConstraints(minWidth: 32, minHeight: 32)
+                : null,
             onPressed: () =>
                 ref.read(selectedColabIdProvider.notifier).state = null,
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: isMobile ? 4 : 8),
           GestureDetector(
             onTap: () => _showGroupInfoDialog(context, group, isDark),
             child: Container(
@@ -2671,50 +2678,58 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: isMobile ? 8 : 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    InkWell(
-                      onTap: () =>
-                          _showGroupInfoDialog(context, group, isDark),
-                      borderRadius: BorderRadius.circular(4),
-                      child: Text(
-                        group.name,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: isDark
-                              ? Colors.white
-                              : BNXColors.lightTextPrimary,
+                    Flexible(
+                      child: InkWell(
+                        onTap: () =>
+                            _showGroupInfoDialog(context, group, isDark),
+                        borderRadius: BorderRadius.circular(4),
+                        child: Text(
+                          group.name,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: isDark
+                                ? Colors.white
+                                : BNXColors.lightTextPrimary,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     const SizedBox(width: 4),
-                    IconButton(
-                      icon: Icon(
-                        Icons.info_outline_rounded,
-                        size: 16,
-                        color: isDark
-                            ? Colors.white54
-                            : const Color(0xFF64748B),
+                    Tooltip(
+                      message: 'Colab Channel Info',
+                      child: InkWell(
+                        onTap: () =>
+                            _showGroupInfoDialog(context, group, isDark),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            Icons.info_outline_rounded,
+                            size: 16,
+                            color: isDark
+                                ? Colors.white54
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
                       ),
-                      onPressed: () =>
-                          _showGroupInfoDialog(context, group, isDark),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      tooltip: 'Colab Channel Info',
                     ),
                   ],
                 ),
                 const SizedBox(height: 2),
                 const Text(
                   'GROUP • ONLINE',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
@@ -2731,6 +2746,8 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
               size: 20,
               color: isDark ? Colors.white70 : const Color(0xFF64748B),
             ),
+            padding: const EdgeInsets.all(4),
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             onPressed: () {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
@@ -2749,6 +2766,8 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                   ? const Color(0xFFF59E0B)
                   : (isDark ? Colors.white70 : const Color(0xFF64748B)),
             ),
+            padding: const EdgeInsets.all(4),
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             tooltip: group.isStarred ? 'Unstar Group' : 'Star Group',
             onPressed: () async {
               final wasStarred = group.isStarred;
@@ -2770,8 +2789,11 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
             },
           ),
           PopupMenuButton<String>(
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             icon: Icon(
               Icons.more_vert_rounded,
+              size: 20,
               color: isDark ? Colors.white70 : const Color(0xFF64748B),
             ),
             onSelected: (value) async {
@@ -3788,26 +3810,30 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  Icons.mail_outline_rounded,
-                                  color: Color(0xFF195BAC),
-                                  size: 22,
-                                ),
-                                const SizedBox(width: 12),
-                                Text(
-                                  'New Colab Broadcast',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                    color: isDark
-                                        ? Colors.white
-                                        : const Color(0xFF0F172A),
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.mail_outline_rounded,
+                                    color: Color(0xFF195BAC),
+                                    size: 22,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 10),
+                                  Flexible(
+                                    child: Text(
+                                      'New Colab Broadcast',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
+                                        color: isDark
+                                            ? Colors.white
+                                            : const Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                             IconButton(
                               icon: const Icon(Icons.close_rounded, size: 20),
@@ -4593,9 +4619,10 @@ class _CasboxInteractiveWidgetState
   }
 
   Future<void> _triggerRefresh() async {
+    final hasData = ref.read(casboxMessagesProvider).isNotEmpty;
     setState(() {
       _isRefreshing = true;
-      _isLoading = true;
+      if (!hasData) _isLoading = true;
     });
     final mailboxEmails = ref.read(emailProvider).emails;
     await ref.read(casboxMessagesProvider.notifier).fetchMessages(mailboxEmails);
@@ -6472,7 +6499,7 @@ class _CasboxInteractiveWidgetState
     List<CasboxMessage> messages, {
     required bool isSplit,
   }) {
-    if (_isLoading) {
+    if (_isLoading && messages.isEmpty) {
       return _buildLoadingIndicator(isDark);
     }
     if (messages.isEmpty) {

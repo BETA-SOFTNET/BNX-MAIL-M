@@ -561,7 +561,6 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         _bodyCtrl.text = s.composeBody;
       }
       if (mounted) setState(() {});
-      _loadDefaultSignature();
     });
   }
 
@@ -723,23 +722,6 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       return const SizedBox.shrink();
     }
 
-    final settings = ref.watch(settingsProvider);
-    if (_sig == null && !_sigRemovedByUser && settings.signatures.isNotEmpty) {
-      final defaultSig = settings.signatures.firstWhere(
-        (s) => s.isDefault,
-        orElse: () => settings.signatures.first,
-      );
-      String cleaned = _cleanHtml(defaultSig.content);
-      if (cleaned.isEmpty &&
-          defaultSig.name.isNotEmpty &&
-          !defaultSig.name.startsWith('Signature')) {
-        cleaned = defaultSig.name;
-      }
-      if (cleaned.isNotEmpty) {
-        _sig = cleaned;
-        _sigHtml = defaultSig.content;
-      }
-    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -753,9 +735,6 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         }
         if (_tab.index == 1 && ui.composeTo.isNotEmpty && _cbToValue != ui.composeTo) {
           _hydrateRecipientField(ui.composeTo, _cbToChips, _cbToCtrl);
-        }
-        if (_sig == null && !_sigRemovedByUser) {
-          _loadDefaultSignature();
         }
       }
     });
