@@ -28,27 +28,12 @@ bool checkCasboxMessageSentByMe(
 ) {
   final s = m.sender.toLowerCase().trim();
   if (s == 'me' || m.id.startsWith('local_')) return true;
-  if (currentUserEmail.isNotEmpty) {
-    if (s == currentUserEmail) return true;
+  final me = currentUserEmail.toLowerCase().trim();
+  if (me.isNotEmpty) {
+    if (s == me) return true;
     final sHandle = s.contains('@') ? s.split('@').first : s;
-    final meHandle = currentUserEmail.contains('@')
-        ? currentUserEmail.split('@').first
-        : currentUserEmail;
+    final meHandle = me.contains('@') ? me.split('@').first : me;
     if (sHandle.isNotEmpty && sHandle == meHandle) return true;
-  }
-  for (final emailModel in mailboxEmails) {
-    for (final clean in [
-      emailModel.senderEmail.toLowerCase().trim(),
-      emailModel.recipient.toLowerCase().trim(),
-    ]) {
-      if (clean.isNotEmpty) {
-        if (s == clean) return true;
-        final sHandle = s.contains('@') ? s.split('@').first : s;
-        final mbHandle =
-            clean.contains('@') ? clean.split('@').first : clean;
-        if (sHandle.isNotEmpty && sHandle == mbHandle) return true;
-      }
-    }
   }
   return false;
 }

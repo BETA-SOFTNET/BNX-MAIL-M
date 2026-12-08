@@ -896,6 +896,28 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     }
   }
 
+  static const String _casboxNonBnxError =
+      'This recipient is not a BNXmail user. You can send messages only to registered BNXmail accounts through Casbox.';
+
+  bool _isBnxMailRecipient(String raw) {
+    var email = raw.trim();
+    final angleMatch = RegExp(r'<([^<>]+)>').firstMatch(email);
+    if (angleMatch != null) {
+      email = angleMatch.group(1)!.trim();
+    }
+    final lower = email.toLowerCase();
+    final atIndex = lower.indexOf('@');
+    return atIndex > 0 && lower.endsWith('@bnxmail.com');
+  }
+
+  bool _hasInvalidCasboxRecipient(String toText) {
+    final parts = toText
+        .split(RegExp(r'[,;]+'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty);
+    return parts.any((p) => !_isBnxMailRecipient(p));
+  }
+
   Future<void> _send() async {
     final isCasboxTab = _tab.index == 1;
     final toText = isCasboxTab ? _cbToValue : _toValue;
@@ -914,6 +936,12 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     if (toText.isEmpty) {
       setState(() => _sendError = 'Please add a recipient.');
       _snack('Please add a recipient.');
+      return;
+    }
+
+    if (isCasboxTab && _hasInvalidCasboxRecipient(toText)) {
+      setState(() => _sendError = _casboxNonBnxError);
+      _snack(_casboxNonBnxError);
       return;
     }
 
@@ -1420,7 +1448,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
             duration: const Duration(milliseconds: 200),
             height: 34,
             margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
               color: sel
                   ? Colors.white.withValues(alpha: isDark ? 0.15 : 1.0)
@@ -1439,6 +1467,9 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
             alignment: Alignment.center,
             child: Text(
               label,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.fade,
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
@@ -1587,7 +1618,10 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
             focusNode.requestFocus();
           },
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            padding: EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: chips.isNotEmpty ? 6 : 8,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -1618,7 +1652,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                           .toDouble();
                       final double minInputW = chips.isEmpty
                           ? maxW
-                          : (maxW < 110.0 ? maxW : 90.0);
+                          : (ctrl.text.isEmpty ? 28.0 : 80.0);
                       return Wrap(
                         spacing: 6,
                         runSpacing: 6,
@@ -2544,7 +2578,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     final borderClr = isDark ? Colors.white10 : const Color(0xFFE2E8F0);
     return TextFieldTapRegion(
       child: Container(
-        height: useDesktopWebCompose ? 40 : 48,
+        height: useDesktopWebCompose ? 40 : 42,
         margin: useDesktopWebCompose
             ? const EdgeInsets.fromLTRB(12, 4, 12, 4)
             : EdgeInsets.zero,
@@ -3023,7 +3057,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     final bg = isDark ? const Color(0xFF0D1526) : const Color(0xFFF4F8FF);
     final borderClr = isDark ? Colors.white10 : Colors.grey.shade200;
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
       decoration: BoxDecoration(
         color: bg,
         border: Border(top: BorderSide(color: borderClr)),
@@ -3033,10 +3067,11 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         children: [
           // ── Primary row: Send btn + action icons ──
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               // ── Send + caret ──
               Expanded(child: _sendSplitBtn()),
-              const SizedBox(width: 6),
+              const SizedBox(width: 10),
               // ── Attach ───────
               _labeledIconBtn(
                 icon: Icons.attach_file_rounded,
@@ -3044,10 +3079,10 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                 fn: _showAttachSheet,
                 isDark: isDark,
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 6),
               // ── More ─────────
               _labeledMoreMenu(isDark),
-              const SizedBox(width: 4),
+              const SizedBox(width: 6),
               // ── Discard ──────
               _labeledIconBtn(
                 icon: Icons.delete_outline_rounded,
@@ -3105,49 +3140,49 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   // ── Send split button (Send | ▾) ─────────────
   Widget _sendSplitBtn() {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: Row(
-        children: [
-          Expanded(
-            child: GestureDetector(
-              onTap: _send,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 13,
-                ),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Color(0xFF195BAC), Color(0xFF2471D4)],
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(
+        height: 40,
+        child: Row(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                onTap: _send,
+                child: Container(
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Color(0xFF195BAC), Color(0xFF2471D4)],
+                    ),
                   ),
-                ),
-                child: const FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.send_rounded, color: Colors.white, size: 16),
-                      SizedBox(width: 8),
-                      Text(
-                        'Send',
-                        maxLines: 1,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
+                  child: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.send_rounded, color: Colors.white, size: 15),
+                        SizedBox(width: 7),
+                        Text(
+                          'Send',
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          Container(
-            width: 1,
-            height: 48,
-            color: Colors.white.withValues(alpha: 0.3),
-          ),
+            Container(
+              width: 1,
+              height: 40,
+              color: Colors.white.withValues(alpha: 0.3),
+            ),
           PopupMenuButton<String>(
             tooltip: 'Send options',
             shape: RoundedRectangleBorder(
@@ -3197,7 +3232,8 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
               ),
             ],
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
                   colors: [Color(0xFF195BAC), Color(0xFF2471D4)],
@@ -3206,11 +3242,12 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
               child: const Icon(
                 Icons.arrow_drop_down_rounded,
                 color: Colors.white,
-                size: 22,
+                size: 20,
               ),
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -3222,6 +3259,11 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         onTap: () {
           if (_cbToValue.isEmpty) {
             _snack('Add a Casbox recipient.');
+            return;
+          }
+          if (_hasInvalidCasboxRecipient(_cbToValue)) {
+            setState(() => _sendError = _casboxNonBnxError);
+            _snack(_casboxNonBnxError);
             return;
           }
           final toText = _cbToValue;

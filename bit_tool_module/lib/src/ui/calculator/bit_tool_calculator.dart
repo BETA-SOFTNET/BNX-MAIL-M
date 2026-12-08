@@ -359,13 +359,6 @@ class _BetaCalculatorState extends ConsumerState<BetaCalculator> {
         ),
       );
     });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Calculation session saved to API'),
-        duration: Duration(seconds: 1),
-      ),
-    );
   }
 
   void _restoreApiSession(CalculatorSession s) {

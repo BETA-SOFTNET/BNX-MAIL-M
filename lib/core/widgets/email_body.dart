@@ -28,12 +28,39 @@ import 'email_html_view.dart';
 import '../../data/account_provider.dart';
 import '../../data/subscription_provider.dart';
 
-class EmailBody extends ConsumerWidget {
+class EmailBody extends ConsumerStatefulWidget {
   final String emailId;
 
   static final Set<String> _handledDetailIds = {};
 
   const EmailBody({super.key, required this.emailId});
+
+  @override
+  ConsumerState<EmailBody> createState() => _EmailBodyState();
+}
+
+class _EmailBodyState extends ConsumerState<EmailBody> {
+  bool _showInlineComposer = false;
+  bool _isForwardMode = false;
+  final GlobalKey _inlineComposerKey = GlobalKey();
+
+  void _openInlineComposer({required bool forward}) {
+    setState(() {
+      _showInlineComposer = true;
+      _isForwardMode = forward;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _inlineComposerKey.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+          alignment: 0.2,
+        );
+      }
+    });
+  }
 
   String _formatFullDate(DateTime date) {
     final months = [
@@ -80,7 +107,7 @@ class EmailBody extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final uiState = ref.watch(appUiProvider);
     final isDark = uiState.isDarkMode;
     final textTheme = Theme.of(context).textTheme;
@@ -91,7 +118,7 @@ class EmailBody extends ConsumerWidget {
     final allInboxes = ref.watch(allInboxesProvider).emails;
     final combined = [...emails, ...allInboxes];
     final email = combined.firstWhere(
-      (e) => e.id == emailId,
+      (e) => e.id == widget.emailId,
       orElse: () => EmailModel(
         id: 'error',
         senderName: 'System',
@@ -114,12 +141,12 @@ class EmailBody extends ConsumerWidget {
         senderEmailClean == activeAccount.email.trim().toLowerCase();
 
     final bool needsFullDetails = email.id != 'error' &&
-        !_handledDetailIds.contains(email.id) &&
+        !EmailBody._handledDetailIds.contains(email.id) &&
         (email.htmlBody.isEmpty ||
             !EmailHtmlView.looksLikeHtml(email.htmlBody));
 
     if (needsFullDetails) {
-      _handledDetailIds.add(email.id);
+      EmailBody._handledDetailIds.add(email.id);
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final currentFolder = (email.memberOfFolders.isNotEmpty &&
                 email.memberOfFolders.first != 'All Inboxes' &&
@@ -910,26 +937,9 @@ class EmailBody extends ConsumerWidget {
                       icon: const Icon(Icons.more_vert, size: 20),
                       onSelected: (value) {
                         if (value == 'Reply') {
-                          ref
-                              .read(appUiProvider.notifier)
-                              .updateComposeDraft(
-                                to: email.senderEmail,
-                                subject: 'Re: ${email.subject}',
-                              );
-                          ref
-                              .read(appUiProvider.notifier)
-                              .setComposeStatus(ComposeStatus.normal);
+                          _openInlineComposer(forward: false);
                         } else if (value == 'Forward') {
-                          ref
-                              .read(appUiProvider.notifier)
-                              .updateComposeDraft(
-                                subject: 'Fwd: ${email.subject}',
-                                body:
-                                    '\n\n---------- Forwarded message ---------\nFrom: ${email.senderName} <${email.senderEmail}>\nDate: ${_formatFullDate(email.date)}\nSubject: ${email.subject}\n\n${email.body}',
-                              );
-                          ref
-                              .read(appUiProvider.notifier)
-                              .setComposeStatus(ComposeStatus.normal);
+                          _openInlineComposer(forward: true);
                         } else if (value == 'Add star' ||
                             value == 'Remove star') {
                           ref
@@ -1545,17 +1555,7 @@ class EmailBody extends ConsumerWidget {
         child: Row(
           children: [
             NeumorphicButton(
-              onPressed: () {
-                ref
-                    .read(appUiProvider.notifier)
-                    .updateComposeDraft(
-                      to: email.senderEmail,
-                      subject: 'Re: ${email.subject}',
-                    );
-                ref
-                    .read(appUiProvider.notifier)
-                    .setComposeStatus(ComposeStatus.normal);
-              },
+              onPressed: () => _openInlineComposer(forward: false),
               borderRadius: 24,
               color: isDark ? const Color(0xFF1E293B) : Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
@@ -1580,18 +1580,7 @@ class EmailBody extends ConsumerWidget {
             ),
             const SizedBox(width: 16),
             NeumorphicButton(
-              onPressed: () {
-                ref
-                    .read(appUiProvider.notifier)
-                    .updateComposeDraft(
-                      subject: 'Fwd: ${email.subject}',
-                      body:
-                          '\n\n---------- Forwarded message ---------\nFrom: ${email.senderName} <${email.senderEmail}>\nDate: ${_formatFullDate(email.date)}\nSubject: ${email.subject}\n\n${email.body}',
-                    );
-                ref
-                    .read(appUiProvider.notifier)
-                    .setComposeStatus(ComposeStatus.normal);
-              },
+              onPressed: () => _openInlineComposer(forward: true),
               borderRadius: 24,
               color: isDark ? const Color(0xFF1E293B) : Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
@@ -1685,7 +1674,24 @@ class EmailBody extends ConsumerWidget {
                       const SizedBox(height: 4),
                       // Feature 1: AI Smart Reply bar
                       AiSmartReplyBar(email: email),
-                      buildBottomActions(),
+                      if (_showInlineComposer)
+                        Padding(
+                          key: _inlineComposerKey,
+                          padding: const EdgeInsets.only(top: 12),
+                          child: _InlineReplyCard(
+                            email: email,
+                            isDark: isDark,
+                            isMobile: isMobile,
+                            isForward: _isForwardMode,
+                            formattedDate: _formatFullDate(email.date),
+                            onSwitchMode: (forward) =>
+                                setState(() => _isForwardMode = forward),
+                            onClose: () =>
+                                setState(() => _showInlineComposer = false),
+                          ),
+                        )
+                      else
+                        buildBottomActions(),
                     ],
                   ),
                 ),
@@ -2303,8 +2309,18 @@ class _RecipientDetailsDropdownState extends State<_RecipientDetailsDropdown> {
   void _openOverlay() {
     _closeOverlay(notify: false);
     final overlay = Overlay.of(context, rootOverlay: true);
-    final screenW = MediaQuery.of(context).size.width;
-    final cardWidth = screenW < 420 ? screenW - 40 : 340.0;
+    final mediaSize = MediaQuery.of(context).size;
+    final screenW = mediaSize.width;
+    final screenH = mediaSize.height;
+    final cardWidth = screenW < 420 ? (screenW - 32).clamp(240.0, 340.0) : 340.0;
+
+    final box = context.findRenderObject() as RenderBox?;
+    final anchorPos = box != null ? box.localToGlobal(Offset.zero) : Offset.zero;
+    final anchorSize = box?.size ?? const Size(0, 20);
+    final double left = (anchorPos.dx)
+        .clamp(16.0, (screenW - cardWidth - 16.0).clamp(16.0, screenW));
+    final double top = (anchorPos.dy + anchorSize.height + 6)
+        .clamp(16.0, (screenH - 220.0).clamp(16.0, screenH));
 
     _overlayEntry = OverlayEntry(
       builder: (ctx) => Stack(
@@ -2316,10 +2332,10 @@ class _RecipientDetailsDropdownState extends State<_RecipientDetailsDropdown> {
               child: const SizedBox.expand(),
             ),
           ),
-          CompositedTransformFollower(
-            link: _layerLink,
-            showWhenUnlinked: false,
-            offset: const Offset(0, 24),
+          Positioned(
+            left: left,
+            top: top,
+            width: cardWidth,
             child: Material(
               color: Colors.transparent,
               child: Container(
@@ -2395,7 +2411,7 @@ class _RecipientDetailsDropdownState extends State<_RecipientDetailsDropdown> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          width: 62,
+          width: 54,
           child: Text(
             label,
             textAlign: TextAlign.right,
@@ -2405,7 +2421,7 @@ class _RecipientDetailsDropdownState extends State<_RecipientDetailsDropdown> {
             ),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 8),
         Expanded(
           child: SelectableText(
             value,
@@ -2458,6 +2474,404 @@ class _RecipientDetailsDropdownState extends State<_RecipientDetailsDropdown> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _InlineReplyCard extends ConsumerStatefulWidget {
+  final EmailModel email;
+  final bool isDark;
+  final bool isMobile;
+  final bool isForward;
+  final String formattedDate;
+  final ValueChanged<bool> onSwitchMode;
+  final VoidCallback onClose;
+
+  const _InlineReplyCard({
+    required this.email,
+    required this.isDark,
+    required this.isMobile,
+    required this.isForward,
+    required this.formattedDate,
+    required this.onSwitchMode,
+    required this.onClose,
+  });
+
+  @override
+  ConsumerState<_InlineReplyCard> createState() => _InlineReplyCardState();
+}
+
+class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
+  late final TextEditingController _toCtrl;
+  late final TextEditingController _bodyCtrl;
+  bool _isBold = false;
+  bool _isItalic = false;
+  bool _isUnderline = false;
+  bool _isSending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _toCtrl = TextEditingController(
+      text: widget.isForward ? '' : widget.email.senderEmail,
+    );
+    _bodyCtrl = TextEditingController(
+      text: widget.isForward
+          ? '\n\n---------- Forwarded message ---------\n'
+              'From: ${widget.email.senderName} <${widget.email.senderEmail}>\n'
+              'Date: ${widget.formattedDate}\n'
+              'Subject: ${widget.email.subject}\n\n${widget.email.body}'
+          : '',
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _InlineReplyCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isForward != widget.isForward) {
+      if (widget.isForward) {
+        if (_toCtrl.text.trim() == widget.email.senderEmail) {
+          _toCtrl.clear();
+        }
+      } else if (_toCtrl.text.trim().isEmpty) {
+        _toCtrl.text = widget.email.senderEmail;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _toCtrl.dispose();
+    _bodyCtrl.dispose();
+    super.dispose();
+  }
+
+  String _normalizedSubject() {
+    final subj = widget.email.subject.trim();
+    if (widget.isForward) {
+      return subj.toLowerCase().startsWith('fwd:') ? subj : 'Fwd: $subj';
+    }
+    return subj.toLowerCase().startsWith('re:') ? subj : 'Re: $subj';
+  }
+
+  Future<void> _sendReply() async {
+    if (_isSending) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final to = _toCtrl.text.trim();
+    if (to.isEmpty || !to.contains('@')) {
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('Please enter a valid recipient email.')),
+      );
+      return;
+    }
+    final rawText = _bodyCtrl.text.trim();
+    if (rawText.isEmpty) {
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('Please write a message before sending.')),
+      );
+      return;
+    }
+
+    setState(() => _isSending = true);
+    var htmlBody = rawText
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('\n', '<br>');
+    if (_isBold) htmlBody = '<b>$htmlBody</b>';
+    if (_isItalic) htmlBody = '<i>$htmlBody</i>';
+    if (_isUnderline) htmlBody = '<u>$htmlBody</u>';
+
+    try {
+      await ref.read(emailProvider.notifier).composeEmail(
+            to: to,
+            subject: _normalizedSubject(),
+            body: htmlBody,
+            isHtml: true,
+          );
+      if (!mounted) return;
+      widget.onClose();
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(widget.isForward ? 'Message forwarded.' : 'Reply sent.'),
+        ),
+      );
+    } catch (_) {
+      if (mounted) setState(() => _isSending = false);
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('Failed to send. Please try again.')),
+      );
+    }
+  }
+
+  Widget _fmtIcon({
+    required IconData icon,
+    required bool active,
+    required VoidCallback onTap,
+    required String tooltip,
+  }) {
+    final activeBg = widget.isDark
+        ? const Color(0xFF1E3A5F)
+        : const Color(0xFFEFF6FF);
+    final activeClr = const Color(0xFF2563EB);
+    final idleClr = widget.isDark ? Colors.white60 : const Color(0xFF475569);
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: active ? activeBg : Colors.transparent,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Icon(icon, size: 17, color: active ? activeClr : idleClr),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = widget.isDark;
+    final borderClr = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : const Color(0xFFE2E8F0);
+    return Container(
+      padding: EdgeInsets.all(widget.isMobile ? 12 : 18),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderClr),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Top header: mode selector + recipient + close (X)
+          Row(
+            children: [
+              PopupMenuButton<bool>(
+                tooltip: 'Switch Reply / Forward',
+                onSelected: widget.onSwitchMode,
+                itemBuilder: (_) => const [
+                  PopupMenuItem<bool>(value: false, child: Text('Reply')),
+                  PopupMenuItem<bool>(value: true, child: Text('Forward')),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        widget.isForward
+                            ? Icons.forward_rounded
+                            : Icons.reply_rounded,
+                        size: 18,
+                        color: isDark
+                            ? Colors.white70
+                            : const Color(0xFF475569),
+                      ),
+                      Icon(
+                        Icons.arrow_drop_down_rounded,
+                        size: 18,
+                        color: isDark
+                            ? Colors.white54
+                            : const Color(0xFF64748B),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: widget.isForward
+                    ? TextField(
+                        controller: _toCtrl,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF0F172A),
+                        ),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          hintText: 'To recipient email...',
+                          hintStyle: TextStyle(
+                            fontSize: 13,
+                            color: isDark
+                                ? Colors.white38
+                                : const Color(0xFF94A3B8),
+                          ),
+                          border: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 4,
+                          ),
+                        ),
+                      )
+                    : Text(
+                        widget.email.senderEmail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF1E293B),
+                        ),
+                      ),
+              ),
+              IconButton(
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                ),
+                tooltip: 'Close',
+                onPressed: widget.onClose,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          // Inline message editor
+          TextField(
+            controller: _bodyCtrl,
+            minLines: 4,
+            maxLines: 10,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: _isBold ? FontWeight.bold : FontWeight.normal,
+              fontStyle: _isItalic ? FontStyle.italic : FontStyle.normal,
+              decoration:
+                  _isUnderline ? TextDecoration.underline : TextDecoration.none,
+              color: isDark ? Colors.white : const Color(0xFF0F172A),
+            ),
+            decoration: InputDecoration(
+              hintText: 'Write your email here...',
+              hintStyle: TextStyle(
+                fontSize: 14,
+                fontStyle: FontStyle.italic,
+                color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+              ),
+              border: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(vertical: 4),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Divider(height: 1, color: borderClr),
+          const SizedBox(height: 10),
+          // Bottom toolbar: Send pill + compact formatting pill + discard
+          Row(
+            children: [
+              Material(
+                color: const Color(0xFF1D4ED8),
+                borderRadius: BorderRadius.circular(20),
+                child: InkWell(
+                  onTap: _isSending ? null : _sendReply,
+                  borderRadius: BorderRadius.circular(20),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 9,
+                    ),
+                    child: Text(
+                      _isSending ? 'Sending...' : 'Send',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF0F172A)
+                          : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: borderClr),
+                    ),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _fmtIcon(
+                            icon: Icons.format_bold_rounded,
+                            active: _isBold,
+                            onTap: () => setState(() => _isBold = !_isBold),
+                            tooltip: 'Bold',
+                          ),
+                          _fmtIcon(
+                            icon: Icons.format_italic_rounded,
+                            active: _isItalic,
+                            onTap: () => setState(() => _isItalic = !_isItalic),
+                            tooltip: 'Italic',
+                          ),
+                          _fmtIcon(
+                            icon: Icons.format_underlined_rounded,
+                            active: _isUnderline,
+                            onTap: () =>
+                                setState(() => _isUnderline = !_isUnderline),
+                            tooltip: 'Underline',
+                          ),
+                          _fmtIcon(
+                            icon: Icons.format_quote_rounded,
+                            active: false,
+                            onTap: () {
+                              final t = _bodyCtrl.text;
+                              _bodyCtrl.text = t.isEmpty ? '> ' : '$t\n> ';
+                              _bodyCtrl.selection = TextSelection.collapsed(
+                                offset: _bodyCtrl.text.length,
+                              );
+                            },
+                            tooltip: 'Quote',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              IconButton(
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  size: 19,
+                  color: Color(0xFFEF4444),
+                ),
+                tooltip: 'Discard draft',
+                onPressed: widget.onClose,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
