@@ -20,7 +20,7 @@ This document outlines all the API endpoints, payloads, and general flows used i
 **Body:** `{ "email": "user@bnxmail.com", "password": "..." }`
 **Response:** `{ "success": true, "data": { "accessToken": "...", "refreshToken": "...", "status": "SUCCESS" } }`
 
-### `POST /api/auth/login/2fa`
+### "POST /api/auth/login/2fa"
 
 **Headers:** `X-Device-Name: string`
 **Body:** `{ "tempToken": "...", "otp": "..." }`
