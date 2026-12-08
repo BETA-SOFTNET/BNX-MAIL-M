@@ -12,6 +12,7 @@ import '../../data/settings_provider.dart';
 import 'wallpaper_image.dart';
 import '../constants/constants.dart';
 import '../theme/colors.dart';
+import '../../features/inbox/presentation/snooze_scheduler_dialog.dart';
 
 class EmailTile extends ConsumerStatefulWidget {
   final EmailModel email;
@@ -72,6 +73,17 @@ class _EmailTileState extends ConsumerState<EmailTile> {
         return '$monthStr ${date.day}, ${date.year}';
       }
     }
+  }
+
+  String _displayDateLabel(EmailModel email, AppUiState uiState) {
+    final isSnoozedRow =
+        uiState.activeFolder == 'Snoozed' ||
+        email.isSnoozed ||
+        email.memberOfFolders.contains('Snoozed');
+    if (isSnoozedRow && email.snoozeUntil != null) {
+      return _formatSnoozeDate(email.snoozeUntil!);
+    }
+    return _formatDate(email.date);
   }
 
   String _formatSnoozeDate(DateTime date) {
@@ -250,7 +262,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            _formatDate(email.date),
+                            _displayDateLabel(email, uiState),
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: textWeight,
@@ -689,7 +701,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerRight,
                             child: Text(
-                              _formatDate(email.date),
+                              _displayDateLabel(email, uiState),
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: textWeight,
@@ -961,7 +973,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                           const SizedBox(width: 4),
                         ],
                         Text(
-                          _formatDate(email.date),
+                          _displayDateLabel(email, uiState),
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: textWeight,
@@ -1388,28 +1400,32 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                                             isSnoozedRow ? 'Unsnooze' : 'Snooze',
                                         onTap: () {
                                           if (isSnoozedRow) {
+                                            final messenger =
+                                                ScaffoldMessenger.maybeOf(context);
                                             ref
                                                 .read(emailProvider.notifier)
-                                                .unsnoozeEmail(email.id);
-                                            ScaffoldMessenger.of(
-                                              context,
-                                            ).showSnackBar(
-                                              const SnackBar(
-                                                content: Text(
-                                                  'Email unsnoozed and moved to Inbox.',
-                                                ),
-                                              ),
-                                            );
-                                          } else {
-                                            ref
-                                                .read(emailProvider.notifier)
-                                                .snoozeEmail(
+                                                .unsnoozeEmail(
                                                   email.id,
-                                                  DateTime.now().add(
-                                                    const Duration(hours: 4),
+                                                  folder: uiState.activeFolder,
+                                                )
+                                                .then((ok) {
+                                              messenger?.showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                    ok
+                                                        ? 'Email unsnoozed and moved to Inbox.'
+                                                        : 'Failed to unsnooze email.',
                                                   ),
-                                                  uiState.activeFolder,
-                                                );
+                                                ),
+                                              );
+                                            });
+                                          } else {
+                                            SnoozeSchedulerDialog.show(
+                                              context,
+                                              emailIds: [email.id],
+                                              emailSubject: email.subject,
+                                              folder: uiState.activeFolder,
+                                            );
                                           }
                                         },
                                       ),
@@ -1418,9 +1434,9 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                           ),
                         )
                       : Text(
-                          (isSnoozedRow && email.snoozeUntil != null)
-                              ? _formatSnoozeDate(email.snoozeUntil!)
-                              : _formatDate(email.date),
+                          _displayDateLabel(email, uiState),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: textWeight,

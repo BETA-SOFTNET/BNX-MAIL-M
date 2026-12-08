@@ -492,13 +492,38 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
                   ),
                   offset: const Offset(0, 44),
                   onSelected: (val) {
-                    if (val == 'snooze') {
+                    if (val == 'unsnooze') {
+                      final messenger = ScaffoldMessenger.maybeOf(context);
+                      final ids = uiState.selectedEmailIds.toList();
+                      ref.read(appUiProvider.notifier).clearSelection();
+                      Future.wait(
+                        ids.map(
+                          (id) => ref
+                              .read(emailProvider.notifier)
+                              .unsnoozeEmail(id, folder: uiState.activeFolder),
+                        ),
+                      ).then((results) {
+                        final allOk = results.every((ok) => ok);
+                        messenger?.showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              allOk
+                                  ? 'Email unsnoozed and moved to Inbox.'
+                                  : 'Failed to unsnooze email.',
+                            ),
+                          ),
+                        );
+                      });
+                    } else if (val == 'snooze') {
                       if (uiState.selectedEmailIds.isNotEmpty) {
                         SnoozeSchedulerDialog.show(
                           context,
-                          emailId: uiState.selectedEmailIds.first,
+                          emailIds: uiState.selectedEmailIds.toList(),
                           emailSubject:
                               '${uiState.selectedEmailIds.length} emails selected',
+                          folder: uiState.activeFolder,
+                          onSnoozed: () =>
+                              ref.read(appUiProvider.notifier).clearSelection(),
                         );
                       }
                     } else if (val == 'label') {
@@ -518,6 +543,28 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
                     }
                   },
                   itemBuilder: (ctx) => [
+                    if (uiState.activeFolder == 'Snoozed')
+                      const PopupMenuItem<String>(
+                        value: 'unsnooze',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.alarm_off_outlined,
+                              size: 18,
+                              color: Color(0xFF2563EB),
+                            ),
+                            SizedBox(width: 12),
+                            Text(
+                              'Unsnooze / Move to Inbox',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF2563EB),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     const PopupMenuItem<String>(
                       value: 'snooze',
                       child: Row(

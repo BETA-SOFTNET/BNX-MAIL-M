@@ -58,6 +58,27 @@ class EmailBody extends ConsumerWidget {
     return '${months[date.month - 1]} ${date.day}, ${date.year}, $hour:$min $period';
   }
 
+  Future<void> _unsnoozeAndClose(
+    BuildContext context,
+    WidgetRef ref,
+    EmailModel email,
+  ) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final ok = await ref.read(emailProvider.notifier).unsnoozeEmail(email.id);
+    if (context.mounted && context.canPop()) {
+      context.pop();
+    }
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Email unsnoozed and moved to Inbox.'
+              : 'Failed to unsnooze email. Please try again.',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final uiState = ref.watch(appUiProvider);
@@ -297,20 +318,16 @@ class EmailBody extends ConsumerWidget {
                   onPressed: () {
                     if (email.isSnoozed ||
                         email.memberOfFolders.contains('Snoozed')) {
-                      ref
-                          .read(emailProvider.notifier)
-                          .unsnoozeEmail(email.id);
-                      context.pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Email unsnoozed and moved to Inbox.'),
-                        ),
-                      );
+                      _unsnoozeAndClose(context, ref, email);
                     } else {
                       SnoozeSchedulerDialog.show(
                         context,
-                        emailId: email.id,
+                        emailIds: [email.id],
                         emailSubject: email.subject,
+                        folder: uiState.activeFolder,
+                        onSnoozed: () {
+                          if (context.canPop()) context.pop();
+                        },
                       );
                     }
                   },
@@ -683,19 +700,7 @@ class EmailBody extends ConsumerWidget {
                               ),
                               const SizedBox(width: 4),
                               InkWell(
-                                onTap: () {
-                                  ref
-                                      .read(emailProvider.notifier)
-                                      .unsnoozeEmail(email.id);
-                                  context.pop();
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Email unsnoozed and moved to Inbox.',
-                                      ),
-                                    ),
-                                  );
-                                },
+                                onTap: () => _unsnoozeAndClose(context, ref, email),
                                 borderRadius: BorderRadius.circular(10),
                                 child: Icon(
                                   Icons.close_rounded,
@@ -747,19 +752,7 @@ class EmailBody extends ConsumerWidget {
                                 color: const Color(0xFF2563EB),
                                 borderRadius: BorderRadius.circular(14),
                                 child: InkWell(
-                                  onTap: () {
-                                    ref
-                                        .read(emailProvider.notifier)
-                                        .unsnoozeEmail(email.id);
-                                    context.pop();
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Email unsnoozed and moved to Inbox.',
-                                        ),
-                                      ),
-                                    );
-                                  },
+                                  onTap: () => _unsnoozeAndClose(context, ref, email),
                                   borderRadius: BorderRadius.circular(14),
                                   child: const Padding(
                                     padding: EdgeInsets.symmetric(

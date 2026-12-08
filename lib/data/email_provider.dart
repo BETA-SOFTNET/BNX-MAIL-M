@@ -52,7 +52,16 @@ class EmailNotifier extends StateNotifier<EmailState> {
   Timer? _pollingTimer;
   bool _isDispatchingScheduled = false;
   final Set<String> _dispatchingIds = {};
+  final Map<String, DateTime> _snoozeGraceKeys = {};
+  final Map<String, DateTime> _unsnoozeGraceKeys = {};
   static final Set<String> _knownStaleUids = {};
+
+  bool _hasActiveGrace(Map<String, DateTime> map, EmailModel e) {
+    final now = DateTime.now();
+    map.removeWhere((_, exp) => !exp.isAfter(now));
+    return map.containsKey(e.canonicalKey) ||
+        map.containsKey(MailRepository.cleanUid(e.id));
+  }
 
   void clear() {
     _pollingTimer?.cancel();
@@ -198,10 +207,21 @@ class EmailNotifier extends StateNotifier<EmailState> {
           updatedFolders.add('Starred');
         }
 
+        final bool isSnoozedNow =
+            !_hasActiveGrace(_unsnoozeGraceKeys, existing) &&
+            (existing.isSnoozed ||
+                e.isSnoozed ||
+                folderName == 'Snoozed' ||
+                _hasActiveGrace(_snoozeGraceKeys, existing));
+        if (isSnoozedNow) {
+          updatedFolders.add('Snoozed');
+          updatedFolders.remove('Inbox');
+        }
+
         merged[key] = existing.copyWith(
           isStarred: isNowStarred,
-          isSnoozed:
-              existing.isSnoozed || e.isSnoozed || folderName == 'Snoozed',
+          isSnoozed: isSnoozedNow,
+          snoozeUntil: isSnoozedNow ? (e.snoozeUntil ?? existing.snoozeUntil) : null,
           isScheduled:
               existing.isScheduled ||
               e.isScheduled ||
@@ -292,7 +312,21 @@ class EmailNotifier extends StateNotifier<EmailState> {
           final bool starredChanged =
               (existing.isStarred || e.isStarred) != existing.isStarred;
 
-          if (dateChanged || readChanged || starredChanged) {
+          final bool inSnoozeGrace = _hasActiveGrace(_snoozeGraceKeys, existing);
+          final bool inUnsnoozeGrace =
+              _hasActiveGrace(_unsnoozeGraceKeys, existing);
+          final bool isNowSnoozed = inUnsnoozeGrace
+              ? false
+              : (inSnoozeGrace || existing.isSnoozed || e.isSnoozed);
+          final syncedFolders = Set<String>.from(existing.memberOfFolders);
+          if (!isNowSnoozed && !existing.isArchive && !existing.isTrash && !existing.isSpam) {
+            syncedFolders.add('Inbox');
+          } else if (isNowSnoozed) {
+            syncedFolders.add('Snoozed');
+            syncedFolders.remove('Inbox');
+          }
+
+          if (dateChanged || readChanged || starredChanged || isNowSnoozed != existing.isSnoozed) {
             hasChanges = true;
             if (dateChanged) {
               print(
@@ -305,6 +339,9 @@ class EmailNotifier extends StateNotifier<EmailState> {
             merged[key] = existing.copyWith(
               isStarred: existing.isStarred || e.isStarred,
               isRead: e.isRead,
+              isSnoozed: isNowSnoozed,
+              snoozeUntil: isNowSnoozed ? (existing.snoozeUntil ?? e.snoozeUntil) : null,
+              memberOfFolders: syncedFolders,
               date: effectiveDate,
               isDateFallback: e.isDateFallback && existing.isDateFallback,
             );
@@ -390,21 +427,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
           }
         }
       } else if (folder == 'Snoozed') {
-        // Authoritative Snoozed list: clear stale isSnoozed for emails not returned by server
-        final fetchedKeys = fetched.map((e) => e.canonicalKey).toSet();
-        for (final entry in merged.entries) {
-          if (!fetchedKeys.contains(entry.key)) {
-            final e = entry.value;
-            if (e.isSnoozed || e.memberOfFolders.contains('Snoozed')) {
-              final newFolders = Set<String>.from(e.memberOfFolders)..remove('Snoozed');
-              merged[entry.key] = e.copyWith(
-                isSnoozed: false,
-                snoozeUntil: null,
-                memberOfFolders: newFolders,
-              );
-            }
-          }
-        }
+        _clearStaleSnoozedEntries(merged, fetched);
       }
 
       for (final e in fetched) {
@@ -426,15 +449,16 @@ class EmailNotifier extends StateNotifier<EmailState> {
           } else {
             updatedFolders.remove('Starred');
           }
-          final bool isNowSnoozed =
-              folder == 'Snoozed' ? true : (existing.isSnoozed || e.isSnoozed);
-          if (folder == 'Snoozed') {
-            updatedFolders.add('Snoozed');
-          }
+          final bool isNowSnoozed = _resolveMergedSnoozeState(
+            folder: folder,
+            existing: existing,
+            incoming: e,
+            updatedFolders: updatedFolders,
+          );
           merged[key] = existing.copyWith(
             isStarred: isNowStarred,
             isSnoozed: isNowSnoozed,
-            snoozeUntil: e.snoozeUntil ?? existing.snoozeUntil,
+            snoozeUntil: isNowSnoozed ? (e.snoozeUntil ?? existing.snoozeUntil) : null,
             isScheduled: existing.isScheduled || e.isScheduled,
             labels: (existing.labels.toSet()..addAll(e.labels)).toList(),
             isSent: folder == 'Sent' ? true : existing.isSent,
@@ -499,21 +523,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
           }
         }
       } else if (folder == 'Snoozed') {
-        // Authoritative Snoozed list: clear stale isSnoozed for emails not returned by server
-        final fetchedKeys = fetched.map((e) => e.canonicalKey).toSet();
-        for (final entry in merged.entries) {
-          if (!fetchedKeys.contains(entry.key)) {
-            final e = entry.value;
-            if (e.isSnoozed || e.memberOfFolders.contains('Snoozed')) {
-              final newFolders = Set<String>.from(e.memberOfFolders)..remove('Snoozed');
-              merged[entry.key] = e.copyWith(
-                isSnoozed: false,
-                snoozeUntil: null,
-                memberOfFolders: newFolders,
-              );
-            }
-          }
-        }
+        _clearStaleSnoozedEntries(merged, fetched);
       }
 
       // Add/merge freshly fetched emails
@@ -537,15 +547,16 @@ class EmailNotifier extends StateNotifier<EmailState> {
           } else {
             updatedFolders.remove('Starred');
           }
-          final bool isNowSnoozed =
-              folder == 'Snoozed' ? true : (existing.isSnoozed || e.isSnoozed);
-          if (folder == 'Snoozed') {
-            updatedFolders.add('Snoozed');
-          }
+          final bool isNowSnoozed = _resolveMergedSnoozeState(
+            folder: folder,
+            existing: existing,
+            incoming: e,
+            updatedFolders: updatedFolders,
+          );
           merged[key] = existing.copyWith(
             isStarred: isNowStarred,
             isSnoozed: isNowSnoozed,
-            snoozeUntil: e.snoozeUntil ?? existing.snoozeUntil,
+            snoozeUntil: isNowSnoozed ? (e.snoozeUntil ?? existing.snoozeUntil) : null,
             isScheduled: existing.isScheduled || e.isScheduled,
             labels: (existing.labels.toSet()..addAll(e.labels)).toList(),
             isSent: existing.isSent || e.isSent || folder == 'Sent',
@@ -1132,7 +1143,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     });
   }
 
-  void snoozeEmail(String emailId, DateTime until, String folder) {
+  Future<bool> snoozeEmail(String emailId, DateTime until, String folder) async {
     final prev = state.emails.firstWhere(
       (e) => e.id == emailId,
       orElse: () => EmailModel(
@@ -1145,29 +1156,64 @@ class EmailNotifier extends StateNotifier<EmailState> {
         date: DateTime.now(),
       ),
     );
+    final graceExpiry = DateTime.now().add(const Duration(seconds: 20));
+    final cleanId = MailRepository.cleanUid(emailId);
+    _snoozeGraceKeys[cleanId] = graceExpiry;
+    if (prev.id.isNotEmpty) {
+      _snoozeGraceKeys[prev.canonicalKey] = graceExpiry;
+      _unsnoozeGraceKeys.remove(prev.canonicalKey);
+    }
+    _unsnoozeGraceKeys.remove(cleanId);
+
+    print(
+      '[PROVIDER SNOOZE] Optimistically moving id=$emailId to Snoozed until=${until.toUtc().toIso8601String()} from folder="$folder"',
+    );
     _updateLocal(emailId, (e) {
       final folders = Set<String>.from(e.memberOfFolders)
         ..add('Snoozed')
-        ..remove('Inbox');
+        ..remove('Inbox')
+        ..remove('INBOX');
       return e.copyWith(
         isSnoozed: true,
         snoozeUntil: until,
         memberOfFolders: folders,
       );
     });
-    MailRepository.snoozeEmail(emailId, until, folder).catchError((_) {
+    try {
+      await MailRepository.snoozeEmail(emailId, until, folder);
+      print('[PROVIDER SNOOZE SUCCESS] Server confirmed snooze for id=$emailId');
+      forceRefreshFolder('Snoozed');
+      forceRefreshFolder('Inbox');
+      return true;
+    } catch (err) {
+      print('[PROVIDER SNOOZE ERROR] Failed to snooze id=$emailId: $err — rolling back');
+      _snoozeGraceKeys.remove(cleanId);
       if (prev.id.isNotEmpty) {
+        _snoozeGraceKeys.remove(prev.canonicalKey);
         _updateLocal(emailId, (_) => prev);
       } else {
         _updateLocal(
           emailId,
-          (e) => e.copyWith(isSnoozed: false, snoozeUntil: null),
+          (e) {
+            final folders = Set<String>.from(e.memberOfFolders)
+              ..remove('Snoozed')
+              ..add('Inbox');
+            return e.copyWith(
+              isSnoozed: false,
+              snoozeUntil: null,
+              memberOfFolders: folders,
+            );
+          },
         );
       }
-    });
+      return false;
+    }
   }
 
-  Future<void> unsnoozeEmail(String emailId) async {
+  Future<bool> unsnoozeEmail(
+    String emailId, {
+    String folder = 'INBOX',
+  }) async {
     final prev = state.emails.firstWhere(
       (e) => e.id == emailId,
       orElse: () => EmailModel(
@@ -1180,6 +1226,16 @@ class EmailNotifier extends StateNotifier<EmailState> {
         date: DateTime.now(),
       ),
     );
+    final graceExpiry = DateTime.now().add(const Duration(seconds: 20));
+    final cleanId = MailRepository.cleanUid(emailId);
+    _unsnoozeGraceKeys[cleanId] = graceExpiry;
+    if (prev.id.isNotEmpty) {
+      _unsnoozeGraceKeys[prev.canonicalKey] = graceExpiry;
+      _snoozeGraceKeys.remove(prev.canonicalKey);
+    }
+    _snoozeGraceKeys.remove(cleanId);
+
+    print('[PROVIDER UNSNOOZE] Optimistically moving id=$emailId back to Inbox');
     _updateLocal(emailId, (e) {
       final folders = Set<String>.from(e.memberOfFolders)
         ..remove('Snoozed')
@@ -1195,13 +1251,19 @@ class EmailNotifier extends StateNotifier<EmailState> {
       );
     });
     try {
-      await MailRepository.unsnoozeEmail(emailId);
-      loadFolder('Snoozed', background: true);
-      loadFolder('Inbox', background: true);
-    } catch (_) {
+      await MailRepository.unsnoozeEmail(emailId, folder: folder);
+      print('[PROVIDER UNSNOOZE SUCCESS] Server confirmed unsnooze for id=$emailId');
+      forceRefreshFolder('Snoozed');
+      forceRefreshFolder('Inbox');
+      return true;
+    } catch (err) {
+      print('[PROVIDER UNSNOOZE ERROR] Failed to unsnooze id=$emailId: $err — rolling back');
+      _unsnoozeGraceKeys.remove(cleanId);
       if (prev.id.isNotEmpty) {
+        _unsnoozeGraceKeys.remove(prev.canonicalKey);
         _updateLocal(emailId, (_) => prev);
       }
+      return false;
     }
   }
 
@@ -1412,6 +1474,52 @@ class EmailNotifier extends StateNotifier<EmailState> {
   }
 
   // ── Private helpers ──────────────────────────────────────────────────────
+
+  void _clearStaleSnoozedEntries(
+    Map<String, EmailModel> merged,
+    List<EmailModel> fetched,
+  ) {
+    final fetchedKeys = fetched.map((e) => e.canonicalKey).toSet();
+    for (final entry in merged.entries) {
+      if (!fetchedKeys.contains(entry.key)) {
+        final e = entry.value;
+        if (_hasActiveGrace(_snoozeGraceKeys, e)) continue;
+        if (e.isSnoozed || e.memberOfFolders.contains('Snoozed')) {
+          final newFolders = Set<String>.from(e.memberOfFolders)
+            ..remove('Snoozed');
+          merged[entry.key] = e.copyWith(
+            isSnoozed: false,
+            snoozeUntil: null,
+            memberOfFolders: newFolders,
+          );
+        }
+      }
+    }
+  }
+
+  bool _resolveMergedSnoozeState({
+    required String folder,
+    required EmailModel existing,
+    required EmailModel incoming,
+    required Set<String> updatedFolders,
+  }) {
+    if (_hasActiveGrace(_unsnoozeGraceKeys, existing)) {
+      updatedFolders.remove('Snoozed');
+      updatedFolders.add('Inbox');
+      return false;
+    }
+    final bool snoozed = folder == 'Snoozed' ||
+        _hasActiveGrace(_snoozeGraceKeys, existing) ||
+        existing.isSnoozed ||
+        incoming.isSnoozed;
+    if (snoozed) {
+      updatedFolders.add('Snoozed');
+      updatedFolders.remove('Inbox');
+    } else {
+      updatedFolders.remove('Snoozed');
+    }
+    return snoozed;
+  }
 
   void _updateLocal(String id, EmailModel Function(EmailModel) updater) {
     state = state.copyWith(

@@ -1135,6 +1135,38 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     final bool allSelectedRead =
         selectedEmails.isNotEmpty && selectedEmails.every((e) => e.isRead);
 
+    final bool isSnoozedSection =
+        effectiveFolder == 'Snoozed' ||
+        (selectedEmails.isNotEmpty &&
+            selectedEmails.every(
+              (e) => e.isSnoozed || e.memberOfFolders.contains('Snoozed'),
+            ));
+
+    Future<void> unsnoozeSelected() async {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      final ids = selectedIds.toList();
+      ref.read(appUiProvider.notifier).clearSelection();
+      final results = await Future.wait(
+        ids.map(
+          (id) => ref
+              .read(emailProvider.notifier)
+              .unsnoozeEmail(id, folder: effectiveFolder),
+        ),
+      );
+      final allOk = results.every((ok) => ok);
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(
+            allOk
+                ? (ids.length > 1
+                    ? '${ids.length} emails unsnoozed and moved to Inbox.'
+                    : 'Email unsnoozed and moved to Inbox.')
+                : 'Failed to unsnooze email. Please try again.',
+          ),
+        ),
+      );
+    }
+
     final Color iconColor = isDark ? Colors.white70 : const Color(0xFF475569);
 
     return Container(
@@ -1268,55 +1300,70 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
               constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
             ),
           ] else ...[
-            IconButton(
-              icon: Icon(Icons.push_pin_outlined, size: 18, color: iconColor),
-              tooltip: 'Pin / Star',
-              onPressed: () {
-                for (final id in selectedIds) {
-                  ref
-                      .read(emailProvider.notifier)
-                      .toggleStar(id, effectiveFolder);
-                }
-                ref.read(appUiProvider.notifier).clearSelection();
-              },
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-            ),
-            const SizedBox(width: 4),
-            IconButton(
-              icon: Icon(
-                isArchiveSection
-                    ? Icons.unarchive_outlined
-                    : Icons.archive_outlined,
-                size: 18,
-                color: iconColor,
+            if (isSnoozedSection) ...[
+              IconButton(
+                icon: const Icon(
+                  Icons.alarm_off_outlined,
+                  size: 19,
+                  color: Color(0xFF2563EB),
+                ),
+                tooltip: 'Unsnooze / Move to Inbox',
+                onPressed: unsnoozeSelected,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
               ),
-              tooltip: isArchiveSection ? 'Unarchive' : 'Archive',
-              onPressed: () {
-                for (final id in selectedIds) {
-                  if (isArchiveSection) {
-                    ref.read(emailProvider.notifier).unarchiveEmail(id);
-                  } else {
+              const SizedBox(width: 4),
+            ] else ...[
+              IconButton(
+                icon: Icon(Icons.push_pin_outlined, size: 18, color: iconColor),
+                tooltip: 'Pin / Star',
+                onPressed: () {
+                  for (final id in selectedIds) {
                     ref
                         .read(emailProvider.notifier)
-                        .archiveEmail(id, uiState.activeFolder);
+                        .toggleStar(id, effectiveFolder);
                   }
-                }
-                ref.read(appUiProvider.notifier).clearSelection();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      isArchiveSection
-                          ? 'Unarchived (Moved back to Inbox).'
-                          : 'Archived.',
+                  ref.read(appUiProvider.notifier).clearSelection();
+                },
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                icon: Icon(
+                  isArchiveSection
+                      ? Icons.unarchive_outlined
+                      : Icons.archive_outlined,
+                  size: 18,
+                  color: iconColor,
+                ),
+                tooltip: isArchiveSection ? 'Unarchive' : 'Archive',
+                onPressed: () {
+                  for (final id in selectedIds) {
+                    if (isArchiveSection) {
+                      ref.read(emailProvider.notifier).unarchiveEmail(id);
+                    } else {
+                      ref
+                          .read(emailProvider.notifier)
+                          .archiveEmail(id, uiState.activeFolder);
+                    }
+                  }
+                  ref.read(appUiProvider.notifier).clearSelection();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        isArchiveSection
+                            ? 'Unarchived (Moved back to Inbox).'
+                            : 'Archived.',
+                      ),
                     ),
-                  ),
-                );
-              },
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-            ),
-            const SizedBox(width: 4),
+                  );
+                },
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+              ),
+              const SizedBox(width: 4),
+            ],
             IconButton(
               icon: Icon(
                 Icons.report_gmailerrorred_outlined,
@@ -1416,12 +1463,17 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                     ref.read(emailProvider.notifier).restoreEmail(id);
                   }
                   ref.read(appUiProvider.notifier).clearSelection();
+                } else if (val == 'unsnooze') {
+                  unsnoozeSelected();
                 } else if (val == 'snooze') {
                   if (selectedIds.isNotEmpty) {
                     SnoozeSchedulerDialog.show(
                       context,
-                      emailId: selectedIds.first,
+                      emailIds: selectedIds.toList(),
                       emailSubject: '${selectedIds.length} emails selected',
+                      folder: effectiveFolder,
+                      onSnoozed: () =>
+                          ref.read(appUiProvider.notifier).clearSelection(),
                     );
                   }
                 } else if (val == 'label') {
@@ -1429,6 +1481,28 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                 }
               },
               itemBuilder: (_) => [
+                if (isSnoozedSection)
+                  const PopupMenuItem<String>(
+                    value: 'unsnooze',
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.alarm_off_outlined,
+                          size: 18,
+                          color: Color(0xFF2563EB),
+                        ),
+                        SizedBox(width: 10),
+                        Text(
+                          'Unsnooze / Move to Inbox',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF2563EB),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 if (isTrashSection)
                   const PopupMenuItem<String>(
                     value: 'restore',
@@ -1761,6 +1835,14 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (effectiveFolder == 'Snoozed') ...[
+                  const Icon(
+                    Icons.access_time_rounded,
+                    size: 18,
+                    color: Color(0xFF195BAC),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 Flexible(
                   child: Text(
                     sectionTitle,
@@ -1952,6 +2034,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             .where(
               (e) =>
                   !e.isRead &&
+                  !e.isSnoozed &&
+                  !e.memberOfFolders.contains('Snoozed') &&
                   !e.isTrash &&
                   !e.memberOfFolders.contains('Trash'),
             )

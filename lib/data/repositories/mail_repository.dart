@@ -731,21 +731,121 @@ class MailRepository {
 
   // ── Snooze ────────────────────────────────────────────────────────────────
 
+  static String _normalizeSnoozeFolder(String folder) {
+    final f = folder.trim();
+    if (f.isEmpty) return 'INBOX';
+    switch (f.toLowerCase()) {
+      case 'inbox':
+      case 'all mail':
+      case 'all-mail':
+      case 'all inboxes':
+      case 'unread':
+      case 'important':
+      case 'starred':
+      case 'snoozed':
+        return 'INBOX';
+      case 'drafts':
+        return 'Draft';
+      default:
+        return f;
+    }
+  }
+
   static Future<void> snoozeEmail(
     String uid,
     DateTime wakeUpAt,
     String folder,
   ) async {
     final cleanId = cleanUid(uid);
-    await ApiClient.post(
-      '/api/mail/snooze/$cleanId',
-      queryParams: {'wakeUpAt': wakeUpAt.toIso8601String()},
+    final normalizedFolder = _normalizeSnoozeFolder(folder);
+    final utcIso = wakeUpAt.toUtc().toIso8601String();
+    print(
+      '[SNOOZE REQUEST] POST /api/mail/snooze/$cleanId '
+      'wakeUpAt=$utcIso folder=$normalizedFolder (rawFolder="$folder")',
     );
+    try {
+      await ApiClient.post(
+        '/api/mail/snooze/$cleanId',
+        queryParams: {
+          'wakeUpAt': utcIso,
+          'folder': normalizedFolder,
+        },
+      );
+      print(
+        '[SNOOZE SUCCESS] uid=$cleanId wakeUpAt=$utcIso folder=$normalizedFolder',
+      );
+    } catch (e1) {
+      print(
+        '[SNOOZE PRIMARY FAILED] uid=$cleanId error=$e1 — trying snoozeUntil payload',
+      );
+      try {
+        await ApiClient.post(
+          '/api/mail/snooze/$cleanId',
+          queryParams: {
+            'snoozeUntil': utcIso,
+            'folder': normalizedFolder,
+          },
+          body: {'snoozeUntil': utcIso},
+        );
+        print(
+          '[SNOOZE FALLBACK SUCCESS] uid=$cleanId snoozeUntil=$utcIso folder=$normalizedFolder',
+        );
+      } catch (e2) {
+        print('[SNOOZE ERROR] uid=$cleanId all attempts failed: $e2');
+        rethrow;
+      }
+    }
   }
 
-  static Future<void> unsnoozeEmail(String uid) async {
+  static Future<void> unsnoozeEmail(
+    String uid, {
+    String folder = 'INBOX',
+  }) async {
     final cleanId = cleanUid(uid);
-    await ApiClient.post('/api/mail/unsnooze/$cleanId');
+    final normalizedFolder = _normalizeSnoozeFolder(folder);
+    print(
+      '[UNSNOOZE REQUEST] POST /api/mail/unsnooze/$cleanId folder=$normalizedFolder',
+    );
+    try {
+      await ApiClient.post(
+        '/api/mail/unsnooze/$cleanId',
+        queryParams: {'folder': normalizedFolder},
+      );
+      print(
+        '[UNSNOOZE SUCCESS] POST /api/mail/unsnooze/$cleanId?folder=$normalizedFolder',
+      );
+    } catch (e1) {
+      print(
+        '[UNSNOOZE CANDIDATE 1 FAILED] uid=$cleanId error=$e1 — trying bare /api/mail/unsnooze/$cleanId',
+      );
+      try {
+        await ApiClient.post('/api/mail/unsnooze/$cleanId');
+        print('[UNSNOOZE SUCCESS] POST /api/mail/unsnooze/$cleanId');
+      } catch (e2) {
+        print(
+          '[UNSNOOZE CANDIDATE 2 FAILED] uid=$cleanId error=$e2 — trying past wakeUpAt fallback',
+        );
+        final pastUtcIso = DateTime.now()
+            .toUtc()
+            .subtract(const Duration(minutes: 1))
+            .toIso8601String();
+        try {
+          await ApiClient.post(
+            '/api/mail/snooze/$cleanId',
+            queryParams: {
+              'wakeUpAt': pastUtcIso,
+              'folder': normalizedFolder,
+            },
+          );
+          print(
+            '[UNSNOOZE FALLBACK SUCCESS] Past wakeUpAt=$pastUtcIso accepted for uid=$cleanId',
+          );
+        } catch (e3) {
+          print('[UNSNOOZE ERROR] uid=$cleanId all attempts failed: $e3');
+          rethrow;
+        }
+      }
+    }
   }
 
   // ── Labels ────────────────────────────────────────────────────────────────

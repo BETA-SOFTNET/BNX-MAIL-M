@@ -496,7 +496,20 @@ class EmailModel {
         json['wakeUpAt'] ??
         json['snooze_until'];
     if (rawSnooze != null) {
-      snoozeUntil = DateTime.tryParse(rawSnooze.toString());
+      if (rawSnooze is num) {
+        final ms = rawSnooze < 100000000000
+            ? (rawSnooze * 1000).toInt()
+            : rawSnooze.toInt();
+        snoozeUntil = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true).toLocal();
+      } else {
+        var s = rawSnooze.toString().trim();
+        if (RegExp(
+          r'^\d{4}-\d{2}-\d{2}[\sT]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$',
+        ).hasMatch(s)) {
+          s = '${s.replaceAll(' ', 'T')}Z';
+        }
+        snoozeUntil = DateTime.tryParse(s)?.toLocal();
+      }
     }
 
     // ── ID (must be non-empty & unique across all folders) ────────────────
@@ -545,7 +558,8 @@ class EmailModel {
       attachments: attachments,
       snoozeUntil: snoozeUntil,
       memberOfFolders: {
-        folder,
+        if (!(folder == 'Inbox' && isSnoozed)) folder,
+        if (isSnoozed || folder == 'Snoozed') 'Snoozed',
         if (isStarred || folder == 'Starred') 'Starred',
         if (isDraft && !isTrash) 'Draft',
         if (isSent && !isTrash) 'Sent',

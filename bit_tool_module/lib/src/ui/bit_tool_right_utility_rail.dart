@@ -9,7 +9,8 @@ import 'keyboard/keyboard_screen.dart';
 
 final macosBetaAppsVisibleProvider = StateProvider<bool>((ref) => true);
 typedef BitToolNavCallback = void Function(String target);
-final bitToolNavigationCallbackProvider = StateProvider<BitToolNavCallback?>((ref) => null);
+final bitToolNavigationCallbackProvider =
+    StateProvider<BitToolNavCallback?>((ref) => null);
 
 typedef MacOSRightUtilityRail = BitToolRightUtilityRail;
 
@@ -17,13 +18,16 @@ class BitToolRightUtilityRail extends ConsumerStatefulWidget {
   const BitToolRightUtilityRail({super.key});
 
   @override
-  ConsumerState<BitToolRightUtilityRail> createState() => _BitToolRightUtilityRailState();
+  ConsumerState<BitToolRightUtilityRail> createState() =>
+      _BitToolRightUtilityRailState();
 }
 
-class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRail> {
+class _BitToolRightUtilityRailState
+    extends ConsumerState<BitToolRightUtilityRail> {
   // Currently open panel: null, 'beta', 'calculator', 'calendar', 'notes', 'contacts', 'weather', 'notifications', 'keyboard'
   String? _activeTool;
-  int _betaTab = 1; // 0 = FAVORITES, 1 = RECENT (RECENT active by default matching web)
+  int _betaTab =
+      1; // 0 = FAVORITES, 1 = RECENT (RECENT active by default matching web)
   int _betaBaseType = 0; // 0 = PUBLIC, 1 = BUSINESS
   bool _isEditingPins = false;
   final Set<String> _pinnedTools = {
@@ -45,7 +49,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
   final TextEditingController _calTitleCtrl = TextEditingController();
   final TextEditingController _calDescCtrl = TextEditingController();
   final TextEditingController _calReminderTitleCtrl = TextEditingController();
-  final TextEditingController _calReminderTimeCtrl = TextEditingController(text: '10:00 AM');
+  final TextEditingController _calReminderTimeCtrl =
+      TextEditingController(text: '10:00 AM');
   TimeOfDay _calStartTime = const TimeOfDay(hour: 9, minute: 0);
   TimeOfDay _calEndTime = const TimeOfDay(hour: 10, minute: 0);
   bool _calHasStartTime = false;
@@ -53,7 +58,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
   String _calSelectedCategoryId = 'general';
 
   // Contact form controllers
-  final TextEditingController _contactSearchController = TextEditingController();
+  final TextEditingController _contactSearchController =
+      TextEditingController();
   final TextEditingController _contactNameCtrl = TextEditingController();
   final TextEditingController _contactEmailCtrl = TextEditingController();
   final TextEditingController _contactPhoneCtrl = TextEditingController();
@@ -80,7 +86,7 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
   final TextEditingController _keyboardTextController = TextEditingController();
   bool _isKeyboardShift = false;
   bool _isKeyboardSymbols = false;
-  bool _isKeyboardEmoji = false;
+  final bool _isKeyboardEmoji = false;
   int _keyboardKeystrokes = 0;
 
   @override
@@ -161,7 +167,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                   color: const Color(0xFFEFF6FF),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(LucideIcons.globe, size: 16, color: Color(0xFF3B82F6)),
+                child: const Icon(LucideIcons.globe,
+                    size: 16, color: Color(0xFF3B82F6)),
               ),
             );
           },
@@ -246,7 +253,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                       child: Container(
                         color: Colors.black.withValues(alpha: 0.35),
                         alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 14),
                         child: SingleChildScrollView(
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
@@ -300,7 +308,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                   physics: const BouncingScrollPhysics(),
                   child: Column(
                     children: [
-                      if (_isEditingPins || _pinnedTools.contains('calendar')) ...[
+                      if (_isEditingPins ||
+                          _pinnedTools.contains('calendar')) ...[
                         _buildRailBoxBtn(
                           tool: 'calendar',
                           icon: LucideIcons.calendar,
@@ -312,7 +321,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                         ),
                         const SizedBox(height: 10),
                       ],
-                      if (_isEditingPins || _pinnedTools.contains('calculator')) ...[
+                      if (_isEditingPins ||
+                          _pinnedTools.contains('calculator')) ...[
                         _buildRailBoxBtn(
                           tool: 'calculator',
                           icon: LucideIcons.calculator,
@@ -324,7 +334,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                         ),
                         const SizedBox(height: 10),
                       ],
-                      if (_isEditingPins || _pinnedTools.contains('contacts')) ...[
+                      if (_isEditingPins ||
+                          _pinnedTools.contains('contacts')) ...[
                         _buildRailBoxBtn(
                           tool: 'contacts',
                           icon: LucideIcons.users,
@@ -348,7 +359,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                         ),
                         const SizedBox(height: 10),
                       ],
-                      if (_isEditingPins || _pinnedTools.contains('keyboard')) ...[
+                      if (_isEditingPins ||
+                          _pinnedTools.contains('keyboard')) ...[
                         _buildRailBoxBtn(
                           tool: 'keyboard',
                           icon: LucideIcons.keyboard,
@@ -360,7 +372,6 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                         ),
                         const SizedBox(height: 10),
                       ],
-
                       if (_isEditingPins)
                         Tooltip(
                           message: 'Finish Editing Pins',
@@ -375,7 +386,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                                 shape: BoxShape.circle,
                               ),
                               alignment: Alignment.center,
-                              child: const Icon(Icons.check, color: Colors.white, size: 18),
+                              child: const Icon(Icons.check,
+                                  color: Colors.white, size: 18),
                             ),
                           ),
                         )
@@ -391,10 +403,12 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                               decoration: BoxDecoration(
                                 color: Colors.white,
                                 shape: BoxShape.circle,
-                                border: Border.all(color: const Color(0xFFCBD5E1), width: 1.2),
+                                border: Border.all(
+                                    color: const Color(0xFFCBD5E1), width: 1.2),
                               ),
                               alignment: Alignment.center,
-                              child: const Icon(LucideIcons.plus, color: Color(0xFF64748B), size: 17),
+                              child: const Icon(LucideIcons.plus,
+                                  color: Color(0xFF64748B), size: 17),
                             ),
                           ),
                         ),
@@ -462,7 +476,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               color: Colors.white,
               shape: BoxShape.circle,
               border: Border.all(
-                color: isActive ? const Color(0xFF3B82F6) : const Color(0xFFE5E7EB),
+                color: isActive
+                    ? const Color(0xFF3B82F6)
+                    : const Color(0xFFE5E7EB),
                 width: isActive ? 1.8 : 1.2,
               ),
               boxShadow: isActive
@@ -534,10 +550,11 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
     final double opacity = _isEditingPins && !isPinned ? 0.45 : 1.0;
     final Color outerRingColor = _isEditingPins
         ? (isPinned ? iconColor : const Color(0xFFCBD5E1))
-        : (isActive ? iconColor : (borderColor ?? iconColor.withValues(alpha: 0.35)));
-    final double outerRingWidth = _isEditingPins
-        ? (isPinned ? 1.5 : 1.1)
-        : (isActive ? 1.8 : 1.1);
+        : (isActive
+            ? iconColor
+            : (borderColor ?? iconColor.withValues(alpha: 0.35)));
+    final double outerRingWidth =
+        _isEditingPins ? (isPinned ? 1.5 : 1.1) : (isActive ? 1.8 : 1.1);
 
     return Tooltip(
       message: _isEditingPins
@@ -588,13 +605,15 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                   top: -3,
                   right: -3,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                     decoration: BoxDecoration(
                       color: const Color(0xFFEF4444),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: Colors.white, width: 1.5),
                     ),
-                    constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                    constraints:
+                        const BoxConstraints(minWidth: 16, minHeight: 16),
                     alignment: Alignment.center,
                     child: Text(
                       badgeCount > 9 ? '9+' : '$badgeCount',
@@ -654,27 +673,32 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
         ? [
             _buildBaseAppTile(
               name: 'Cliks',
-              iconWidget: _buildLogoImage('cliks_logo.png', width: 28, height: 28),
+              iconWidget:
+                  _buildLogoImage('cliks_logo.png', width: 28, height: 28),
               onTap: () => _launchWebUrl('https://cliks.co.in'),
             ),
             _buildBaseAppTile(
               name: 'BNXmail',
-              iconWidget: _buildLogoImage('bnx_mail_logo.png', width: 28, height: 28),
+              iconWidget:
+                  _buildLogoImage('bnx_mail_logo.png', width: 28, height: 28),
               onTap: () => _launchWebUrl('https://mail.bnxmail.com'),
             ),
             _buildBaseAppTile(
               name: 'Bit-Tool',
-              iconWidget: _buildLogoImage('bit_tool_logo.png', width: 28, height: 28),
+              iconWidget:
+                  _buildLogoImage('bit_tool_logo.png', width: 28, height: 28),
               onTap: () => _toggleTool('calculator'),
             ),
             _buildBaseAppTile(
               name: 'B2Auth',
-              iconWidget: const Icon(LucideIcons.shieldCheck, color: Color(0xFF1E293B), size: 26),
+              iconWidget: const Icon(LucideIcons.shieldCheck,
+                  color: Color(0xFF1E293B), size: 26),
               onTap: () => _launchWebUrl('https://b2auth.com'),
             ),
             _buildBaseAppTile(
               name: 'CliksBusiness',
-              iconWidget: _buildLogoImage('cliks_business_img.png', width: 28, height: 28),
+              iconWidget: _buildLogoImage('cliks_business_img.png',
+                  width: 28, height: 28),
               onTap: () {
                 final nav = ref.read(bitToolNavigationCallbackProvider);
                 if (nav != null) nav('dashboard');
@@ -684,7 +708,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
         : [
             _buildBaseAppTile(
               name: 'CliksBusiness',
-              iconWidget: _buildLogoImage('cliks_business_img.png', width: 28, height: 28),
+              iconWidget: _buildLogoImage('cliks_business_img.png',
+                  width: 28, height: 28),
               onTap: () {
                 final nav = ref.read(bitToolNavigationCallbackProvider);
                 if (nav != null) nav('dashboard');
@@ -692,12 +717,14 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
             ),
             _buildBaseAppTile(
               name: 'BNXmail',
-              iconWidget: _buildLogoImage('bnx_mail_logo.png', width: 28, height: 28),
+              iconWidget:
+                  _buildLogoImage('bnx_mail_logo.png', width: 28, height: 28),
               onTap: () => _launchWebUrl('https://mail.bnxmail.com'),
             ),
             _buildBaseAppTile(
               name: 'Bit-Tool',
-              iconWidget: _buildLogoImage('bit_tool_logo.png', width: 28, height: 28),
+              iconWidget:
+                  _buildLogoImage('bit_tool_logo.png', width: 28, height: 28),
               onTap: () => _toggleTool('calculator'),
             ),
           ];
@@ -723,9 +750,11 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                 onTap: () => setState(() => _isEditingPins = !_isEditingPins),
                 borderRadius: BorderRadius.circular(16),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                   decoration: BoxDecoration(
-                    color: _isEditingPins ? const Color(0xFFEFF6FF) : Colors.white,
+                    color:
+                        _isEditingPins ? const Color(0xFFEFF6FF) : Colors.white,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
                       color: _isEditingPins
@@ -762,7 +791,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     border: Border.all(color: const Color(0xFFE5E7EB)),
                   ),
                   alignment: Alignment.center,
-                  child: const Icon(LucideIcons.x, size: 14, color: Color(0xFF6B7280)),
+                  child: const Icon(LucideIcons.x,
+                      size: 14, color: Color(0xFF6B7280)),
                 ),
               ),
             ],
@@ -793,7 +823,10 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         children: [
                           _buildBetaUnderlineTab('FAVORITES', 0),
-                          Container(width: 1, height: 14, color: const Color(0xFFE5E7EB)),
+                          Container(
+                              width: 1,
+                              height: 14,
+                              color: const Color(0xFFE5E7EB)),
                           _buildBetaUnderlineTab('RECENT', 1),
                         ],
                       ),
@@ -801,7 +834,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                       Container(
                         width: double.infinity,
                         constraints: const BoxConstraints(minHeight: 74),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 12),
                         decoration: BoxDecoration(
                           color: const Color(0xFFFAFAFA),
                           borderRadius: BorderRadius.circular(10),
@@ -864,7 +898,10 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                           ),
                         ),
                         const SizedBox(height: 2),
-                        Container(height: 2, width: 32, color: const Color(0xFF1E293B)),
+                        Container(
+                            height: 2,
+                            width: 32,
+                            color: const Color(0xFF1E293B)),
                       ],
                     ),
                     const Spacer(),
@@ -884,7 +921,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     ),
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 6),
-                      child: Text('|', style: TextStyle(color: Color(0xFFD1D5DB), fontSize: 11)),
+                      child: Text('|',
+                          style: TextStyle(
+                              color: Color(0xFFD1D5DB), fontSize: 11)),
                     ),
                     InkWell(
                       onTap: () => setState(() => _betaBaseType = 1),
@@ -924,10 +963,12 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFEDE9FE), width: 1.2),
+                        border: Border.all(
+                            color: const Color(0xFFEDE9FE), width: 1.2),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF7C3AED).withValues(alpha: 0.04),
+                            color:
+                                const Color(0xFF7C3AED).withValues(alpha: 0.04),
                             blurRadius: 10,
                             offset: const Offset(0, 4),
                           ),
@@ -937,11 +978,13 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 3),
                             decoration: BoxDecoration(
                               color: const Color(0xFFFAF5FF),
                               borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: const Color(0xFFE9D5FF)),
+                              border:
+                                  Border.all(color: const Color(0xFFE9D5FF)),
                             ),
                             child: const Text(
                               'BETA LABS RELEASE',
@@ -994,7 +1037,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                             ),
                           ],
                         ),
-                        child: _buildLogoImage('bnx_mail_logo.png', width: 18, height: 18),
+                        child: _buildLogoImage('bnx_mail_logo.png',
+                            width: 18, height: 18),
                       ),
                     ),
                   ],
@@ -1025,7 +1069,11 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
 
   Widget _buildRecentToolTile(String tool) {
     final (String label, IconData icon, Color color) = switch (tool) {
-      'calculator' => ('Calculator', LucideIcons.calculator, const Color(0xFF10B981)),
+      'calculator' => (
+          'Calculator',
+          LucideIcons.calculator,
+          const Color(0xFF10B981)
+        ),
       'calendar' => ('Calendar', LucideIcons.calendar, const Color(0xFFF59E0B)),
       'contacts' => ('Contacts', LucideIcons.users, const Color(0xFF2563EB)),
       'notes' => ('Notes', LucideIcons.fileText, const Color(0xFFEAB308)),
@@ -1055,7 +1103,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               fontSize: 11,
               fontWeight: FontWeight.w800,
               letterSpacing: 0.6,
-              color: isSelected ? const Color(0xFF059669) : const Color(0xFF6B7280),
+              color: isSelected
+                  ? const Color(0xFF059669)
+                  : const Color(0xFF6B7280),
             ),
           ),
           const SizedBox(height: 5),
@@ -1133,7 +1183,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
           'Calculator',
           LucideIcons.calculator,
           const Color(0xFF059669),
-          onRefresh: () => ref.read(bitToolCalculatorProvider.notifier).loadSessions(),
+          onRefresh: () =>
+              ref.read(bitToolCalculatorProvider.notifier).loadSessions(),
         ),
         Expanded(
           child: SingleChildScrollView(
@@ -1172,7 +1223,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               ),
               const Spacer(),
               IconButton(
-                icon: const Icon(LucideIcons.plus, size: 18, color: Color(0xFF2563EB)),
+                icon: const Icon(LucideIcons.plus,
+                    size: 18, color: Color(0xFF2563EB)),
                 onPressed: () => _showAddNewCalendarDialog(initialTab: 0),
                 tooltip: 'Add New',
                 padding: EdgeInsets.zero,
@@ -1180,7 +1232,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               ),
               const SizedBox(width: 8),
               IconButton(
-                icon: const Icon(LucideIcons.x, size: 18, color: Color(0xFF6B7280)),
+                icon: const Icon(LucideIcons.x,
+                    size: 18, color: Color(0xFF6B7280)),
                 onPressed: () {
                   setState(() => _activeTool = null);
                   ref.read(macosBetaAppsVisibleProvider.notifier).state = false;
@@ -1213,18 +1266,23 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                   style: const TextStyle(fontSize: 12),
                   decoration: InputDecoration(
                     hintText: 'Search events, reminders & notes...',
-                    hintStyle: const TextStyle(fontSize: 11.5, color: Color(0xFF9CA3AF)),
-                    prefixIcon: const Icon(LucideIcons.search, size: 14, color: Color(0xFF9CA3AF)),
+                    hintStyle: const TextStyle(
+                        fontSize: 11.5, color: Color(0xFF9CA3AF)),
+                    prefixIcon: const Icon(LucideIcons.search,
+                        size: 14, color: Color(0xFF9CA3AF)),
                     isDense: true,
                     filled: true,
                     fillColor: const Color(0xFFF9FAFB),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     suffixIcon: _calSearchCtrl.text.isNotEmpty
                         ? IconButton(
                             icon: const Icon(LucideIcons.x, size: 13),
                             onPressed: () {
                               _calSearchCtrl.clear();
-                              ref.read(bitToolCalendarProvider.notifier).searchCalendar('');
+                              ref
+                                  .read(bitToolCalendarProvider.notifier)
+                                  .searchCalendar('');
                             },
                           )
                         : null,
@@ -1237,11 +1295,14 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                       borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
                     ),
                   ),
-                  onSubmitted: (val) =>
-                      ref.read(bitToolCalendarProvider.notifier).searchCalendar(val),
+                  onSubmitted: (val) => ref
+                      .read(bitToolCalendarProvider.notifier)
+                      .searchCalendar(val),
                   onChanged: (val) {
                     if (val.trim().isEmpty) {
-                      ref.read(bitToolCalendarProvider.notifier).searchCalendar('');
+                      ref
+                          .read(bitToolCalendarProvider.notifier)
+                          .searchCalendar('');
                     }
                   },
                 ),
@@ -1282,7 +1343,10 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                   children: [
                     const Text(
                       'Reminders & Tasks',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF1F2937)),
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                          color: Color(0xFF1F2937)),
                     ),
                     TextButton.icon(
                       icon: const Icon(LucideIcons.plus, size: 12),
@@ -1316,12 +1380,17 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                   ...calendarState.reminders.map((r) {
                     return Container(
                       margin: const EdgeInsets.only(bottom: 6),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
                       decoration: BoxDecoration(
-                        color: r.isCompleted ? const Color(0xFFF3F4F6) : const Color(0xFFFEF3C7),
+                        color: r.isCompleted
+                            ? const Color(0xFFF3F4F6)
+                            : const Color(0xFFFEF3C7),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: r.isCompleted ? const Color(0xFFE5E7EB) : const Color(0xFFFDE68A),
+                          color: r.isCompleted
+                              ? const Color(0xFFE5E7EB)
+                              : const Color(0xFFFDE68A),
                         ),
                       ),
                       child: Row(
@@ -1331,9 +1400,13 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                                 .read(bitToolCalendarProvider.notifier)
                                 .toggleReminderComplete(r.id, r.isCompleted),
                             child: Icon(
-                              r.isCompleted ? LucideIcons.circleCheck : LucideIcons.circle,
+                              r.isCompleted
+                                  ? LucideIcons.circleCheck
+                                  : LucideIcons.circle,
                               size: 16,
-                              color: r.isCompleted ? const Color(0xFF10B981) : const Color(0xFFD97706),
+                              color: r.isCompleted
+                                  ? const Color(0xFF10B981)
+                                  : const Color(0xFFD97706),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -1346,26 +1419,33 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    decoration: r.isCompleted ? TextDecoration.lineThrough : null,
-                                    color: r.isCompleted ? const Color(0xFF9CA3AF) : const Color(0xFF1F2937),
+                                    decoration: r.isCompleted
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                    color: r.isCompleted
+                                        ? const Color(0xFF9CA3AF)
+                                        : const Color(0xFF1F2937),
                                   ),
                                 ),
                                 if (r.time.isNotEmpty)
                                   Text(
                                     r.time,
-                                    style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280)),
+                                    style: const TextStyle(
+                                        fontSize: 10, color: Color(0xFF6B7280)),
                                   ),
                               ],
                             ),
                           ),
                           IconButton(
-                            icon: const Icon(LucideIcons.trash2, size: 13, color: Color(0xFFEF4444)),
+                            icon: const Icon(LucideIcons.trash2,
+                                size: 13, color: Color(0xFFEF4444)),
                             onPressed: () => ref
                                 .read(bitToolCalendarProvider.notifier)
                                 .deleteReminder(r.id),
                             tooltip: 'Delete reminder',
                             padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                            constraints: const BoxConstraints(
+                                minWidth: 24, minHeight: 24),
                           ),
                         ],
                       ),
@@ -1375,12 +1455,16 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                 const SizedBox(height: 14),
                 const Text(
                   'Upcoming Deadlines & Events',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF1F2937)),
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      color: Color(0xFF1F2937)),
                 ),
                 const SizedBox(height: 8),
 
                 ...calendarState.events.map((ev) {
-                  final catColor = _parseColor(ev.category?.color, const Color(0xFF2563EB));
+                  final catColor =
+                      _parseColor(ev.category?.color, const Color(0xFF2563EB));
                   return _buildEventTile(
                     ev.title,
                     '${ev.startTime.day}/${ev.startTime.month} ${ev.startTime.hour}:${ev.startTime.minute.toString().padLeft(2, '0')}',
@@ -1423,22 +1507,29 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               Expanded(
                 child: Text(
                   title,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF1F2937)),
+                  style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF1F2937)),
                 ),
               ),
-              Text(date, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.bold)),
+              Text(date,
+                  style: TextStyle(
+                      fontSize: 11, color: color, fontWeight: FontWeight.bold)),
               if (onDelete != null) ...[
                 const SizedBox(width: 6),
                 InkWell(
                   onTap: onDelete,
-                  child: const Icon(LucideIcons.trash2, size: 12, color: Color(0xFFEF4444)),
+                  child: const Icon(LucideIcons.trash2,
+                      size: 12, color: Color(0xFFEF4444)),
                 ),
               ],
             ],
           ),
           if (description != null && description.isNotEmpty) ...[
             const SizedBox(height: 2),
-            Text(description, style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280))),
+            Text(description,
+                style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280))),
           ],
         ],
       ),
@@ -1510,7 +1601,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               ),
               const Spacer(),
               IconButton(
-                icon: const Icon(LucideIcons.x, size: 17, color: Color(0xFF6B7280)),
+                icon: const Icon(LucideIcons.x,
+                    size: 17, color: Color(0xFF6B7280)),
                 onPressed: () {
                   setState(() => _activeTool = null);
                   ref.read(macosBetaAppsVisibleProvider.notifier).state = false;
@@ -1558,7 +1650,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                       shape: BoxShape.circle,
                     ),
                     alignment: Alignment.center,
-                    child: const Icon(LucideIcons.plus, size: 15, color: Color(0xFF2563EB)),
+                    child: const Icon(LucideIcons.plus,
+                        size: 15, color: Color(0xFF2563EB)),
                   ),
                 ),
               ),
@@ -1574,12 +1667,15 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
             style: const TextStyle(fontSize: 12),
             decoration: InputDecoration(
               hintText: 'Search global contacts...',
-              hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
-              prefixIcon: const Icon(LucideIcons.search, size: 15, color: Color(0xFF9CA3AF)),
+              hintStyle:
+                  const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
+              prefixIcon: const Icon(LucideIcons.search,
+                  size: 15, color: Color(0xFF9CA3AF)),
               isDense: true,
               filled: true,
               fillColor: const Color(0xFFF9FAFB),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(24),
                 borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
@@ -1590,14 +1686,17 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(24),
-                borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.2),
+                borderSide:
+                    const BorderSide(color: Color(0xFF2563EB), width: 1.2),
               ),
               suffixIcon: _contactSearchController.text.isNotEmpty
                   ? IconButton(
                       icon: const Icon(LucideIcons.x, size: 14),
                       onPressed: () {
                         _contactSearchController.clear();
-                        ref.read(bitToolContactsProvider.notifier).setSearchQuery('');
+                        ref
+                            .read(bitToolContactsProvider.notifier)
+                            .setSearchQuery('');
                       },
                     )
                   : null,
@@ -1619,22 +1718,28 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(LucideIcons.users, size: 36, color: Color(0xFF9CA3AF)),
+                          const Icon(LucideIcons.users,
+                              size: 36, color: Color(0xFF9CA3AF)),
                           const SizedBox(height: 8),
                           const Text(
                             'No contacts found',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF6B7280)),
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF6B7280)),
                           ),
                           const SizedBox(height: 4),
                           TextButton(
                             onPressed: () => _showAddContactDialog(),
-                            child: const Text('Add your first contact', style: TextStyle(fontSize: 11)),
+                            child: const Text('Add your first contact',
+                                style: TextStyle(fontSize: 11)),
                           ),
                         ],
                       ),
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 6),
                       itemCount: contactsState.filteredContacts.length,
                       itemBuilder: (ctx, i) {
                         final c = contactsState.filteredContacts[i];
@@ -1667,7 +1772,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                                     ),
                                   ),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6, vertical: 2),
                                     decoration: BoxDecoration(
                                       color: const Color(0xFFEFF6FF),
                                       borderRadius: BorderRadius.circular(6),
@@ -1683,37 +1789,49 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                                   ),
                                   const SizedBox(width: 4),
                                   IconButton(
-                                    icon: const Icon(LucideIcons.pencil, size: 13, color: Color(0xFF6B7280)),
-                                    onPressed: () => _showAddContactDialog(contact: c),
+                                    icon: const Icon(LucideIcons.pencil,
+                                        size: 13, color: Color(0xFF6B7280)),
+                                    onPressed: () =>
+                                        _showAddContactDialog(contact: c),
                                     tooltip: 'Edit contact',
                                     padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                                    constraints: const BoxConstraints(
+                                        minWidth: 24, minHeight: 24),
                                   ),
                                   IconButton(
-                                    icon: const Icon(LucideIcons.trash2, size: 13, color: Color(0xFFEF4444)),
+                                    icon: const Icon(LucideIcons.trash2,
+                                        size: 13, color: Color(0xFFEF4444)),
                                     onPressed: () {
-                                      ref.read(bitToolContactsProvider.notifier).deleteContact(c.id);
+                                      ref
+                                          .read(
+                                              bitToolContactsProvider.notifier)
+                                          .deleteContact(c.id);
                                     },
                                     tooltip: 'Delete contact',
                                     padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                                    constraints: const BoxConstraints(
+                                        minWidth: 24, minHeight: 24),
                                   ),
                                 ],
                               ),
                               if (c.email.isNotEmpty) ...[
                                 const SizedBox(height: 6),
                                 InkWell(
-                                  onTap: () => _launchWebUrl('mailto:${c.email}'),
+                                  onTap: () =>
+                                      _launchWebUrl('mailto:${c.email}'),
                                   child: Row(
                                     children: [
-                                      const Icon(LucideIcons.mail, size: 12, color: Color(0xFF9CA3AF)),
+                                      const Icon(LucideIcons.mail,
+                                          size: 12, color: Color(0xFF9CA3AF)),
                                       const SizedBox(width: 6),
                                       Expanded(
                                         child: Text(
                                           c.email,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(fontSize: 11.5, color: Color(0xFF4B5563)),
+                                          style: const TextStyle(
+                                              fontSize: 11.5,
+                                              color: Color(0xFF4B5563)),
                                         ),
                                       ),
                                     ],
@@ -1724,31 +1842,38 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                                 const SizedBox(height: 4),
                                 Row(
                                   children: [
-                                    const Icon(LucideIcons.phone, size: 12, color: Color(0xFF9CA3AF)),
+                                    const Icon(LucideIcons.phone,
+                                        size: 12, color: Color(0xFF9CA3AF)),
                                     const SizedBox(width: 6),
                                     Expanded(
                                       child: Text(
                                         c.phone,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 11.5, color: Color(0xFF4B5563)),
+                                        style: const TextStyle(
+                                            fontSize: 11.5,
+                                            color: Color(0xFF4B5563)),
                                       ),
                                     ),
                                   ],
                                 ),
                               ],
-                              if (c.role.isNotEmpty || c.company.isNotEmpty) ...[
+                              if (c.role.isNotEmpty ||
+                                  c.company.isNotEmpty) ...[
                                 const SizedBox(height: 4),
                                 Row(
                                   children: [
-                                    const Icon(LucideIcons.building2, size: 12, color: Color(0xFF9CA3AF)),
+                                    const Icon(LucideIcons.building2,
+                                        size: 12, color: Color(0xFF9CA3AF)),
                                     const SizedBox(width: 6),
                                     Expanded(
                                       child: Text(
                                         c.role.isNotEmpty ? c.role : c.company,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 11.5, color: Color(0xFF4B5563)),
+                                        style: const TextStyle(
+                                            fontSize: 11.5,
+                                            color: Color(0xFF4B5563)),
                                       ),
                                     ),
                                   ],
@@ -1802,7 +1927,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(LucideIcons.x, size: 18, color: Color(0xFF6B7280)),
+                    icon: const Icon(LucideIcons.x,
+                        size: 18, color: Color(0xFF6B7280)),
                     onPressed: () => Navigator.pop(ctx),
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
@@ -1816,7 +1942,11 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('First Name *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+                        const Text('First Name *',
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF374151))),
                         const SizedBox(height: 6),
                         TextField(
                           controller: firstCtrl,
@@ -1824,8 +1954,12 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                           decoration: InputDecoration(
                             isDense: true,
                             hintText: 'First Name',
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide:
+                                    const BorderSide(color: Color(0xFFE2E8F0))),
                           ),
                         ),
                       ],
@@ -1836,7 +1970,11 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Last Name', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+                        const Text('Last Name',
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF374151))),
                         const SizedBox(height: 6),
                         TextField(
                           controller: lastCtrl,
@@ -1844,8 +1982,12 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                           decoration: InputDecoration(
                             isDense: true,
                             hintText: 'Last Name',
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide:
+                                    const BorderSide(color: Color(0xFFE2E8F0))),
                           ),
                         ),
                       ],
@@ -1854,7 +1996,11 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                 ],
               ),
               const SizedBox(height: 12),
-              const Text('Email Address *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+              const Text('Email Address *',
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF374151))),
               const SizedBox(height: 6),
               TextField(
                 controller: emailCtrl,
@@ -1862,12 +2008,19 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                 decoration: InputDecoration(
                   isDense: true,
                   hintText: 'user@example.com',
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                 ),
               ),
               const SizedBox(height: 12),
-              const Text('Phone Number', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+              const Text('Phone Number',
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF374151))),
               const SizedBox(height: 6),
               TextField(
                 controller: phoneCtrl,
@@ -1875,8 +2028,11 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                 decoration: InputDecoration(
                   isDense: true,
                   hintText: '+91 9876543210',
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1886,15 +2042,23 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Company', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+                        const Text('Company',
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF374151))),
                         const SizedBox(height: 6),
                         TextField(
                           controller: compCtrl,
                           style: const TextStyle(fontSize: 13),
                           decoration: InputDecoration(
                             isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide:
+                                    const BorderSide(color: Color(0xFFE2E8F0))),
                           ),
                         ),
                       ],
@@ -1905,7 +2069,11 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Role', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+                        const Text('Role',
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF374151))),
                         const SizedBox(height: 6),
                         TextField(
                           controller: roleCtrl,
@@ -1913,8 +2081,12 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                           decoration: InputDecoration(
                             isDense: true,
                             hintText: 'e.g. Supplier',
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide:
+                                    const BorderSide(color: Color(0xFFE2E8F0))),
                           ),
                         ),
                       ],
@@ -1928,22 +2100,29 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                 children: [
                   TextButton(
                     onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Cancel', style: TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w600)),
+                    child: const Text('Cancel',
+                        style: TextStyle(
+                            color: Color(0xFF6B7280),
+                            fontWeight: FontWeight.w600)),
                   ),
                   const SizedBox(width: 10),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF2563EB),
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 18, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
                       elevation: 0,
                     ),
                     onPressed: () {
                       final first = firstCtrl.text.trim();
                       if (first.isNotEmpty) {
                         if (isEdit) {
-                          ref.read(bitToolContactsProvider.notifier).updateContact(
+                          ref
+                              .read(bitToolContactsProvider.notifier)
+                              .updateContact(
                                 id: contact.id,
                                 firstName: first,
                                 lastName: lastCtrl.text.trim(),
@@ -2001,10 +2180,22 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
 
     // List of pastel themes to cycle through (Matching Image 5)
     final pastelThemes = [
-      {'bg': const Color(0xFFE6F9F0), 'border': const Color(0xFFA7F3D0)}, // Mint
-      {'bg': const Color(0xFFEBF5FF), 'border': const Color(0xFFBFDBFE)}, // Blue
-      {'bg': const Color(0xFFFFF8E1), 'border': const Color(0xFFFDE68A)}, // Yellow
-      {'bg': const Color(0xFFFFF3E0), 'border': const Color(0xFFFED7AA)}, // Peach
+      {
+        'bg': const Color(0xFFE6F9F0),
+        'border': const Color(0xFFA7F3D0)
+      }, // Mint
+      {
+        'bg': const Color(0xFFEBF5FF),
+        'border': const Color(0xFFBFDBFE)
+      }, // Blue
+      {
+        'bg': const Color(0xFFFFF8E1),
+        'border': const Color(0xFFFDE68A)
+      }, // Yellow
+      {
+        'bg': const Color(0xFFFFF3E0),
+        'border': const Color(0xFFFED7AA)
+      }, // Peach
     ];
 
     return Column(
@@ -2025,7 +2216,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               ),
               const Spacer(),
               IconButton(
-                icon: const Icon(LucideIcons.x, size: 18, color: Color(0xFF6B7280)),
+                icon: const Icon(LucideIcons.x,
+                    size: 18, color: Color(0xFF6B7280)),
                 onPressed: () {
                   setState(() => _activeTool = null);
                   ref.read(macosBetaAppsVisibleProvider.notifier).state = false;
@@ -2058,7 +2250,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                 onTap: () => _showAddNoteDialog(),
                 borderRadius: BorderRadius.circular(20),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
                     color: const Color(0xFF2563EB),
                     borderRadius: BorderRadius.circular(20),
@@ -2110,27 +2303,35 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(LucideIcons.fileText, size: 36, color: Color(0xFF9CA3AF)),
+                          const Icon(LucideIcons.fileText,
+                              size: 36, color: Color(0xFF9CA3AF)),
                           const SizedBox(height: 8),
                           const Text(
                             'No notes created yet',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF6B7280)),
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF6B7280)),
                           ),
                           const SizedBox(height: 4),
                           TextButton(
                             onPressed: () => _showAddNoteDialog(),
-                            child: const Text('Add your first note', style: TextStyle(fontSize: 11)),
+                            child: const Text('Add your first note',
+                                style: TextStyle(fontSize: 11)),
                           ),
                         ],
                       ),
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 6),
                       itemCount: notesState.notes.length,
                       itemBuilder: (ctx, i) {
                         final n = notesState.notes[i];
                         final theme = pastelThemes[i % pastelThemes.length];
-                        final cardBg = n.color.isNotEmpty ? _parseColor(n.color, theme['bg']!) : theme['bg']!;
+                        final cardBg = n.color.isNotEmpty
+                            ? _parseColor(n.color, theme['bg']!)
+                            : theme['bg']!;
                         final cardBorder = theme['border']!;
 
                         return Container(
@@ -2149,7 +2350,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      n.title.isNotEmpty ? n.title : 'Quick Note',
+                                      n.title.isNotEmpty
+                                          ? n.title
+                                          : 'Quick Note',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
@@ -2162,7 +2365,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                                   Icon(
                                     LucideIcons.pin,
                                     size: 14,
-                                    color: n.isPinned ? const Color(0xFF2563EB) : const Color(0xFF9CA3AF),
+                                    color: n.isPinned
+                                        ? const Color(0xFF2563EB)
+                                        : const Color(0xFF9CA3AF),
                                   ),
                                 ],
                               ),
@@ -2185,11 +2390,13 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                               Row(
                                 children: [
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6, vertical: 2),
                                     decoration: BoxDecoration(
                                       color: Colors.white,
                                       borderRadius: BorderRadius.circular(4),
-                                      border: Border.all(color: const Color(0xFFE5E7EB)),
+                                      border: Border.all(
+                                          color: const Color(0xFFE5E7EB)),
                                     ),
                                     child: const Text(
                                       'BNX MAIL',
@@ -2206,17 +2413,21 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                                     onTap: () => _showEditNoteDialog(n),
                                     child: const Padding(
                                       padding: EdgeInsets.all(4),
-                                      child: Icon(LucideIcons.pencil, size: 14, color: Color(0xFF6B7280)),
+                                      child: Icon(LucideIcons.pencil,
+                                          size: 14, color: Color(0xFF6B7280)),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
                                   InkWell(
                                     onTap: () {
-                                      ref.read(bitToolNotesProvider.notifier).deleteNote(n.id);
+                                      ref
+                                          .read(bitToolNotesProvider.notifier)
+                                          .deleteNote(n.id);
                                     },
                                     child: const Padding(
                                       padding: EdgeInsets.all(4),
-                                      child: Icon(LucideIcons.trash2, size: 14, color: Color(0xFFEF4444)),
+                                      child: Icon(LucideIcons.trash2,
+                                          size: 14, color: Color(0xFFEF4444)),
                                     ),
                                   ),
                                 ],
@@ -2232,12 +2443,14 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
   }
 
   void _showAddNoteDialog() => _openNoteModal(isEdit: false);
-  void _showEditNoteDialog(NoteModel note) => _openNoteModal(isEdit: true, note: note);
+  void _showEditNoteDialog(NoteModel note) =>
+      _openNoteModal(isEdit: true, note: note);
 
   void _openNoteModal({required bool isEdit, NoteModel? note}) {
     final titleCtrl = TextEditingController(text: note?.title ?? '');
     final contentCtrl = TextEditingController(text: note?.content ?? '');
-    String modalColor = (note?.color.isNotEmpty ?? false) ? note!.color : '#FED7D7';
+    String modalColor =
+        (note?.color.isNotEmpty ?? false) ? note!.color : '#FED7D7';
     bool modalPinned = note?.isPinned ?? false;
 
     showDialog(
@@ -2247,7 +2460,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
         builder: (context, setModalState) {
           final bgColor = _parseColor(modalColor, const Color(0xFFFED7D7));
           return Dialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             backgroundColor: bgColor,
             child: Container(
               width: 460,
@@ -2268,7 +2482,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(LucideIcons.x, size: 18, color: Color(0xFF6B7280)),
+                        icon: const Icon(LucideIcons.x,
+                            size: 18, color: Color(0xFF6B7280)),
                         onPressed: () => Navigator.pop(ctx),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
@@ -2285,7 +2500,10 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     ),
                     decoration: const InputDecoration(
                       hintText: 'Title',
-                      hintStyle: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: Color(0xFF9CA3AF)),
+                      hintStyle: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF9CA3AF)),
                       border: InputBorder.none,
                       isDense: true,
                       contentPadding: EdgeInsets.zero,
@@ -2296,10 +2514,12 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     controller: contentCtrl,
                     maxLines: 4,
                     minLines: 3,
-                    style: const TextStyle(fontSize: 13, color: Color(0xFF374151)),
+                    style:
+                        const TextStyle(fontSize: 13, color: Color(0xFF374151)),
                     decoration: const InputDecoration(
                       hintText: 'Take a note...',
-                      hintStyle: TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
+                      hintStyle:
+                          TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
                       border: InputBorder.none,
                       isDense: true,
                       contentPadding: EdgeInsets.zero,
@@ -2330,7 +2550,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                               color: c,
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: isSelected ? const Color(0xFF2563EB) : const Color(0xFFD1D5DB),
+                                color: isSelected
+                                    ? const Color(0xFF2563EB)
+                                    : const Color(0xFFD1D5DB),
                                 width: isSelected ? 2.5 : 1,
                               ),
                             ),
@@ -2339,13 +2561,18 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                       }),
                       const Spacer(),
                       InkWell(
-                        onTap: () => setModalState(() => modalPinned = !modalPinned),
+                        onTap: () =>
+                            setModalState(() => modalPinned = !modalPinned),
                         child: Row(
                           children: [
                             Icon(
-                              modalPinned ? LucideIcons.pin : LucideIcons.pinOff,
+                              modalPinned
+                                  ? LucideIcons.pin
+                                  : LucideIcons.pinOff,
                               size: 14,
-                              color: modalPinned ? const Color(0xFF2563EB) : const Color(0xFF9CA3AF),
+                              color: modalPinned
+                                  ? const Color(0xFF2563EB)
+                                  : const Color(0xFF9CA3AF),
                             ),
                             const SizedBox(width: 4),
                             Text(
@@ -2353,7 +2580,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
-                                color: modalPinned ? const Color(0xFF2563EB) : const Color(0xFF9CA3AF),
+                                color: modalPinned
+                                    ? const Color(0xFF2563EB)
+                                    : const Color(0xFF9CA3AF),
                               ),
                             ),
                           ],
@@ -2367,42 +2596,61 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     children: [
                       TextButton(
                         onPressed: () => Navigator.pop(ctx),
-                        child: const Text('Cancel', style: TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w600)),
+                        child: const Text('Cancel',
+                            style: TextStyle(
+                                color: Color(0xFF6B7280),
+                                fontWeight: FontWeight.w600)),
                       ),
                       const SizedBox(width: 10),
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF2563EB),
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 18, vertical: 10),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
                           elevation: 0,
                         ),
                         onPressed: () {
                           final text = contentCtrl.text.trim();
                           if (text.isNotEmpty) {
                             if (isEdit && note != null) {
-                              ref.read(bitToolNotesProvider.notifier).updateNote(
+                              ref
+                                  .read(bitToolNotesProvider.notifier)
+                                  .updateNote(
                                     id: note.id,
-                                    title: titleCtrl.text.trim().isNotEmpty ? titleCtrl.text.trim() : 'Quick Note',
+                                    title: titleCtrl.text.trim().isNotEmpty
+                                        ? titleCtrl.text.trim()
+                                        : 'Quick Note',
                                     content: text,
                                     color: modalColor,
                                     isPinned: modalPinned,
                                   );
-                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Note updated')));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                      content: Text('Note updated')));
                             } else {
-                              ref.read(bitToolNotesProvider.notifier).createNote(
-                                    title: titleCtrl.text.trim().isNotEmpty ? titleCtrl.text.trim() : 'Quick Note',
+                              ref
+                                  .read(bitToolNotesProvider.notifier)
+                                  .createNote(
+                                    title: titleCtrl.text.trim().isNotEmpty
+                                        ? titleCtrl.text.trim()
+                                        : 'Quick Note',
                                     content: text,
                                     color: modalColor,
                                     isPinned: modalPinned,
                                   );
-                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Note saved to My Notes')));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                      content: Text('Note saved to My Notes')));
                             }
                             Navigator.pop(ctx);
                           }
                         },
-                        child: Text(isEdit ? 'Save Changes' : 'Save Note', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        child: Text(isEdit ? 'Save Changes' : 'Save Note',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w700)),
                       ),
                     ],
                   ),
@@ -2457,7 +2705,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               ),
               const Spacer(),
               IconButton(
-                icon: const Icon(LucideIcons.x, size: 18, color: Color(0xFF6B7280)),
+                icon: const Icon(LucideIcons.x,
+                    size: 18, color: Color(0xFF6B7280)),
                 onPressed: () => setState(() => _inPanelOverlay = null),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
@@ -2493,21 +2742,37 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
           ),
           const SizedBox(height: 16),
           if (_calendarAddTab == 0) ...[
-            const Text('Title *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+            const Text('Title *',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF374151))),
             const SizedBox(height: 6),
             TextField(
               controller: _calTitleCtrl,
               style: const TextStyle(fontSize: 13),
               decoration: InputDecoration(
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5)),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide:
+                        const BorderSide(color: Color(0xFF2563EB), width: 1.5)),
               ),
             ),
             const SizedBox(height: 12),
-            const Text('Description', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+            const Text('Description',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF374151))),
             const SizedBox(height: 6),
             TextField(
               controller: _calDescCtrl,
@@ -2516,40 +2781,61 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               style: const TextStyle(fontSize: 13),
               decoration: InputDecoration(
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5)),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide:
+                        const BorderSide(color: Color(0xFF2563EB), width: 1.5)),
               ),
             ),
             const SizedBox(height: 12),
             Builder(
               builder: (context) {
-                final categories = ref.watch(bitToolCalendarProvider).categories;
+                final categories =
+                    ref.watch(bitToolCalendarProvider).categories;
                 final items = <DropdownMenuItem<String>>[
-                  const DropdownMenuItem(value: 'general', child: Text('General')),
+                  const DropdownMenuItem(
+                      value: 'general', child: Text('General')),
                   ...categories
                       .where((c) => c.id != 'general' && c.id.isNotEmpty)
-                      .map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))),
+                      .map((c) =>
+                          DropdownMenuItem(value: c.id, child: Text(c.name))),
                 ];
-                final selectedVal = items.any((i) => i.value == _calSelectedCategoryId)
-                    ? _calSelectedCategoryId
-                    : 'general';
+                final selectedVal =
+                    items.any((i) => i.value == _calSelectedCategoryId)
+                        ? _calSelectedCategoryId
+                        : 'general';
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Category', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+                    const Text('Category',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF374151))),
                     const SizedBox(height: 6),
                     DropdownButtonFormField<String>(
                       initialValue: selectedVal,
                       isDense: true,
                       decoration: InputDecoration(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide:
+                                const BorderSide(color: Color(0xFFE2E8F0))),
                       ),
                       items: items,
                       onChanged: (v) {
-                        if (v != null) setState(() => _calSelectedCategoryId = v);
+                        if (v != null)
+                          setState(() => _calSelectedCategoryId = v);
                       },
                     ),
                     const SizedBox(height: 12),
@@ -2563,11 +2849,16 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Start Time', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+                      const Text('Start Time',
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF374151))),
                       const SizedBox(height: 6),
                       InkWell(
                         onTap: () async {
-                          final p = await showTimePicker(context: context, initialTime: _calStartTime);
+                          final p = await showTimePicker(
+                              context: context, initialTime: _calStartTime);
                           if (p != null) {
                             setState(() {
                               _calStartTime = p;
@@ -2577,7 +2868,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                         },
                         borderRadius: BorderRadius.circular(8),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 9),
                           decoration: BoxDecoration(
                             border: Border.all(color: const Color(0xFFE2E8F0)),
                             borderRadius: BorderRadius.circular(8),
@@ -2585,14 +2877,19 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                           child: Row(
                             children: [
                               Text(
-                                _calHasStartTime ? _calStartTime.format(context) : '--:-- --',
+                                _calHasStartTime
+                                    ? _calStartTime.format(context)
+                                    : '--:-- --',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: _calHasStartTime ? const Color(0xFF111827) : const Color(0xFF9CA3AF),
+                                  color: _calHasStartTime
+                                      ? const Color(0xFF111827)
+                                      : const Color(0xFF9CA3AF),
                                 ),
                               ),
                               const Spacer(),
-                              const Icon(LucideIcons.clock, size: 13, color: Color(0xFF64748B)),
+                              const Icon(LucideIcons.clock,
+                                  size: 13, color: Color(0xFF64748B)),
                             ],
                           ),
                         ),
@@ -2605,11 +2902,16 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('End Time', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+                      const Text('End Time',
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF374151))),
                       const SizedBox(height: 6),
                       InkWell(
                         onTap: () async {
-                          final p = await showTimePicker(context: context, initialTime: _calEndTime);
+                          final p = await showTimePicker(
+                              context: context, initialTime: _calEndTime);
                           if (p != null) {
                             setState(() {
                               _calEndTime = p;
@@ -2619,7 +2921,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                         },
                         borderRadius: BorderRadius.circular(8),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 9),
                           decoration: BoxDecoration(
                             border: Border.all(color: const Color(0xFFE2E8F0)),
                             borderRadius: BorderRadius.circular(8),
@@ -2627,14 +2930,19 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                           child: Row(
                             children: [
                               Text(
-                                _calHasEndTime ? _calEndTime.format(context) : '--:-- --',
+                                _calHasEndTime
+                                    ? _calEndTime.format(context)
+                                    : '--:-- --',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: _calHasEndTime ? const Color(0xFF111827) : const Color(0xFF9CA3AF),
+                                  color: _calHasEndTime
+                                      ? const Color(0xFF111827)
+                                      : const Color(0xFF9CA3AF),
                                 ),
                               ),
                               const Spacer(),
-                              const Icon(LucideIcons.clock, size: 13, color: Color(0xFF64748B)),
+                              const Icon(LucideIcons.clock,
+                                  size: 13, color: Color(0xFF64748B)),
                             ],
                           ),
                         ),
@@ -2652,7 +2960,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF2563EB),
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
                   elevation: 0,
                 ),
                 onPressed: () {
@@ -2685,23 +2994,36 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     );
                   }
                 },
-                child: const Text('Save event', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                child: const Text('Save event',
+                    style:
+                        TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
               ),
             ),
           ] else if (_calendarAddTab == 1) ...[
-            const Text('Title *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+            const Text('Title *',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF374151))),
             const SizedBox(height: 6),
             TextField(
               controller: _noteTitleCtrl,
               style: const TextStyle(fontSize: 13),
               decoration: InputDecoration(
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
               ),
             ),
             const SizedBox(height: 12),
-            const Text('Content', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+            const Text('Content',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF374151))),
             const SizedBox(height: 6),
             TextField(
               controller: _noteContentCtrl,
@@ -2709,8 +3031,11 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               style: const TextStyle(fontSize: 13),
               decoration: InputDecoration(
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
               ),
             ),
             const SizedBox(height: 18),
@@ -2721,13 +3046,16 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF2563EB),
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
                   elevation: 0,
                 ),
                 onPressed: () {
                   if (_noteContentCtrl.text.trim().isNotEmpty) {
                     ref.read(bitToolNotesProvider.notifier).createNote(
-                          title: _noteTitleCtrl.text.trim().isNotEmpty ? _noteTitleCtrl.text.trim() : 'Quick Note',
+                          title: _noteTitleCtrl.text.trim().isNotEmpty
+                              ? _noteTitleCtrl.text.trim()
+                              : 'Quick Note',
                           content: _noteContentCtrl.text.trim(),
                         );
                     setState(() => _inPanelOverlay = null);
@@ -2736,31 +3064,47 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     );
                   }
                 },
-                child: const Text('Save Note', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                child: const Text('Save Note',
+                    style:
+                        TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
               ),
             ),
           ] else ...[
-            const Text('Reminder Title *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+            const Text('Reminder Title *',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF374151))),
             const SizedBox(height: 6),
             TextField(
               controller: _calReminderTitleCtrl,
               style: const TextStyle(fontSize: 13),
               decoration: InputDecoration(
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
               ),
             ),
             const SizedBox(height: 12),
-            const Text('Time', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+            const Text('Time',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF374151))),
             const SizedBox(height: 6),
             TextField(
               controller: _calReminderTimeCtrl,
               style: const TextStyle(fontSize: 13),
               decoration: InputDecoration(
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
               ),
             ),
             const SizedBox(height: 18),
@@ -2771,13 +3115,15 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF2563EB),
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
                   elevation: 0,
                 ),
                 onPressed: () {
                   if (_calReminderTitleCtrl.text.trim().isNotEmpty) {
                     final sel = ref.read(bitToolCalendarProvider).selectedDate;
-                    final dateStr = '${sel.year}-${sel.month.toString().padLeft(2, '0')}-${sel.day.toString().padLeft(2, '0')}';
+                    final dateStr =
+                        '${sel.year}-${sel.month.toString().padLeft(2, '0')}-${sel.day.toString().padLeft(2, '0')}';
                     ref.read(bitToolCalendarProvider.notifier).createReminder(
                           title: _calReminderTitleCtrl.text.trim(),
                           date: dateStr,
@@ -2785,11 +3131,14 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                         );
                     setState(() => _inPanelOverlay = null);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Reminder added to Calendar')),
+                      const SnackBar(
+                          content: Text('Reminder added to Calendar')),
                     );
                   }
                 },
-                child: const Text('Save Reminder', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                child: const Text('Save Reminder',
+                    style:
+                        TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
               ),
             ),
           ],
@@ -2803,7 +3152,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
   // ─────────────────────────────────────────────────────────────────────────────
 
   Widget _buildWeatherPanel() {
-    final weatherAsync = ref.watch(bitToolCityWeatherProvider(_selectedWeatherCity));
+    final weatherAsync =
+        ref.watch(bitToolCityWeatherProvider(_selectedWeatherCity));
 
     return Column(
       children: [
@@ -2823,15 +3173,18 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               ),
               const Spacer(),
               IconButton(
-                icon: const Icon(LucideIcons.refreshCw, size: 16, color: Color(0xFF6B7280)),
-                onPressed: () => ref.refresh(bitToolCityWeatherProvider(_selectedWeatherCity)),
+                icon: const Icon(LucideIcons.refreshCw,
+                    size: 16, color: Color(0xFF6B7280)),
+                onPressed: () => ref
+                    .refresh(bitToolCityWeatherProvider(_selectedWeatherCity)),
                 tooltip: 'Refresh Weather',
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
               ),
               const SizedBox(width: 8),
               IconButton(
-                icon: const Icon(LucideIcons.x, size: 18, color: Color(0xFF6B7280)),
+                icon: const Icon(LucideIcons.x,
+                    size: 18, color: Color(0xFF6B7280)),
                 onPressed: () {
                   setState(() => _activeTool = null);
                   ref.read(macosBetaAppsVisibleProvider.notifier).state = false;
@@ -2856,7 +3209,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
             scrollDirection: Axis.horizontal,
             child: Row(
               children: _weatherCities.map((city) {
-                final isSelected = city.toLowerCase() == _selectedWeatherCity.toLowerCase();
+                final isSelected =
+                    city.toLowerCase() == _selectedWeatherCity.toLowerCase();
                 return Padding(
                   padding: const EdgeInsets.only(right: 6),
                   child: InkWell(
@@ -2866,20 +3220,27 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     borderRadius: BorderRadius.circular(16),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 150),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
-                        color: isSelected ? const Color(0xFF0284C7) : Colors.white,
+                        color:
+                            isSelected ? const Color(0xFF0284C7) : Colors.white,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
-                          color: isSelected ? const Color(0xFF0284C7) : const Color(0xFFE5E7EB),
+                          color: isSelected
+                              ? const Color(0xFF0284C7)
+                              : const Color(0xFFE5E7EB),
                         ),
                       ),
                       child: Text(
                         city,
                         style: TextStyle(
                           fontSize: 11,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                          color: isSelected ? Colors.white : const Color(0xFF374151),
+                          fontWeight:
+                              isSelected ? FontWeight.bold : FontWeight.w500,
+                          color: isSelected
+                              ? Colors.white
+                              : const Color(0xFF374151),
                         ),
                       ),
                     ),
@@ -2897,7 +3258,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               child: CircularProgressIndicator(color: Color(0xFF0284C7)),
             ),
             error: (err, _) => Center(
-              child: Text('Unable to load weather: $err', style: const TextStyle(fontSize: 12)),
+              child: Text('Unable to load weather: $err',
+                  style: const TextStyle(fontSize: 12)),
             ),
             data: (weather) {
               if (weather == null) {
@@ -2942,7 +3304,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                         borderRadius: BorderRadius.circular(14),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF0284C7).withValues(alpha: 0.25),
+                            color:
+                                const Color(0xFF0284C7).withValues(alpha: 0.25),
                             blurRadius: 10,
                             offset: const Offset(0, 4),
                           ),
@@ -3012,7 +3375,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                           ),
                           const SizedBox(height: 12),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
                             decoration: BoxDecoration(
                               color: Colors.white.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(8),
@@ -3023,14 +3387,17 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      const Icon(LucideIcons.droplets, size: 12, color: Colors.white70),
+                                      const Icon(LucideIcons.droplets,
+                                          size: 12, color: Colors.white70),
                                       const SizedBox(width: 4),
                                       Flexible(
                                         child: Text(
                                           'Hum: ${current.humidity.toStringAsFixed(0)}%',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(color: Colors.white, fontSize: 11),
+                                          style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 11),
                                         ),
                                       ),
                                     ],
@@ -3041,14 +3408,17 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      const Icon(LucideIcons.wind, size: 12, color: Colors.white70),
+                                      const Icon(LucideIcons.wind,
+                                          size: 12, color: Colors.white70),
                                       const SizedBox(width: 4),
                                       Flexible(
                                         child: Text(
                                           'Wind: ${current.windSpeed.toStringAsFixed(1)} km/h',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(color: Colors.white, fontSize: 11),
+                                          style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 11),
                                         ),
                                       ),
                                     ],
@@ -3080,24 +3450,29 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                         itemCount: weather.hourly.length.clamp(0, 12),
                         itemBuilder: (context, index) {
                           final h = weather.hourly[index];
-                          final timeStr = '${h.time.hour.toString().padLeft(2, '0')}:00';
+                          final timeStr =
+                              '${h.time.hour.toString().padLeft(2, '0')}:00';
                           return Container(
                             width: 58,
                             margin: const EdgeInsets.only(right: 6),
-                            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 6, horizontal: 4),
                             decoration: BoxDecoration(
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: const Color(0xFFE5E7EB)),
+                              border:
+                                  Border.all(color: const Color(0xFFE5E7EB)),
                             ),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
                                   timeStr,
-                                  style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280)),
+                                  style: const TextStyle(
+                                      fontSize: 10, color: Color(0xFF6B7280)),
                                 ),
-                                const Icon(LucideIcons.sun, size: 14, color: Color(0xFFF59E0B)),
+                                const Icon(LucideIcons.sun,
+                                    size: 14, color: Color(0xFFF59E0B)),
                                 Text(
                                   '${h.temperature.toStringAsFixed(0)}°',
                                   style: const TextStyle(
@@ -3137,9 +3512,11 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                           final dEmoji = _getWeatherEmoji(d.weatherCode);
 
                           return Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
                             decoration: const BoxDecoration(
-                              border: Border(bottom: BorderSide(color: Color(0xFFF3F4F6))),
+                              border: Border(
+                                  bottom: BorderSide(color: Color(0xFFF3F4F6))),
                             ),
                             child: Row(
                               children: [
@@ -3147,23 +3524,31 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                                   width: 48,
                                   child: Text(
                                     dayName,
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                                    style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600),
                                   ),
                                 ),
-                                Text(dEmoji, style: const TextStyle(fontSize: 13)),
+                                Text(dEmoji,
+                                    style: const TextStyle(fontSize: 13)),
                                 const SizedBox(width: 8),
                                 Text(
                                   '${d.minTemp.toStringAsFixed(0)}°',
-                                  style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280)),
+                                  style: const TextStyle(
+                                      fontSize: 11, color: Color(0xFF6B7280)),
                                 ),
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Container(
                                     height: 4,
-                                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                                    margin: const EdgeInsets.symmetric(
+                                        horizontal: 4),
                                     decoration: BoxDecoration(
                                       gradient: const LinearGradient(
-                                        colors: [Color(0xFF93C5FD), Color(0xFFF97316)],
+                                        colors: [
+                                          Color(0xFF93C5FD),
+                                          Color(0xFFF97316)
+                                        ],
                                       ),
                                       borderRadius: BorderRadius.circular(2),
                                     ),
@@ -3172,7 +3557,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                                 const SizedBox(width: 4),
                                 Text(
                                   '${d.maxTemp.toStringAsFixed(0)}°',
-                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                  style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold),
                                 ),
                               ],
                             ),
@@ -3192,7 +3579,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
 
   String _formatDayOfWeek(DateTime date) {
     final now = DateTime.now();
-    if (date.year == now.year && date.month == now.month && date.day == now.day) {
+    if (date.year == now.year &&
+        date.month == now.month &&
+        date.day == now.day) {
       return 'Today';
     }
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -3222,8 +3611,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
           'Notifications',
           LucideIcons.bell,
           const Color(0xFFE11D48),
-          onRefresh: () =>
-              ref.read(bitToolNotificationsProvider.notifier).loadNotifications(),
+          onRefresh: () => ref
+              .read(bitToolNotificationsProvider.notifier)
+              .loadNotifications(),
           trailingAction: notifState.unreadCount > 0
               ? TextButton(
                   onPressed: () => ref
@@ -3249,7 +3639,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(LucideIcons.bellOff, size: 36, color: Color(0xFF9CA3AF)),
+                          Icon(LucideIcons.bellOff,
+                              size: 36, color: Color(0xFF9CA3AF)),
                           SizedBox(height: 8),
                           Text(
                             'No notifications',
@@ -3361,7 +3752,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               ),
               const Spacer(),
               IconButton(
-                icon: const Icon(LucideIcons.x, size: 18, color: Color(0xFF6B7280)),
+                icon: const Icon(LucideIcons.x,
+                    size: 18, color: Color(0xFF6B7280)),
                 onPressed: () {
                   setState(() => _activeTool = null);
                   ref.read(macosBetaAppsVisibleProvider.notifier).state = false;
@@ -3385,7 +3777,6 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
       ],
     );
   }
-
 
   Widget _buildKeyboardModeBtn({
     required String title,
@@ -3535,7 +3926,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
           mainAxisAlignment: MainAxisAlignment.center,
           children: row1.map((char) {
             return Expanded(
-              child: _buildKeyCap(label: char, onTap: () => _handleKeyPress(char)),
+              child:
+                  _buildKeyCap(label: char, onTap: () => _handleKeyPress(char)),
             );
           }).toList(),
         ),
@@ -3544,7 +3936,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
           mainAxisAlignment: MainAxisAlignment.center,
           children: row2.map((char) {
             return Expanded(
-              child: _buildKeyCap(label: char, onTap: () => _handleKeyPress(char)),
+              child:
+                  _buildKeyCap(label: char, onTap: () => _handleKeyPress(char)),
             );
           }).toList(),
         ),
@@ -3555,12 +3948,14 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
             ...row3.map((char) {
               return Expanded(
                 flex: 10,
-                child: _buildKeyCap(label: char, onTap: () => _handleKeyPress(char)),
+                child: _buildKeyCap(
+                    label: char, onTap: () => _handleKeyPress(char)),
               );
             }),
             Expanded(
               flex: 15,
-              child: _buildKeyCap(label: '⌫', isSpecial: true, onTap: _handleBackspace),
+              child: _buildKeyCap(
+                  label: '⌫', isSpecial: true, onTap: _handleBackspace),
             ),
           ],
         ),
@@ -3601,11 +3996,56 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
 
   Widget _buildEmojiGrid() {
     const emojis = [
-      '😀', '😃', '😄', '😁', '😅', '😂', '🤣', '😊', '😍', '🥰',
-      '😘', '😋', '😎', '🥳', '🤩', '🤔', '🤫', '🤗', '🫡', '🤤',
-      '👍', '👎', '👏', '🙌', '🫶', '✌️', '🤞', '🤝', '🙏', '💪',
-      '❤️', '🧡', '💛', '💚', '💙', '💜', '🔥', '✨', '🎉', '💯',
-      '💼', '📊', '📈', '💰', '💳', '📱', '💻', '🚀', '⭐', '✅',
+      '😀',
+      '😃',
+      '😄',
+      '😁',
+      '😅',
+      '😂',
+      '🤣',
+      '😊',
+      '😍',
+      '🥰',
+      '😘',
+      '😋',
+      '😎',
+      '🥳',
+      '🤩',
+      '🤔',
+      '🤫',
+      '🤗',
+      '🫡',
+      '🤤',
+      '👍',
+      '👎',
+      '👏',
+      '🙌',
+      '🫶',
+      '✌️',
+      '🤞',
+      '🤝',
+      '🙏',
+      '💪',
+      '❤️',
+      '🧡',
+      '💛',
+      '💚',
+      '💙',
+      '💜',
+      '🔥',
+      '✨',
+      '🎉',
+      '💯',
+      '💼',
+      '📊',
+      '📈',
+      '💰',
+      '💳',
+      '📱',
+      '💻',
+      '🚀',
+      '⭐',
+      '✅',
     ];
 
     return Wrap(
@@ -3655,7 +4095,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                   : (isSpecial ? const Color(0xFFE5E7EB) : Colors.white),
               borderRadius: BorderRadius.circular(5),
               border: Border.all(
-                color: isActive ? const Color(0xFF6366F1) : const Color(0xFFD1D5DB),
+                color: isActive
+                    ? const Color(0xFF6366F1)
+                    : const Color(0xFFD1D5DB),
               ),
               boxShadow: const [
                 BoxShadow(
@@ -3673,7 +4115,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                 fontWeight: FontWeight.w600,
                 color: isActive
                     ? Colors.white
-                    : (isSpecial ? const Color(0xFF374151) : const Color(0xFF1F2937)),
+                    : (isSpecial
+                        ? const Color(0xFF374151)
+                        : const Color(0xFF1F2937)),
               ),
             ),
           ),
@@ -3686,15 +4130,19 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
     final text = _keyboardTextController.text;
     final selection = _keyboardTextController.selection;
 
-    if (selection.isValid && selection.start >= 0 && selection.end >= selection.start) {
+    if (selection.isValid &&
+        selection.start >= 0 &&
+        selection.end >= selection.start) {
       final newText = text.replaceRange(selection.start, selection.end, char);
       _keyboardTextController.value = TextEditingValue(
         text: newText,
-        selection: TextSelection.collapsed(offset: selection.start + char.length),
+        selection:
+            TextSelection.collapsed(offset: selection.start + char.length),
       );
     } else {
       _keyboardTextController.text = text + char;
-      _keyboardTextController.selection = TextSelection.collapsed(offset: _keyboardTextController.text.length);
+      _keyboardTextController.selection =
+          TextSelection.collapsed(offset: _keyboardTextController.text.length);
     }
 
     setState(() {
@@ -3707,7 +4155,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
     if (text.isEmpty) return;
 
     final selection = _keyboardTextController.selection;
-    if (selection.isValid && selection.start >= 0 && selection.end > selection.start) {
+    if (selection.isValid &&
+        selection.start >= 0 &&
+        selection.end > selection.start) {
       final newText = text.replaceRange(selection.start, selection.end, '');
       _keyboardTextController.value = TextEditingValue(
         text: newText,
@@ -3776,18 +4226,21 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                     if (subtitle != null)
                       Text(
                         subtitle,
-                        style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280)),
+                        style: const TextStyle(
+                            fontSize: 10, color: Color(0xFF6B7280)),
                       ),
                   ],
                 ),
               ),
               if (onRefresh != null) ...[
                 IconButton(
-                  icon: const Icon(LucideIcons.refreshCw, size: 15, color: Color(0xFF6B7280)),
+                  icon: const Icon(LucideIcons.refreshCw,
+                      size: 15, color: Color(0xFF6B7280)),
                   onPressed: onRefresh,
                   tooltip: 'Sync with Bit Tool API',
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  constraints:
+                      const BoxConstraints(minWidth: 28, minHeight: 28),
                 ),
                 const SizedBox(width: 4),
               ],
@@ -3796,7 +4249,8 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                 const SizedBox(width: 4),
               ],
               IconButton(
-                icon: const Icon(LucideIcons.x, size: 16, color: Color(0xFF6B7280)),
+                icon: const Icon(LucideIcons.x,
+                    size: 16, color: Color(0xFF6B7280)),
                 onPressed: () {
                   setState(() => _activeTool = null);
                   ref.read(macosBetaAppsVisibleProvider.notifier).state = false;
@@ -3814,14 +4268,20 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
               final activeAcc = ref.watch(bitToolActiveAccountProvider);
               final displayEmail = activeAcc.email.isNotEmpty
                   ? activeAcc.email
-                  : (connection.accountEmail.isNotEmpty ? connection.accountEmail : 'Synced');
+                  : (connection.accountEmail.isNotEmpty
+                      ? connection.accountEmail
+                      : 'Synced');
               return Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: connection.isConnected ? const Color(0xFFECFDF5) : const Color(0xFFF3F4F6),
+                  color: connection.isConnected
+                      ? const Color(0xFFECFDF5)
+                      : const Color(0xFFF3F4F6),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: connection.isConnected ? const Color(0xFFA7F3D0) : const Color(0xFFE5E7EB),
+                    color: connection.isConnected
+                        ? const Color(0xFFA7F3D0)
+                        : const Color(0xFFE5E7EB),
                   ),
                 ),
                 child: Row(
@@ -3832,7 +4292,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                       height: 6,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: connection.isConnected ? const Color(0xFF10B981) : const Color(0xFF9CA3AF),
+                        color: connection.isConnected
+                            ? const Color(0xFF10B981)
+                            : const Color(0xFF9CA3AF),
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -3848,7 +4310,9 @@ class _BitToolRightUtilityRailState extends ConsumerState<BitToolRightUtilityRai
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w500,
-                          color: connection.isConnected ? const Color(0xFF065F46) : const Color(0xFF4B5563),
+                          color: connection.isConnected
+                              ? const Color(0xFF065F46)
+                              : const Color(0xFF4B5563),
                         ),
                       ),
                     ),
