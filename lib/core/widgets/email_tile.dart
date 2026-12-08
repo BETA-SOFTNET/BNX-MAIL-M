@@ -74,6 +74,45 @@ class _EmailTileState extends ConsumerState<EmailTile> {
     }
   }
 
+  String _formatSnoozeDate(DateTime date) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final snoozeDay = DateTime(date.year, date.month, date.day);
+    final diff = snoozeDay.difference(today).inDays;
+    final hh = date.hour.toString().padLeft(2, '0');
+    final mm = date.minute.toString().padLeft(2, '0');
+    if (diff == 0) return 'Today, $hh:$mm';
+    if (diff == 1) return 'Tomorrow, $hh:$mm';
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${date.day} ${months[date.month - 1]}, $hh:$mm';
+  }
+
+  String _displayNameOnly(String raw) {
+    var s = raw.trim();
+    final ltIdx = s.indexOf('<');
+    if (ltIdx > 0) {
+      s = s.substring(0, ltIdx).trim().replaceAll('"', '');
+    }
+    if (s.contains('@') && !s.contains(' ')) {
+      final atIdx = s.indexOf('@');
+      if (atIdx > 0) return s.substring(0, atIdx);
+    }
+    return s;
+  }
+
   @override
   Widget build(BuildContext context) {
     final uiState = ref.watch(appUiProvider);
@@ -96,29 +135,33 @@ class _EmailTileState extends ConsumerState<EmailTile> {
     final bool isSentFolderView = uiState.activeFolder == 'Sent';
     final bool isSentItem = isSentFolderView || (email.isSent && !email.memberOfFolders.contains('Inbox'));
 
+    final String rawSender = (email.senderName.isNotEmpty &&
+            email.senderName != 'Bnx Mail' &&
+            email.senderName != 'Bnx mail')
+        ? email.senderName
+        : (email.senderEmail.isNotEmpty ? email.senderEmail : 'Bnx Mail');
+    final String displaySender = _displayNameOnly(rawSender);
+    final String displayRecipient = _displayNameOnly(email.recipient);
+
     final String tileSenderName = isScheduledItem
-        ? (email.recipient.trim().isNotEmpty
-            ? 'Scheduled: ${email.recipient.trim()}'
+        ? (displayRecipient.isNotEmpty
+            ? 'Scheduled: $displayRecipient'
             : 'Scheduled Mail')
         : isDraftItem
-            ? (email.recipient.trim().isNotEmpty
-                ? 'Draft: ${email.recipient.trim()}'
+            ? (displayRecipient.isNotEmpty
+                ? 'Draft: $displayRecipient'
                 : 'Draft')
             : isSentItem
-                ? (email.recipient.isNotEmpty ? 'To: ${email.recipient}' : email.senderName)
-                : (email.senderName.isNotEmpty && email.senderName != 'Bnx Mail' && email.senderName != 'Bnx mail'
-                    ? email.senderName
-                    : (email.senderEmail.isNotEmpty ? email.senderEmail : 'Bnx Mail'));
+                ? (displayRecipient.isNotEmpty ? 'To: $displayRecipient' : displaySender)
+                : displaySender;
 
     final String avatarName = isScheduledItem
-        ? (email.recipient.trim().isNotEmpty ? email.recipient.trim() : 'Scheduled')
+        ? (displayRecipient.isNotEmpty ? displayRecipient : 'Scheduled')
         : isDraftItem
-            ? (email.recipient.trim().isNotEmpty ? email.recipient.trim() : 'Draft')
+            ? (displayRecipient.isNotEmpty ? displayRecipient : 'Draft')
             : isSentItem
-                ? (email.recipient.isNotEmpty ? email.recipient : email.senderName)
-                : (email.senderName.isNotEmpty && email.senderName != 'Bnx Mail' && email.senderName != 'Bnx mail'
-                    ? email.senderName
-                    : (email.senderEmail.isNotEmpty ? email.senderEmail : 'Bnx Mail'));
+                ? (displayRecipient.isNotEmpty ? displayRecipient : displaySender)
+                : displaySender;
 
     if (isMobile) {
       return MouseRegion(
@@ -1024,6 +1067,10 @@ class _EmailTileState extends ConsumerState<EmailTile> {
         uiState.activeFolder == 'Archive' ||
         email.isArchive ||
         email.memberOfFolders.contains('Archive');
+    final bool isSnoozedRow =
+        uiState.activeFolder == 'Snoozed' ||
+        email.isSnoozed ||
+        email.memberOfFolders.contains('Snoozed');
     final double senderWidth = isTight ? 105.0 : 150.0;
     final double dateWidth = isTight ? 84.0 : 110.0;
     final bool hasWallpaper = WallpaperImage.isValidSource(
@@ -1334,18 +1381,36 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                                         },
                                       ),
                                       _buildQuickAction(
-                                        icon: Icons.access_time_rounded,
-                                        tooltip: 'Snooze',
+                                        icon: isSnoozedRow
+                                            ? Icons.notifications_off_outlined
+                                            : Icons.access_time_rounded,
+                                        tooltip:
+                                            isSnoozedRow ? 'Unsnooze' : 'Snooze',
                                         onTap: () {
-                                          ref
-                                              .read(emailProvider.notifier)
-                                              .snoozeEmail(
-                                                email.id,
-                                                DateTime.now().add(
-                                                  const Duration(hours: 4),
+                                          if (isSnoozedRow) {
+                                            ref
+                                                .read(emailProvider.notifier)
+                                                .unsnoozeEmail(email.id);
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'Email unsnoozed and moved to Inbox.',
                                                 ),
-                                                uiState.activeFolder,
-                                              );
+                                              ),
+                                            );
+                                          } else {
+                                            ref
+                                                .read(emailProvider.notifier)
+                                                .snoozeEmail(
+                                                  email.id,
+                                                  DateTime.now().add(
+                                                    const Duration(hours: 4),
+                                                  ),
+                                                  uiState.activeFolder,
+                                                );
+                                          }
                                         },
                                       ),
                                     ],
@@ -1353,7 +1418,9 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                           ),
                         )
                       : Text(
-                          _formatDate(email.date),
+                          (isSnoozedRow && email.snoozeUntil != null)
+                              ? _formatSnoozeDate(email.snoozeUntil!)
+                              : _formatDate(email.date),
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: textWeight,

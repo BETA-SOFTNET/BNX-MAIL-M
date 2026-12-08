@@ -491,7 +491,10 @@ class EmailModel {
 
     // ── Snooze ────────────────────────────────────────────────────────────
     DateTime? snoozeUntil;
-    final rawSnooze = json['snoozeUntil'] ?? json['snoozedUntil'];
+    final rawSnooze = json['snoozeUntil'] ??
+        json['snoozedUntil'] ??
+        json['wakeUpAt'] ??
+        json['snooze_until'];
     if (rawSnooze != null) {
       snoozeUntil = DateTime.tryParse(rawSnooze.toString());
     }

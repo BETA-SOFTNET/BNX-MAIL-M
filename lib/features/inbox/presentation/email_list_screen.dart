@@ -1982,12 +1982,14 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                   !e.isTrash &&
                   !e.isDraft &&
                   !e.isScheduled &&
+                  !e.isSnoozed &&
                   !e.isArchive &&
                   !e.isSpam &&
                   !e.memberOfFolders.contains('Trash') &&
                   !e.memberOfFolders.contains('Archive') &&
                   !e.memberOfFolders.contains('Draft') &&
                   !e.memberOfFolders.contains('Scheduled') &&
+                  !e.memberOfFolders.contains('Snoozed') &&
                   !e.memberOfFolders.contains('Spam') &&
                   _isIncomingOrSelf(e, activeAccount),
             )

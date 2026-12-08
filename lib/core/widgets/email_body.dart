@@ -287,15 +287,37 @@ class EmailBody extends ConsumerWidget {
                     tooltip: email.isRead ? 'Mark as unread' : 'Mark as read',
                   ),
                 IconButton(
-                  icon: const Icon(Icons.access_time_rounded),
+                  icon: Icon(
+                    Icons.access_time_rounded,
+                    color: (email.isSnoozed ||
+                            email.memberOfFolders.contains('Snoozed'))
+                        ? const Color(0xFF2563EB)
+                        : null,
+                  ),
                   onPressed: () {
-                    SnoozeSchedulerDialog.show(
-                      context,
-                      emailId: email.id,
-                      emailSubject: email.subject,
-                    );
+                    if (email.isSnoozed ||
+                        email.memberOfFolders.contains('Snoozed')) {
+                      ref
+                          .read(emailProvider.notifier)
+                          .unsnoozeEmail(email.id);
+                      context.pop();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Email unsnoozed and moved to Inbox.'),
+                        ),
+                      );
+                    } else {
+                      SnoozeSchedulerDialog.show(
+                        context,
+                        emailId: email.id,
+                        emailSubject: email.subject,
+                      );
+                    }
                   },
-                  tooltip: 'Snooze',
+                  tooltip: (email.isSnoozed ||
+                          email.memberOfFolders.contains('Snoozed'))
+                      ? 'Unsnooze'
+                      : 'Snooze',
                 ),
                 PopupMenuButton<String>(
                   icon: const Icon(Icons.label_outlined),
@@ -618,14 +640,159 @@ class EmailBody extends ConsumerWidget {
               ),
             ],
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
-                  child: Text(
-                    email.subject,
-                    style: textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 20,
-                    ),
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      Text(
+                        email.subject,
+                        style: textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 20,
+                        ),
+                      ),
+                      if (email.isSnoozed ||
+                          email.memberOfFolders.contains('Snoozed')) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.08)
+                                : const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Snoozed',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: isDark
+                                      ? Colors.white70
+                                      : const Color(0xFF475569),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              InkWell(
+                                onTap: () {
+                                  ref
+                                      .read(emailProvider.notifier)
+                                      .unsnoozeEmail(email.id);
+                                  context.pop();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Email unsnoozed and moved to Inbox.',
+                                      ),
+                                    ),
+                                  );
+                                },
+                                borderRadius: BorderRadius.circular(10),
+                                child: Icon(
+                                  Icons.close_rounded,
+                                  size: 13,
+                                  color: isDark
+                                      ? Colors.white54
+                                      : const Color(0xFF64748B),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(10, 3, 4, 3),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF1E3A5F)
+                                : const Color(0xFFEFF6FF),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: isDark
+                                  ? const Color(0xFF3B82F6)
+                                  : const Color(0xFF93C5FD),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.access_time_rounded,
+                                size: 14,
+                                color: isDark
+                                    ? const Color(0xFF93C5FD)
+                                    : const Color(0xFF2563EB),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                'Snoozed',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark
+                                      ? const Color(0xFF93C5FD)
+                                      : const Color(0xFF2563EB),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Material(
+                                color: const Color(0xFF2563EB),
+                                borderRadius: BorderRadius.circular(14),
+                                child: InkWell(
+                                  onTap: () {
+                                    ref
+                                        .read(emailProvider.notifier)
+                                        .unsnoozeEmail(email.id);
+                                    context.pop();
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Email unsnoozed and moved to Inbox.',
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: const Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.notifications_off_outlined,
+                                          size: 13,
+                                          color: Colors.white,
+                                        ),
+                                        SizedBox(width: 4),
+                                        Text(
+                                          'Unsnooze',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
                 if (email.labels.isNotEmpty) ...[
@@ -707,14 +874,14 @@ class EmailBody extends ConsumerWidget {
                         ],
                       ),
                       const SizedBox(height: 2),
-                      Text(
-                        'to ${email.recipient.isEmpty ? "me" : email.recipient}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      _RecipientDetailsDropdown(
+                        fromLabel: email.senderName.isNotEmpty
+                            ? '${email.senderName} <${email.senderEmail}>'
+                            : email.senderEmail,
+                        toLabel: email.recipient.isEmpty ? 'me' : email.recipient,
+                        dateLabel: _formatFullDate(email.date),
+                        subjectLabel: email.subject,
+                        isDark: isDark,
                       ),
                       if (isMobile) ...[
                         const SizedBox(height: 4),
@@ -1381,7 +1548,7 @@ class EmailBody extends ConsumerWidget {
     // Bottom Reply/Forward buttons
     Widget buildBottomActions() {
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 24.0),
+        padding: const EdgeInsets.symmetric(vertical: 16.0),
         child: Row(
           children: [
             NeumorphicButton(
@@ -1466,23 +1633,70 @@ class EmailBody extends ConsumerWidget {
         buildToolbar(),
         Expanded(
           child: ListView(
-            padding: EdgeInsets.fromLTRB(isMobile ? 12 : 24, 0, isMobile ? 12 : 24, isMobile ? 110 : 24),
+            padding: EdgeInsets.fromLTRB(
+              isMobile ? 12 : 28,
+              isMobile ? 8 : 10,
+              isMobile ? 12 : 28,
+              isMobile ? 110 : 24,
+            ),
             children: [
-              buildHeaderSection(),
-              const SizedBox(height: 12),
-              // Email Body Content
-              EmailHtmlView(
-                html: email.htmlBody,
-                text: email.body,
-                isDark: isDark,
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 920),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isMobile ? 16 : 24,
+                          vertical: isMobile ? 14 : 18,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.08)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: isDark ? 0.2 : 0.04,
+                              ),
+                              blurRadius: 16,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            buildHeaderSection(),
+                            const SizedBox(height: 12),
+                            // Email Body Content
+                            EmailHtmlView(
+                              html: email.htmlBody,
+                              text: email.body,
+                              isDark: isDark,
+                            ),
+                            if (email.attachments.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              const Divider(height: 1),
+                              const SizedBox(height: 10),
+                              buildAttachments(),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      // Feature 1: AI Smart Reply bar
+                      AiSmartReplyBar(email: email),
+                      buildBottomActions(),
+                    ],
+                  ),
+                ),
               ),
-              const SizedBox(height: 16),
-              const Divider(height: 1),
-              const SizedBox(height: 16),
-              buildAttachments(),
-              // Feature 1: AI Smart Reply bar
-              AiSmartReplyBar(email: email),
-              buildBottomActions(),
             ],
           ),
         ),
@@ -2051,5 +2265,207 @@ class AttachmentDownloader {
       debugPrint('[DOWNLOAD ATTACHMENT ERROR] $e');
       return null;
     }
+  }
+}
+
+class _RecipientDetailsDropdown extends StatefulWidget {
+  final String fromLabel;
+  final String toLabel;
+  final String dateLabel;
+  final String subjectLabel;
+  final bool isDark;
+
+  const _RecipientDetailsDropdown({
+    required this.fromLabel,
+    required this.toLabel,
+    required this.dateLabel,
+    required this.subjectLabel,
+    required this.isDark,
+  });
+
+  @override
+  State<_RecipientDetailsDropdown> createState() =>
+      _RecipientDetailsDropdownState();
+}
+
+class _RecipientDetailsDropdownState extends State<_RecipientDetailsDropdown> {
+  final LayerLink _layerLink = LayerLink();
+  OverlayEntry? _overlayEntry;
+  bool _isOpen = false;
+
+  @override
+  void dispose() {
+    _closeOverlay(notify: false);
+    super.dispose();
+  }
+
+  void _toggleOverlay() {
+    if (_isOpen) {
+      _closeOverlay();
+    } else {
+      _openOverlay();
+    }
+  }
+
+  void _openOverlay() {
+    _closeOverlay(notify: false);
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final screenW = MediaQuery.of(context).size.width;
+    final cardWidth = screenW < 420 ? screenW - 40 : 340.0;
+
+    _overlayEntry = OverlayEntry(
+      builder: (ctx) => Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: _closeOverlay,
+              child: const SizedBox.expand(),
+            ),
+          ),
+          CompositedTransformFollower(
+            link: _layerLink,
+            showWhenUnlinked: false,
+            offset: const Offset(0, 24),
+            child: Material(
+              color: Colors.transparent,
+              child: Container(
+                width: cardWidth,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: widget.isDark
+                      ? const Color(0xFF1E293B)
+                      : Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: widget.isDark
+                        ? Colors.white.withValues(alpha: 0.12)
+                        : const Color(0xFFE2E8F0),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(
+                        alpha: widget.isDark ? 0.35 : 0.12,
+                      ),
+                      blurRadius: 18,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildMetaRow('from:', widget.fromLabel, boldValue: true),
+                    _buildDivider(),
+                    _buildMetaRow('to:', widget.toLabel),
+                    _buildDivider(),
+                    _buildMetaRow('date:', widget.dateLabel),
+                    _buildDivider(),
+                    _buildMetaRow(
+                      'subject:',
+                      widget.subjectLabel,
+                      boldValue: true,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    overlay.insert(_overlayEntry!);
+    if (mounted) setState(() => _isOpen = true);
+  }
+
+  void _closeOverlay({bool notify = true}) {
+    _overlayEntry?.remove();
+    _overlayEntry = null;
+    if (notify && mounted) setState(() => _isOpen = false);
+  }
+
+  Widget _buildDivider() {
+    return Divider(
+      height: 12,
+      thickness: 0.6,
+      color: widget.isDark
+          ? Colors.white.withValues(alpha: 0.08)
+          : const Color(0xFFF1F5F9),
+    );
+  }
+
+  Widget _buildMetaRow(String label, String value, {bool boldValue = false}) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 62,
+          child: Text(
+            label,
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              fontSize: 12,
+              color: widget.isDark ? Colors.white54 : const Color(0xFF64748B),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: SelectableText(
+            value,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: boldValue ? FontWeight.w600 : FontWeight.w400,
+              color: widget.isDark ? Colors.white : const Color(0xFF0F172A),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CompositedTransformTarget(
+      link: _layerLink,
+      child: InkWell(
+        onTap: _toggleOverlay,
+        borderRadius: BorderRadius.circular(4),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  'to ${widget.toLabel}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: widget.isDark
+                        ? Colors.white54
+                        : const Color(0xFF64748B),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(
+                _isOpen
+                    ? Icons.arrow_drop_up_rounded
+                    : Icons.arrow_drop_down_rounded,
+                size: 16,
+                color: widget.isDark
+                    ? Colors.white54
+                    : const Color(0xFF64748B),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

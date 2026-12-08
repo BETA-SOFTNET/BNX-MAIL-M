@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -180,29 +179,33 @@ class _EmailHtmlViewState extends State<EmailHtmlView> {
       ),
     );
 
-    final screenHeight = MediaQuery.of(context).size.height;
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 600;
-    final bool isMobileDevice = !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS);
-    final bool isMobileOS = isMobile && isMobileDevice;
 
-    // Dynamic natural scrolling for mobile OS alone:
-    // No fixed height constraints or nested SingleChildScrollView, so the entire
-    // email page in EmailBody scrolls smoothly and dynamically without fixed footer traps.
-    if (isMobileOS && widget.maxHeight == null) {
-      return SizedBox(
-        width: double.infinity,
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: htmlContentWidget,
+    // If an explicit maxHeight is provided, bound it; otherwise render
+    // naturally so the full email body flows inside the outer scroll view
+    // cleanly across macOS, Windows, Linux, Web, Android, and iOS.
+    if (widget.maxHeight == null) {
+      final isFormatLong = EmailHtmlView.isLongFormat(widget.html, widget.text);
+      final bodyWidget = ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: (isMobile || !isFormatLong) ? double.infinity : 740.0,
+        ),
+        child: SizedBox(
+          width: double.infinity,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: htmlContentWidget,
+          ),
         ),
       );
+      if (isFormatLong && !isMobile) {
+        return Center(child: bodyWidget);
+      }
+      return bodyWidget;
     }
 
-    final defaultMax = (screenHeight * 0.60).clamp(400.0, 680.0);
-    final effectiveMaxHeight = widget.maxHeight ?? defaultMax;
+    final effectiveMaxHeight = widget.maxHeight!;
 
     final isFormatLong = EmailHtmlView.isLongFormat(widget.html, widget.text);
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../../data/account_provider.dart';
 import '../../data/app_state_provider.dart';
 import '../../data/colab_provider.dart';
@@ -32,16 +33,70 @@ class RichTextEditingController extends TextEditingController {
   RichTextEditingController({super.text});
 
   final List<FmtRange> formats = [];
+  final Set<String> activeTypingFormats = <String>{};
+  String activeTextSize = 'Normal'; // 'Small' | 'Normal' | 'Big'
 
   // ── intercept text mutations to adjust range offsets ──────────
   @override
   set value(TextEditingValue newValue) {
     final oldText = text;
     final newText = newValue.text;
-    if (oldText != newText && formats.isNotEmpty) {
-      _adjustRanges(oldText, newText);
+    if (oldText != newText) {
+      int p = 0;
+      final mn = oldText.length < newText.length
+          ? oldText.length
+          : newText.length;
+      while (p < mn && oldText[p] == newText[p]) {
+        p++;
+      }
+      int s = 0;
+      while (s < mn - p &&
+          oldText[oldText.length - 1 - s] == newText[newText.length - 1 - s]) {
+        s++;
+      }
+      final delStart = p;
+      final insLen = newText.length - s - p;
+
+      if (formats.isNotEmpty) {
+        _adjustRanges(oldText, newText);
+      }
+      if (insLen > 0) {
+        for (final type in activeTypingFormats) {
+          formats.add(FmtRange(delStart, delStart + insLen, type));
+        }
+        if (activeTextSize == 'Small') {
+          formats.add(FmtRange(delStart, delStart + insLen, 'size_small'));
+        } else if (activeTextSize == 'Big') {
+          formats.add(FmtRange(delStart, delStart + insLen, 'size_big'));
+        }
+      }
+      _normalizeFormats();
     }
     super.value = newValue;
+  }
+
+  void _normalizeFormats() {
+    if (formats.length <= 1) return;
+    final types = formats.map((f) => f.type).toSet();
+    final merged = <FmtRange>[];
+    for (final t in types) {
+      final list = formats.where((f) => f.type == t && f.start < f.end).toList()
+        ..sort((a, b) => a.start.compareTo(b.start));
+      for (final r in list) {
+        if (merged.isEmpty ||
+            merged.last.type != t ||
+            merged.last.end < r.start) {
+          merged.add(FmtRange(r.start, r.end, t));
+        } else {
+          if (r.end > merged.last.end) {
+            merged.last.end = r.end;
+          }
+        }
+      }
+    }
+    formats
+      ..clear()
+      ..addAll(merged);
   }
 
   void _adjustRanges(String oldT, String newT) {
@@ -91,6 +146,7 @@ class RichTextEditingController extends TextEditingController {
   // ── public API for adding / removing / querying formats ──────
   void addFormat(int start, int end, String type) {
     formats.add(FmtRange(start, end, type));
+    _normalizeFormats();
     notifyListeners();
   }
 
@@ -114,6 +170,7 @@ class RichTextEditingController extends TextEditingController {
     }
     formats.removeWhere(toRemove.contains);
     formats.addAll(toAdd);
+    _normalizeFormats();
     notifyListeners();
   }
 
@@ -124,8 +181,134 @@ class RichTextEditingController extends TextEditingController {
     return false;
   }
 
+  FmtRange? quoteRangeAt(int pos) {
+    if (text.isEmpty) return null;
+    for (final f in formats) {
+      if (f.type == 'quote' && f.start <= pos && pos <= f.end) {
+        return f;
+      }
+    }
+    return null;
+  }
+
+  bool isPosInQuote(int pos) => quoteRangeAt(pos) != null;
+
+  void loadFromTextOrHtml(String input) {
+    if (!input.contains('<')) {
+      formats.clear();
+      activeTypingFormats.clear();
+      text = input;
+      return;
+    }
+    final plain = StringBuffer();
+    final parsedFormats = <FmtRange>[];
+    final openStarts = <String, List<int>>{};
+    int i = 0;
+
+    void openTag(String type, int offset) {
+      openStarts.putIfAbsent(type, () => []).add(offset);
+    }
+
+    void closeTag(String type, int offset) {
+      final list = openStarts[type];
+      if (list != null && list.isNotEmpty) {
+        final s = list.removeLast();
+        if (offset > s) {
+          parsedFormats.add(FmtRange(s, offset, type));
+        }
+      }
+    }
+
+    while (i < input.length) {
+      if (input[i] == '<') {
+        final gt = input.indexOf('>', i);
+        if (gt != -1) {
+          final rawTag = input.substring(i + 1, gt).trim();
+          final lower = rawTag.toLowerCase();
+          if (lower.startsWith('br')) {
+            plain.write('\n');
+          } else if (lower == '/p' || lower == '/blockquote') {
+            if (lower == '/blockquote') {
+              closeTag('quote', plain.length);
+            }
+            if (gt + 1 < input.length && !plain.toString().endsWith('\n')) {
+              plain.write('\n');
+            }
+          } else if (lower.startsWith('blockquote')) {
+            openTag('quote', plain.length);
+          } else if (lower == 'b' || lower == 'strong') {
+            openTag('bold', plain.length);
+          } else if (lower == '/b' || lower == '/strong') {
+            closeTag('bold', plain.length);
+          } else if (lower == 'i' || lower == 'em') {
+            openTag('italic', plain.length);
+          } else if (lower == '/i' || lower == '/em') {
+            closeTag('italic', plain.length);
+          } else if (lower == 'u') {
+            openTag('underline', plain.length);
+          } else if (lower == '/u') {
+            closeTag('underline', plain.length);
+          } else if (lower == 's' || lower == 'strike' || lower == 'del') {
+            openTag('strike', plain.length);
+          } else if (lower == '/s' || lower == '/strike' || lower == '/del') {
+            closeTag('strike', plain.length);
+          } else if (lower.startsWith('span')) {
+            if (lower.contains('12px')) {
+              openTag('size_small', plain.length);
+            } else if (lower.contains('18px')) {
+              openTag('size_big', plain.length);
+            }
+          } else if (lower == '/span') {
+            closeTag('size_small', plain.length);
+            closeTag('size_big', plain.length);
+          }
+          i = gt + 1;
+          continue;
+        }
+      }
+      if (input[i] == '&') {
+        if (input.startsWith('&amp;', i)) {
+          plain.write('&');
+          i += 5;
+          continue;
+        } else if (input.startsWith('&lt;', i)) {
+          plain.write('<');
+          i += 4;
+          continue;
+        } else if (input.startsWith('&gt;', i)) {
+          plain.write('>');
+          i += 4;
+          continue;
+        } else if (input.startsWith('&quot;', i)) {
+          plain.write('"');
+          i += 6;
+          continue;
+        } else if (input.startsWith('&nbsp;', i)) {
+          plain.write(' ');
+          i += 6;
+          continue;
+        }
+      }
+      plain.write(input[i]);
+      i++;
+    }
+
+    final cleanText = plain.toString().replaceFirst(RegExp(r'\n+$'), '');
+    formats
+      ..clear()
+      ..addAll(parsedFormats);
+    _normalizeFormats();
+    activeTypingFormats.clear();
+    super.value = TextEditingValue(
+      text: cleanText,
+      selection: TextSelection.collapsed(offset: cleanText.length),
+    );
+  }
+
   void clearAllFormats() {
     formats.clear();
+    activeTypingFormats.clear();
+    activeTextSize = 'Normal';
     notifyListeners();
   }
 
@@ -155,7 +338,12 @@ class RichTextEditingController extends TextEditingController {
       final segE = bounds[i + 1];
       if (segS >= segE) continue;
 
-      bool b = false, it = false, u = false, st = false;
+      bool b = false,
+          it = false,
+          u = false,
+          st = false,
+          isSmall = false,
+          isBig = false;
       for (final f in formats) {
         if (f.start <= segS && f.end >= segE) {
           switch (f.type) {
@@ -167,13 +355,24 @@ class RichTextEditingController extends TextEditingController {
               u = true;
             case 'strike':
               st = true;
+            case 'size_small':
+              isSmall = true;
+            case 'size_big':
+              isBig = true;
           }
         }
       }
 
-      TextStyle seg = base;
-      if (b) seg = seg.copyWith(fontWeight: FontWeight.bold);
-      if (it) seg = seg.copyWith(fontStyle: FontStyle.italic);
+      TextStyle seg = GoogleFonts.inter(
+        textStyle: base,
+        fontWeight: b ? FontWeight.w700 : FontWeight.w400,
+        fontStyle: it ? FontStyle.italic : FontStyle.normal,
+      );
+      if (isSmall) {
+        seg = seg.copyWith(fontSize: 12.0);
+      } else if (isBig) {
+        seg = seg.copyWith(fontSize: 18.0);
+      }
       final decs = <TextDecoration>[];
       if (u) decs.add(TextDecoration.underline);
       if (st) decs.add(TextDecoration.lineThrough);
@@ -204,13 +403,36 @@ class RichTextEditingController extends TextEditingController {
     }
     final bounds = bSet.toList()..sort();
 
-    final buf = StringBuffer('<p>');
+    final buf = StringBuffer();
+    bool inParagraph = false;
+    bool inQuote = false;
+
+    void closeBlock() {
+      if (inQuote) {
+        if (inParagraph) {
+          buf.write('</p>');
+          inParagraph = false;
+        }
+        buf.write('</blockquote>');
+        inQuote = false;
+      } else if (inParagraph) {
+        buf.write('</p>');
+        inParagraph = false;
+      }
+    }
+
     for (int i = 0; i < bounds.length - 1; i++) {
       final segS = bounds[i];
       final segE = bounds[i + 1];
       if (segS >= segE) continue;
 
-      bool b = false, it = false, u = false, st = false;
+      bool b = false,
+          it = false,
+          u = false,
+          st = false,
+          qt = false,
+          isSmall = false,
+          isBig = false;
       for (final f in formats) {
         if (f.start <= segS && f.end >= segE) {
           switch (f.type) {
@@ -222,8 +444,31 @@ class RichTextEditingController extends TextEditingController {
               u = true;
             case 'strike':
               st = true;
+            case 'quote':
+              qt = true;
+            case 'size_small':
+              isSmall = true;
+            case 'size_big':
+              isBig = true;
           }
         }
+      }
+
+      if (qt != inQuote) {
+        closeBlock();
+        if (qt) {
+          buf.write(
+            '<blockquote style="border-left:3px solid #cbd5e1;padding-left:12px;color:#475569;margin:8px 0;"><p>',
+          );
+          inQuote = true;
+          inParagraph = true;
+        } else {
+          buf.write('<p>');
+          inParagraph = true;
+        }
+      } else if (!inParagraph) {
+        buf.write('<p>');
+        inParagraph = true;
       }
 
       String seg = esc(text.substring(segS, segE));
@@ -231,9 +476,14 @@ class RichTextEditingController extends TextEditingController {
       if (it) seg = '<i>$seg</i>';
       if (u) seg = '<u>$seg</u>';
       if (st) seg = '<s>$seg</s>';
+      if (isSmall) {
+        seg = '<span style="font-size:12px;">$seg</span>';
+      } else if (isBig) {
+        seg = '<span style="font-size:18px;">$seg</span>';
+      }
       buf.write(seg);
     }
-    buf.write('</p>');
+    closeBlock();
     return buf.toString();
   }
 }
@@ -263,6 +513,8 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
 
   final _bodyFocus = FocusNode();
   final _cbBodyFocus = FocusNode();
+  final _bodyScrollCtrl = ScrollController();
+  final _cbBodyScrollCtrl = ScrollController();
 
   final _toFocus = FocusNode();
   final _ccFocus = FocusNode();
@@ -298,16 +550,28 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   String? _sig;
   String? _sigHtml;
   bool _sigRemovedByUser = false;
+  String? _sendError;
 
   /// Remembers the last non-collapsed selection so toolbar taps
   /// (which steal focus and collapse the selection) can still
   /// operate on the previously-highlighted text.
   TextSelection? _savedSelection;
+  String _lastExternalBody = '';
+  bool _lastQuoteActive = false;
 
   void _trackSelection() {
-    final ctrl = _activeBodyCtrl;
+    final ctrl = _activeBodyCtrl as RichTextEditingController;
     if (ctrl.selection.isValid && !ctrl.selection.isCollapsed) {
       _savedSelection = ctrl.selection;
+    } else if (_activeBodyFocusNode.hasFocus &&
+        ctrl.selection.isValid &&
+        ctrl.selection.isCollapsed) {
+      _savedSelection = null;
+    }
+    final nowQuote = _isFormatActive('quote');
+    if (nowQuote != _lastQuoteActive && mounted) {
+      _lastQuoteActive = nowQuote;
+      setState(() {});
     }
   }
 
@@ -382,10 +646,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     }
   }
 
-  String _combinedRecipients(
-    List<String> chips,
-    TextEditingController ctrl,
-  ) {
+  String _combinedRecipients(List<String> chips, TextEditingController ctrl) {
     final items = <String>[...chips];
     final trailing = ctrl.text.trim();
     if (trailing.isNotEmpty) {
@@ -440,9 +701,9 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
 
   void _syncToDraft() {
     final isCasbox = _tab.index == 1;
-    ref.read(appUiProvider.notifier).updateComposeDraft(
-          to: isCasbox ? _cbToValue : _toValue,
-        );
+    ref
+        .read(appUiProvider.notifier)
+        .updateComposeDraft(to: isCasbox ? _cbToValue : _toValue);
   }
 
   void _addChip(
@@ -458,11 +719,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     }
   }
 
-  void _removeChip(
-    String email,
-    List<String> chips, {
-    bool isToField = false,
-  }) {
+  void _removeChip(String email, List<String> chips, {bool isToField = false}) {
     setState(() => chips.remove(email));
     if (isToField) _syncToDraft();
   }
@@ -554,11 +811,12 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         _tab.index = 1;
         _hydrateRecipientField(s.composeTo, _cbToChips, _cbToCtrl);
         _cbSubCtrl.text = s.composeSubject;
-        _cbBodyCtrl.text = s.composeBody;
+        _cbBodyCtrl.loadFromTextOrHtml(s.composeBody);
       } else {
         _hydrateRecipientField(s.composeTo, _toChips, _toCtrl);
         _subCtrl.text = s.composeSubject;
-        _bodyCtrl.text = s.composeBody;
+        _bodyCtrl.loadFromTextOrHtml(s.composeBody);
+        _lastExternalBody = _bodyCtrl.text;
       }
       if (mounted) setState(() {});
     });
@@ -570,6 +828,8 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     _cbBodyCtrl.removeListener(_trackSelection);
     _bodyFocus.dispose();
     _cbBodyFocus.dispose();
+    _bodyScrollCtrl.dispose();
+    _cbBodyScrollCtrl.dispose();
     _toFocus.dispose();
     _ccFocus.dispose();
     _bccFocus.dispose();
@@ -595,7 +855,9 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   void _save() {
     final isCasbox = _tab.index == 1;
     final toVal = isCasbox ? _cbToValue : _toValue;
-    ref.read(appUiProvider.notifier).updateComposeDraft(
+    ref
+        .read(appUiProvider.notifier)
+        .updateComposeDraft(
           to: toVal.isNotEmpty ? toVal : null,
           subject: isCasbox ? _cbSubCtrl.text : _subCtrl.text,
           body: isCasbox ? _cbBodyCtrl.text : _bodyCtrl.text,
@@ -645,9 +907,34 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     // Build body: use HTML when formatting exists, otherwise plain text
     final bodyRaw = hasFormatting ? bodyCtrl.toHtml() : bodyCtrl.text;
 
+    final attachmentsToSend = List<AttachmentModel>.from(
+      isCasboxTab ? _casboxFiles : _emailFiles,
+    );
+
     if (toText.isEmpty) {
+      setState(() => _sendError = 'Please add a recipient.');
       _snack('Please add a recipient.');
       return;
+    }
+
+    if (subText.isEmpty) {
+      setState(() => _sendError = 'Subject is required');
+      _snack('Subject is required');
+      return;
+    }
+
+    final plainBody = bodyCtrl.text.trim();
+    if (plainBody.isEmpty &&
+        !hasFormatting &&
+        (_sig == null || _sig!.trim().isEmpty) &&
+        attachmentsToSend.isEmpty) {
+      setState(() => _sendError = 'Message body is required');
+      _snack('Message body is required');
+      return;
+    }
+
+    if (_sendError != null) {
+      setState(() => _sendError = null);
     }
 
     final String body;
@@ -658,9 +945,6 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     } else {
       body = bodyRaw;
     }
-    final attachmentsToSend = List<AttachmentModel>.from(
-      isCasboxTab ? _casboxFiles : _emailFiles,
-    );
     final draftId = ref.read(appUiProvider).composeDraftId;
 
     // Immediately dismiss dialog for instant response
@@ -722,18 +1006,25 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       return const SizedBox.shrink();
     }
 
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (isComposeRoute || status != ComposeStatus.closed) {
         if (_subCtrl.text != ui.composeSubject) {
           _subCtrl.text = ui.composeSubject;
         }
-        if (_bodyCtrl.text != ui.composeBody) _bodyCtrl.text = ui.composeBody;
-        if (_tab.index == 0 && ui.composeTo.isNotEmpty && _toValue != ui.composeTo) {
+        if (ui.composeBody != _lastExternalBody &&
+            _bodyCtrl.text != ui.composeBody) {
+          _bodyCtrl.loadFromTextOrHtml(ui.composeBody);
+          _lastExternalBody = _bodyCtrl.text;
+        }
+        if (_tab.index == 0 &&
+            ui.composeTo.isNotEmpty &&
+            _toValue != ui.composeTo) {
           _hydrateRecipientField(ui.composeTo, _toChips, _toCtrl);
         }
-        if (_tab.index == 1 && ui.composeTo.isNotEmpty && _cbToValue != ui.composeTo) {
+        if (_tab.index == 1 &&
+            ui.composeTo.isNotEmpty &&
+            _cbToValue != ui.composeTo) {
           _hydrateRecipientField(ui.composeTo, _cbToChips, _cbToCtrl);
         }
       }
@@ -743,7 +1034,8 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     final mq = MediaQuery.of(context);
     final sw = mq.size.width;
     final sh = mq.size.height;
-    final bool isDesktopOS = !kIsWeb &&
+    final bool isDesktopOS =
+        !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.macOS ||
             defaultTargetPlatform == TargetPlatform.windows ||
             defaultTargetPlatform == TargetPlatform.linux);
@@ -801,14 +1093,17 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     final double sideMargin = (isMobile && !isComposeRoute) ? 10.0 : 0.0;
     final bool useDesktopWebCompose = !isMobile && (isDesktopOS || kIsWeb);
     final bool isMaximizedDesktop =
-        useDesktopWebCompose && !isComposeRoute && status == ComposeStatus.maximized;
+        useDesktopWebCompose &&
+        !isComposeRoute &&
+        status == ComposeStatus.maximized;
 
     // On desktop (macOS/Windows/Linux/Web) clamp the card width so it never
     // exceeds the visible area.
     final double desktopMaxW = sw < 760 ? (sw - 24.0) : (sw - 80.0);
     final double targetNormalW = useDesktopWebCompose ? 540.0 : 520.0;
-    final double desktopCardW =
-        desktopMaxW < targetNormalW ? desktopMaxW : targetNormalW;
+    final double desktopCardW = desktopMaxW < targetNormalW
+        ? desktopMaxW
+        : targetNormalW;
     final double maximizedW = (sw * 0.84).clamp(420.0, 1080.0);
     final double maximizedH = (sh * 0.84).clamp(380.0, 740.0);
     final double cardW = isComposeRoute
@@ -838,7 +1133,9 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
               : (status == ComposeStatus.maximized
                     ? BorderRadius.zero
                     : (useDesktopWebCompose
-                          ? const BorderRadius.vertical(top: Radius.circular(14))
+                          ? const BorderRadius.vertical(
+                              top: Radius.circular(14),
+                            )
                           : BorderRadius.circular(18))));
 
     final card = Material(
@@ -960,13 +1257,17 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                   .setComposeStatus(ComposeStatus.minimized);
             }),
             _desktopWinBtn(
-              isMax ? Icons.close_fullscreen_rounded : Icons.open_in_full_rounded,
+              isMax
+                  ? Icons.close_fullscreen_rounded
+                  : Icons.open_in_full_rounded,
               isMax ? 'Restore' : 'Maximize',
               isDark,
               () {
-                ref.read(appUiProvider.notifier).setComposeStatus(
-                  isMax ? ComposeStatus.normal : ComposeStatus.maximized,
-                );
+                ref
+                    .read(appUiProvider.notifier)
+                    .setComposeStatus(
+                      isMax ? ComposeStatus.normal : ComposeStatus.maximized,
+                    );
               },
             ),
           ],
@@ -1023,23 +1324,22 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     String tip,
     bool isDark,
     VoidCallback fn,
-  ) =>
-      Tooltip(
-        message: tip,
-        child: InkWell(
-          onTap: fn,
-          borderRadius: BorderRadius.circular(6),
-          child: SizedBox(
-            width: 28,
-            height: 28,
-            child: Icon(
-              icon,
-              size: 16,
-              color: isDark ? Colors.white70 : const Color(0xFF475569),
-            ),
-          ),
+  ) => Tooltip(
+    message: tip,
+    child: InkWell(
+      onTap: fn,
+      borderRadius: BorderRadius.circular(6),
+      child: SizedBox(
+        width: 28,
+        height: 28,
+        child: Icon(
+          icon,
+          size: 16,
+          color: isDark ? Colors.white70 : const Color(0xFF475569),
         ),
-      );
+      ),
+    ),
+  );
 
   Future<void> _handleCloseCompose() async {
     if (_toValue.isNotEmpty ||
@@ -1297,15 +1597,12 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                     label,
                     style: TextStyle(
                       fontSize: 13,
-                      fontWeight:
-                          useMutedLabel ? FontWeight.w600 : FontWeight.w700,
+                      fontWeight: useMutedLabel
+                          ? FontWeight.w600
+                          : FontWeight.w700,
                       color: useMutedLabel
-                          ? (isDark
-                                ? Colors.white54
-                                : const Color(0xFF64748B))
-                          : (isDark
-                                ? Colors.white54
-                                : const Color(0xFF195BAC)),
+                          ? (isDark ? Colors.white54 : const Color(0xFF64748B))
+                          : (isDark ? Colors.white54 : const Color(0xFF195BAC)),
                     ),
                   ),
                 ),
@@ -1316,8 +1613,9 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                       final double maxW = fieldConstraints.maxWidth > 0
                           ? fieldConstraints.maxWidth
                           : 160.0;
-                      final double maxChipW =
-                          (maxW - 4).clamp(60.0, maxW).toDouble();
+                      final double maxChipW = (maxW - 4)
+                          .clamp(60.0, maxW)
+                          .toDouble();
                       final double minInputW = chips.isEmpty
                           ? maxW
                           : (maxW < 110.0 ? maxW : 90.0);
@@ -1332,11 +1630,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                               isDark: isDark,
                               maxWidth: maxChipW,
                               onRemove: () {
-                                _removeChip(
-                                  chip,
-                                  chips,
-                                  isToField: isToField,
-                                );
+                                _removeChip(chip, chips, isToField: isToField);
                                 focusNode.requestFocus();
                               },
                             ),
@@ -1559,22 +1853,38 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   }) {
     final Color avatarColor = item.isNewEntry
         ? const Color(0xFF2563EB)
-        : _suggestionAvatarPalette[
-            item.email.hashCode.abs() % _suggestionAvatarPalette.length];
+        : _suggestionAvatarPalette[item.email.hashCode.abs() %
+              _suggestionAvatarPalette.length];
 
     final (Color badgeBg, Color badgeFg) = switch (item.source) {
-      'Sent' => isDark
-          ? (const Color(0xFF064E3B).withValues(alpha: 0.45), const Color(0xFF6EE7B7))
-          : (const Color(0xFFECFDF5), const Color(0xFF059669)),
-      'Contact' || 'Casbox' => isDark
-          ? (const Color(0xFF4C1D95).withValues(alpha: 0.45), const Color(0xFFC4B5FD))
-          : (const Color(0xFFF3E8FF), const Color(0xFF7C3AED)),
-      'Draft' => isDark
-          ? (const Color(0xFF78350F).withValues(alpha: 0.45), const Color(0xFFFCD34D))
-          : (const Color(0xFFFEF3C7), const Color(0xFFD97706)),
-      _ => isDark
-          ? (const Color(0xFF1E3A8A).withValues(alpha: 0.45), const Color(0xFF93C5FD))
-          : (const Color(0xFFEFF6FF), const Color(0xFF2563EB)),
+      'Sent' =>
+        isDark
+            ? (
+                const Color(0xFF064E3B).withValues(alpha: 0.45),
+                const Color(0xFF6EE7B7),
+              )
+            : (const Color(0xFFECFDF5), const Color(0xFF059669)),
+      'Contact' || 'Casbox' =>
+        isDark
+            ? (
+                const Color(0xFF4C1D95).withValues(alpha: 0.45),
+                const Color(0xFFC4B5FD),
+              )
+            : (const Color(0xFFF3E8FF), const Color(0xFF7C3AED)),
+      'Draft' =>
+        isDark
+            ? (
+                const Color(0xFF78350F).withValues(alpha: 0.45),
+                const Color(0xFFFCD34D),
+              )
+            : (const Color(0xFFFEF3C7), const Color(0xFFD97706)),
+      _ =>
+        isDark
+            ? (
+                const Color(0xFF1E3A8A).withValues(alpha: 0.45),
+                const Color(0xFF93C5FD),
+              )
+            : (const Color(0xFFEFF6FF), const Color(0xFF2563EB)),
     };
 
     final Color titleColor = item.isNewEntry
@@ -1650,7 +1960,10 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
             ),
             const SizedBox(width: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 3.5,
+              ),
               decoration: BoxDecoration(
                 color: badgeBg,
                 borderRadius: BorderRadius.circular(12),
@@ -1690,20 +2003,14 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     if (_activeRecipientField == 'to' && toSuggestions.isNotEmpty) {
       activeLink = _toLayerLink;
       activeSuggestions = toSuggestions;
-      onSelectActive = (s) => _selectSuggestion(
-        s,
-        _toChips,
-        _toCtrl,
-        _toFocus,
-        isToField: true,
-      );
+      onSelectActive = (s) =>
+          _selectSuggestion(s, _toChips, _toCtrl, _toFocus, isToField: true);
     } else if (_activeRecipientField == 'cc' &&
         _showCcBcc &&
         ccSuggestions.isNotEmpty) {
       activeLink = _ccLayerLink;
       activeSuggestions = ccSuggestions;
-      onSelectActive = (s) =>
-          _selectSuggestion(s, _ccChips, _ccCtrl, _ccFocus);
+      onSelectActive = (s) => _selectSuggestion(s, _ccChips, _ccCtrl, _ccFocus);
     } else if (_activeRecipientField == 'bcc' &&
         _showCcBcc &&
         bccSuggestions.isNotEmpty) {
@@ -1728,6 +2035,36 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (_sendError != null)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF450A0A)
+                          : const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isDark
+                            ? const Color(0xFF991B1B)
+                            : const Color(0xFFFECACA),
+                      ),
+                    ),
+                    child: Text(
+                      _sendError!,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: isDark
+                            ? const Color(0xFFFCA5A5)
+                            : const Color(0xFFDC2626),
+                      ),
+                    ),
+                  ),
                 _buildRecipientFieldWithSuggestions(
                   fieldKey: 'to',
                   layerLink: _toLayerLink,
@@ -1793,6 +2130,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                     _bodyCtrl,
                     isDark,
                     onChanged: (v) {
+                      _lastExternalBody = v;
                       ref
                           .read(appUiProvider.notifier)
                           .updateComposeDraft(body: v);
@@ -1810,44 +2148,45 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                 ],
               ],
             ),
-                if (activeLink != null &&
-                    activeSuggestions.isNotEmpty &&
-                    onSelectActive != null)
-                  _buildSuggestionOverlay(
-                    layerLink: activeLink,
-                    suggestions: activeSuggestions,
-                    width: dropdownW,
-                    maxHeight: maxDropdownH,
-                    isDark: isDark,
-                    onSelect: onSelectActive,
-                  ),
-                if (_activeToolPopover == 'templates')
-                  _buildTemplatesPopover(
-                    isDark: isDark,
-                    maxW: constraints.maxWidth,
-                    maxH: constraints.maxHeight,
-                    bottomOffset: useDesktopWebCompose ? 54 : 68,
-                  ),
-                if (_activeToolPopover == 'signatures')
-                  _buildSignaturesPopover(
-                    isDark: isDark,
-                    maxW: constraints.maxWidth,
-                    maxH: constraints.maxHeight,
-                    bottomOffset: useDesktopWebCompose ? 54 : 68,
-                  ),
-                if (_activeToolPopover == 'link')
-                  _buildLinkPopover(
-                    isDark: isDark,
-                    maxW: constraints.maxWidth,
-                    bottomOffset: (useDesktopWebCompose ? 50 : 64) +
-                        (useDesktopWebCompose ? 48 : 50) +
-                        6,
-                  ),
-              ],
-            );
-          },
+            if (activeLink != null &&
+                activeSuggestions.isNotEmpty &&
+                onSelectActive != null)
+              _buildSuggestionOverlay(
+                layerLink: activeLink,
+                suggestions: activeSuggestions,
+                width: dropdownW,
+                maxHeight: maxDropdownH,
+                isDark: isDark,
+                onSelect: onSelectActive,
+              ),
+            if (_activeToolPopover == 'templates')
+              _buildTemplatesPopover(
+                isDark: isDark,
+                maxW: constraints.maxWidth,
+                maxH: constraints.maxHeight,
+                bottomOffset: useDesktopWebCompose ? 54 : 68,
+              ),
+            if (_activeToolPopover == 'signatures')
+              _buildSignaturesPopover(
+                isDark: isDark,
+                maxW: constraints.maxWidth,
+                maxH: constraints.maxHeight,
+                bottomOffset: useDesktopWebCompose ? 54 : 68,
+              ),
+            if (_activeToolPopover == 'link')
+              _buildLinkPopover(
+                isDark: isDark,
+                maxW: constraints.maxWidth,
+                bottomOffset:
+                    (useDesktopWebCompose ? 50 : 64) +
+                    (useDesktopWebCompose ? 48 : 50) +
+                    6,
+              ),
+          ],
         );
-      }
+      },
+    );
+  }
 
   // ────────────────────────────────────────────────────────────
   // CASBOX TAB
@@ -1858,11 +2197,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     double cardW = 540,
   }) {
     final div = isDark ? Colors.white10 : Colors.grey.shade200;
-    final cbSuggestions = _getSuggestionsFor(
-      'cb_to',
-      _cbToChips,
-      _cbToCtrl,
-    );
+    final cbSuggestions = _getSuggestionsFor('cb_to', _cbToChips, _cbToCtrl);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1879,6 +2214,36 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (_sendError != null)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF450A0A)
+                          : const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isDark
+                            ? const Color(0xFF991B1B)
+                            : const Color(0xFFFECACA),
+                      ),
+                    ),
+                    child: Text(
+                      _sendError!,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: isDark
+                            ? const Color(0xFFFCA5A5)
+                            : const Color(0xFFDC2626),
+                      ),
+                    ),
+                  ),
                 _buildRecipientFieldWithSuggestions(
                   fieldKey: 'cb_to',
                   layerLink: _cbToLayerLink,
@@ -1902,8 +2267,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                 ),
                 Divider(height: 1, color: div),
                 Expanded(child: _bodyArea(_cbBodyCtrl, isDark)),
-                if (_casboxFiles.isNotEmpty)
-                  _attachChips(isDark, _casboxFiles),
+                if (_casboxFiles.isNotEmpty) _attachChips(isDark, _casboxFiles),
                 if (useDesktopWebCompose) ...[
                   _formatToolbar(isDark, useDesktopWebCompose: true),
                   _desktopCasboxFooter(isDark, showLabels: cardW >= 640),
@@ -1933,7 +2297,8 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
               _buildLinkPopover(
                 isDark: isDark,
                 maxW: constraints.maxWidth,
-                bottomOffset: (useDesktopWebCompose ? 50 : 64) +
+                bottomOffset:
+                    (useDesktopWebCompose ? 50 : 64) +
                     (useDesktopWebCompose ? 48 : 50) +
                     6,
               ),
@@ -1948,8 +2313,12 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         _subCtrl,
         isDark,
         useMutedLabel: useMutedLabel,
-        onChanged: (v) =>
-            ref.read(appUiProvider.notifier).updateComposeDraft(subject: v),
+        onChanged: (v) {
+          if (_sendError != null && v.trim().isNotEmpty) {
+            setState(() => _sendError = null);
+          }
+          ref.read(appUiProvider.notifier).updateComposeDraft(subject: v);
+        },
       );
 
   Widget _subjectRowFor(
@@ -2005,6 +2374,8 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     ValueChanged<String>? onChanged,
   }) {
     final focusNode = ctrl == _bodyCtrl ? _bodyFocus : _cbBodyFocus;
+    final scrollCtrl =
+        ctrl == _bodyCtrl ? _bodyScrollCtrl : _cbBodyScrollCtrl;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Column(
@@ -2014,6 +2385,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
             child: TextField(
               controller: ctrl,
               focusNode: focusNode,
+              scrollController: scrollCtrl,
               maxLines: null,
               expands: true,
               onChanged: onChanged,
@@ -2083,8 +2455,9 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                         Text(
                           '--',
                           style: TextStyle(
-                            color:
-                                isDark ? Colors.white38 : Colors.grey.shade500,
+                            color: isDark
+                                ? Colors.white38
+                                : Colors.grey.shade500,
                             fontSize: 12,
                           ),
                         ),
@@ -2169,113 +2542,116 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         ? (isDark ? const Color(0xFF0F172A) : Colors.white)
         : (isDark ? const Color(0xFF0D1526) : const Color(0xFFF4F8FF));
     final borderClr = isDark ? Colors.white10 : const Color(0xFFE2E8F0);
-    return Container(
-      height: useDesktopWebCompose ? 40 : 48,
-      margin: useDesktopWebCompose
-          ? const EdgeInsets.fromLTRB(12, 4, 12, 4)
-          : EdgeInsets.zero,
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius:
-            useDesktopWebCompose ? BorderRadius.circular(8) : BorderRadius.zero,
-        border: useDesktopWebCompose
-            ? Border.all(color: borderClr)
-            : Border.symmetric(horizontal: BorderSide(color: borderClr)),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Row(
-          children: [
-            _styleDropdown(isDark),
-            _vDiv(isDark),
-            _fmtBtn(
-              Icons.format_bold_rounded,
-              false,
-              () => _applyFormat('bold'),
-              'Bold',
-              isDark,
-            ),
-            _fmtBtn(
-              Icons.format_italic_rounded,
-              false,
-              () => _applyFormat('italic'),
-              'Italic',
-              isDark,
-            ),
-            _fmtBtn(
-              Icons.format_underlined_rounded,
-              false,
-              () => _applyFormat('underline'),
-              'Underline',
-              isDark,
-            ),
-            _fmtBtn(
-              Icons.format_strikethrough_rounded,
-              false,
-              () => _applyFormat('strike'),
-              'Strike',
-              isDark,
-            ),
-            _fmtBtn(
-              Icons.format_quote_rounded,
-              false,
-              _toggleQuote,
-              'Quote',
-              isDark,
-            ),
-            _vDiv(isDark),
-            _fmtBtn(
-              Icons.format_list_numbered_rounded,
-              false,
-              _toggleNumbered,
-              'Numbered',
-              isDark,
-            ),
-            _fmtBtn(
-              Icons.format_list_bulleted_rounded,
-              false,
-              _toggleBullet,
-              'Bullets',
-              isDark,
-            ),
-            _fmtBtn(
-              Icons.format_indent_increase_rounded,
-              false,
-              _indentIncrease,
-              'Indent +',
-              isDark,
-            ),
-            _fmtBtn(
-              Icons.format_indent_decrease_rounded,
-              false,
-              _indentDecrease,
-              'Indent -',
-              isDark,
-            ),
-            _vDiv(isDark),
-            TapRegion(
-              groupId: _toolPopoverTapGroupId,
-              child: _fmtBtn(
-                Icons.link_rounded,
-                _activeToolPopover == 'link',
-                _toggleLinkPopover,
-                'Link',
+    return TextFieldTapRegion(
+      child: Container(
+        height: useDesktopWebCompose ? 40 : 48,
+        margin: useDesktopWebCompose
+            ? const EdgeInsets.fromLTRB(12, 4, 12, 4)
+            : EdgeInsets.zero,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: useDesktopWebCompose
+              ? BorderRadius.circular(8)
+              : BorderRadius.zero,
+          border: useDesktopWebCompose
+              ? Border.all(color: borderClr)
+              : Border.symmetric(horizontal: BorderSide(color: borderClr)),
+        ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(
+            children: [
+              _styleDropdown(isDark),
+              _vDiv(isDark),
+              _fmtBtn(
+                Icons.format_bold_rounded,
+                _isFormatActive('bold'),
+                () => _applyFormat('bold'),
+                'Bold',
                 isDark,
               ),
-            ),
-            _fmtBtn(
-              Icons.format_clear_rounded,
-              false,
-              () {
-                (_activeBodyCtrl as RichTextEditingController)
-                    .clearAllFormats();
-                setState(() => _fmt.style = 'Normal');
-              },
-              'Clear',
-              isDark,
-            ),
-          ],
+              _fmtBtn(
+                Icons.format_italic_rounded,
+                _isFormatActive('italic'),
+                () => _applyFormat('italic'),
+                'Italic',
+                isDark,
+              ),
+              _fmtBtn(
+                Icons.format_underlined_rounded,
+                _isFormatActive('underline'),
+                () => _applyFormat('underline'),
+                'Underline',
+                isDark,
+              ),
+              _fmtBtn(
+                Icons.format_strikethrough_rounded,
+                _isFormatActive('strike'),
+                () => _applyFormat('strike'),
+                'Strike',
+                isDark,
+              ),
+              _fmtBtn(
+                Icons.format_quote_rounded,
+                false,
+                _toggleQuote,
+                'Quote',
+                isDark,
+              ),
+              _vDiv(isDark),
+              _fmtBtn(
+                Icons.format_list_numbered_rounded,
+                false,
+                _toggleNumbered,
+                'Numbered',
+                isDark,
+              ),
+              _fmtBtn(
+                Icons.format_list_bulleted_rounded,
+                false,
+                _toggleBullet,
+                'Bullets',
+                isDark,
+              ),
+              _fmtBtn(
+                Icons.format_indent_increase_rounded,
+                false,
+                _indentIncrease,
+                'Indent +',
+                isDark,
+              ),
+              _fmtBtn(
+                Icons.format_indent_decrease_rounded,
+                false,
+                _indentDecrease,
+                'Indent -',
+                isDark,
+              ),
+              _vDiv(isDark),
+              TapRegion(
+                groupId: _toolPopoverTapGroupId,
+                child: _fmtBtn(
+                  Icons.link_rounded,
+                  _activeToolPopover == 'link',
+                  _toggleLinkPopover,
+                  'Link',
+                  isDark,
+                ),
+              ),
+              _fmtBtn(
+                Icons.format_clear_rounded,
+                false,
+                () {
+                  (_activeBodyCtrl as RichTextEditingController)
+                      .clearAllFormats();
+                  setState(() => _fmt.style = 'Normal');
+                },
+                'Clear',
+                isDark,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2285,22 +2661,35 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     return PopupMenuButton<String>(
       initialValue: _fmt.style,
       onSelected: (v) {
-        setState(() {
-          _fmt.style = v;
-          if (v == 'Bullet') {
-            _toggleBullet();
-          }
-        });
+        _applyTextSize(v);
       },
-      tooltip: 'Text style',
+      tooltip: 'Text size',
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      itemBuilder: (_) => [
-        'Normal',
-        'Heading 1',
-        'Heading 2',
-        'Heading 3',
-        'Bullet',
-      ].map((s) => PopupMenuItem(value: s, child: Text(s))).toList(),
+      itemBuilder: (_) => ['Small', 'Normal', 'Big'].map((s) {
+        final selected = _fmt.style == s;
+        return PopupMenuItem(
+          value: s,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                s,
+                style: TextStyle(
+                  fontSize: s == 'Small' ? 12 : (s == 'Big' ? 16 : 14),
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                  color: selected ? const Color(0xFF195BAC) : null,
+                ),
+              ),
+              if (selected)
+                const Icon(
+                  Icons.check_rounded,
+                  size: 16,
+                  color: Color(0xFF195BAC),
+                ),
+            ],
+          ),
+        );
+      }).toList(),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(
@@ -2587,7 +2976,8 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     bool isActive = false,
     Color? color,
   }) {
-    final clr = color ??
+    final clr =
+        color ??
         (isActive
             ? const Color(0xFF2563EB)
             : (isDark ? Colors.white60 : const Color(0xFF475569)));
@@ -3025,8 +3415,8 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                               fileSize: f.size >= 1 << 20
                                   ? '${(f.size / (1 << 20)).toStringAsFixed(1)} MB'
                                   : f.size >= 1 << 10
-                                      ? '${(f.size / (1 << 10)).toStringAsFixed(0)} KB'
-                                      : '${f.size} B',
+                                  ? '${(f.size / (1 << 10)).toStringAsFixed(0)} KB'
+                                  : '${f.size} B',
                               filePath: f.path,
                             ),
                           );
@@ -3197,10 +3587,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     required double maxH,
     required double bottomOffset,
   }) {
-    final allTemplates = [
-      ...BNXTemplate.defaultTemplates,
-      ..._customTemplates,
-    ];
+    final allTemplates = [...BNXTemplate.defaultTemplates, ..._customTemplates];
     final cardWidth = (maxW - 24).clamp(180.0, 248.0).toDouble();
     final cardMaxH = (maxH - bottomOffset - 16).clamp(140.0, 236.0).toDouble();
 
@@ -3269,9 +3656,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                 ),
                 Divider(
                   height: 1,
-                  color: isDark
-                      ? Colors.white10
-                      : const Color(0xFFF1F5F9),
+                  color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
                 ),
                 Flexible(
                   child: ListView.builder(
@@ -3418,9 +3803,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                 ),
                 Divider(
                   height: 1,
-                  color: isDark
-                      ? Colors.white10
-                      : const Color(0xFFF1F5F9),
+                  color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
                 ),
                 if (signatures.isEmpty)
                   Padding(
@@ -3710,7 +4093,9 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     if (isCasbox) {
       _cbSubCtrl.text = template.subject;
       _cbBodyCtrl.text = template.body;
-      ref.read(appUiProvider.notifier).updateComposeDraft(
+      ref
+          .read(appUiProvider.notifier)
+          .updateComposeDraft(
             to: _cbToValue.isNotEmpty ? _cbToValue : null,
             subject: template.subject,
             body: template.body,
@@ -3719,7 +4104,9 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       _subCtrl.text = template.subject;
       _bodyCtrl.formats.clear();
       _bodyCtrl.text = template.body;
-      ref.read(appUiProvider.notifier).updateComposeDraft(
+      ref
+          .read(appUiProvider.notifier)
+          .updateComposeDraft(
             to: _toValue.isNotEmpty ? _toValue : null,
             subject: template.subject,
             body: template.body,
@@ -3734,12 +4121,66 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   /// Applies or removes a format type ('bold','italic','underline','strike')
   /// on the currently selected text.  Text content is NEVER modified;
   /// only the format-range metadata inside the controller changes.
+  bool _isFormatActive(String formatType) {
+    final ctrl = _activeBodyCtrl as RichTextEditingController;
+    final sel = (ctrl.selection.isValid && !ctrl.selection.isCollapsed)
+        ? ctrl.selection
+        : _savedSelection;
+    if (sel != null &&
+        sel.isValid &&
+        !sel.isCollapsed &&
+        sel.end <= ctrl.text.length) {
+      return ctrl.isRangeFormatted(sel.start, sel.end, formatType);
+    }
+    if (formatType == 'quote' && ctrl.selection.isValid) {
+      return ctrl.activeTypingFormats.contains('quote') ||
+          ctrl.isPosInQuote(ctrl.selection.baseOffset);
+    }
+    return ctrl.activeTypingFormats.contains(formatType);
+  }
+
+  void _applyTextSize(String sizeLabel) {
+    final ctrl = _activeBodyCtrl as RichTextEditingController;
+    final text = ctrl.text;
+
+    TextSelection? sel;
+    if (ctrl.selection.isValid && !ctrl.selection.isCollapsed) {
+      sel = ctrl.selection;
+    } else if (_savedSelection != null &&
+        _savedSelection!.isValid &&
+        !_savedSelection!.isCollapsed &&
+        _savedSelection!.end <= text.length) {
+      sel = _savedSelection;
+    }
+
+    setState(() {
+      _fmt.style = sizeLabel;
+      ctrl.activeTextSize = sizeLabel;
+    });
+
+    if (sel != null) {
+      final start = sel.start;
+      final end = sel.end;
+      ctrl.removeFormat(start, end, 'size_small');
+      ctrl.removeFormat(start, end, 'size_big');
+      if (sizeLabel == 'Small') {
+        ctrl.addFormat(start, end, 'size_small');
+      } else if (sizeLabel == 'Big') {
+        ctrl.addFormat(start, end, 'size_big');
+      }
+      _activeBodyFocusNode.requestFocus();
+      ctrl.selection = TextSelection(baseOffset: start, extentOffset: end);
+    } else {
+      _activeBodyFocusNode.requestFocus();
+    }
+  }
+
   void _applyFormat(String formatType) {
     final ctrl = _activeBodyCtrl as RichTextEditingController;
     final text = ctrl.text;
 
     // Determine selection (live first, then saved fallback)
-    TextSelection sel;
+    TextSelection? sel;
     if (ctrl.selection.isValid && !ctrl.selection.isCollapsed) {
       sel = ctrl.selection;
     } else if (_savedSelection != null &&
@@ -3747,21 +4188,34 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         !_savedSelection!.isCollapsed &&
         _savedSelection!.end <= text.length) {
       sel = _savedSelection!;
-    } else {
-      return; // nothing selected → nothing to format
+    }
+
+    if (sel == null) {
+      // Collapsed cursor: toggle typing format so subsequent typing gets formatted
+      setState(() {
+        if (ctrl.activeTypingFormats.contains(formatType)) {
+          ctrl.activeTypingFormats.remove(formatType);
+        } else {
+          ctrl.activeTypingFormats.add(formatType);
+        }
+      });
+      _activeBodyFocusNode.requestFocus();
+      return;
     }
 
     final start = sel.start;
     final end = sel.end;
 
     // Toggle: already formatted → remove, otherwise → add
-    if (ctrl.isRangeFormatted(start, end, formatType)) {
-      ctrl.removeFormat(start, end, formatType);
-    } else {
-      ctrl.addFormat(start, end, formatType);
-    }
+    setState(() {
+      if (ctrl.isRangeFormatted(start, end, formatType)) {
+        ctrl.removeFormat(start, end, formatType);
+      } else {
+        ctrl.addFormat(start, end, formatType);
+      }
+    });
 
-    _savedSelection = null;
+    _savedSelection = sel;
     _activeBodyFocusNode.requestFocus();
     // Restore the selection so the user can apply more formats
     ctrl.selection = TextSelection(baseOffset: start, extentOffset: end);
@@ -3811,29 +4265,76 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   }
 
   void _toggleQuote() {
-    final ctrl = _activeBodyCtrl;
+    final ctrl = _activeBodyCtrl as RichTextEditingController;
+    final text = ctrl.text;
+
+    TextSelection? sel;
     if (ctrl.selection.isValid && !ctrl.selection.isCollapsed) {
-      final text = ctrl.text;
-      final sel = ctrl.selection;
-      final selectedText = sel.textInside(text);
-      final newText = text.replaceRange(sel.start, sel.end, '“$selectedText”');
+      sel = ctrl.selection;
+    } else if (_savedSelection != null &&
+        _savedSelection!.isValid &&
+        !_savedSelection!.isCollapsed &&
+        _savedSelection!.end <= text.length) {
+      sel = _savedSelection;
+    }
+
+    if (sel != null) {
+      final start = sel.start;
+      final end = sel.end;
+      final selectedText = text.substring(start, end);
+      final bool isWrappedAscii = selectedText.length >= 2 &&
+          selectedText.startsWith('"') &&
+          selectedText.endsWith('"');
+      final bool isWrappedCurly = selectedText.length >= 2 &&
+          selectedText.startsWith('“') &&
+          selectedText.endsWith('”');
+
+      final String replacement;
+      if (isWrappedAscii || isWrappedCurly) {
+        replacement = selectedText.substring(1, selectedText.length - 1);
+      } else {
+        replacement = '"$selectedText"';
+      }
+
+      final newText = text.replaceRange(start, end, replacement);
       ctrl.value = ctrl.value.copyWith(
         text: newText,
-        selection: TextSelection.collapsed(
-          offset: sel.start + 1 + selectedText.length + 1,
-        ),
+        selection: TextSelection.collapsed(offset: start + replacement.length),
       );
-    } else {
-      _modifyLines((i, line) => '> $line');
+      _savedSelection = null;
+      _activeBodyFocusNode.requestFocus();
+      return;
     }
+
+    final int pos = ctrl.selection.isValid
+        ? ctrl.selection.baseOffset.clamp(0, text.length)
+        : text.length;
+    final newText = text.replaceRange(pos, pos, '""');
+    ctrl.value = ctrl.value.copyWith(
+      text: newText,
+      selection: TextSelection.collapsed(offset: pos + 1),
+    );
+    _savedSelection = null;
+    _activeBodyFocusNode.requestFocus();
   }
 
   void _toggleNumbered() {
-    _modifyLines((i, line) => '${i + 1}. $line');
+    _modifyLines((i, line) {
+      final numberedRe = RegExp(r'^\d+\.\s');
+      if (numberedRe.hasMatch(line)) {
+        return line.replaceFirst(numberedRe, '');
+      }
+      return '${i + 1}. $line';
+    });
   }
 
   void _toggleBullet() {
-    _modifyLines((i, line) => '• $line');
+    _modifyLines((i, line) {
+      if (line.startsWith('• ')) {
+        return line.substring(2);
+      }
+      return '• $line';
+    });
   }
 
   void _indentIncrease() {
@@ -4232,7 +4733,8 @@ class _TemplatesPickerDialog extends ConsumerStatefulWidget {
       _TemplatesPickerDialogState();
 }
 
-class _TemplatesPickerDialogState extends ConsumerState<_TemplatesPickerDialog> {
+class _TemplatesPickerDialogState
+    extends ConsumerState<_TemplatesPickerDialog> {
   String _selectedCategory = 'All';
   String _searchQuery = '';
   List<BNXTemplate> _customTemplates = [];
@@ -4278,12 +4780,15 @@ class _TemplatesPickerDialogState extends ConsumerState<_TemplatesPickerDialog> 
   @override
   Widget build(BuildContext context) {
     final isDark = widget.isDark;
-    final allTemplates = [
-      ...BNXTemplate.defaultTemplates,
-      ..._customTemplates,
-    ];
+    final allTemplates = [...BNXTemplate.defaultTemplates, ..._customTemplates];
 
-    final categories = <String>['All', 'Business', 'Out of Office', 'Personal', 'General'];
+    final categories = <String>[
+      'All',
+      'Business',
+      'Out of Office',
+      'Personal',
+      'General',
+    ];
     for (final t in allTemplates) {
       if (!categories.contains(t.category) && t.category.isNotEmpty) {
         categories.add(t.category);
@@ -4292,9 +4797,11 @@ class _TemplatesPickerDialogState extends ConsumerState<_TemplatesPickerDialog> 
 
     final query = _searchQuery.trim().toLowerCase();
     final filtered = allTemplates.where((t) {
-      final matchesCategory = _selectedCategory == 'All' ||
+      final matchesCategory =
+          _selectedCategory == 'All' ||
           t.category.toLowerCase() == _selectedCategory.toLowerCase();
-      final matchesQuery = query.isEmpty ||
+      final matchesQuery =
+          query.isEmpty ||
           t.title.toLowerCase().contains(query) ||
           t.subject.toLowerCase().contains(query) ||
           t.body.toLowerCase().contains(query) ||
@@ -4350,14 +4857,18 @@ class _TemplatesPickerDialogState extends ConsumerState<_TemplatesPickerDialog> 
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
-                            color: isDark ? Colors.white : const Color(0xFF0F172A),
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF0F172A),
                           ),
                         ),
                         Text(
                           'Insert pre-written subject and message into your draft',
                           style: TextStyle(
                             fontSize: 11,
-                            color: isDark ? Colors.white54 : Colors.grey.shade600,
+                            color: isDark
+                                ? Colors.white54
+                                : Colors.grey.shade600,
                           ),
                         ),
                       ],
@@ -4372,7 +4883,10 @@ class _TemplatesPickerDialogState extends ConsumerState<_TemplatesPickerDialog> 
                     label: const Text('Manage', style: TextStyle(fontSize: 12)),
                     style: TextButton.styleFrom(
                       foregroundColor: const Color(0xFF195BAC),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                     ),
                   ),
                   IconButton(
@@ -4420,8 +4934,13 @@ class _TemplatesPickerDialogState extends ConsumerState<_TemplatesPickerDialog> 
                         )
                       : null,
                   filled: true,
-                  fillColor: isDark ? const Color(0xFF1B273F) : const Color(0xFFF1F5F9),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  fillColor: isDark
+                      ? const Color(0xFF1B273F)
+                      : const Color(0xFFF1F5F9),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
                     borderSide: BorderSide.none,
@@ -4446,7 +4965,9 @@ class _TemplatesPickerDialogState extends ConsumerState<_TemplatesPickerDialog> 
                       cat,
                       style: TextStyle(
                         fontSize: 11,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        fontWeight: isSelected
+                            ? FontWeight.bold
+                            : FontWeight.normal,
                         color: isSelected
                             ? Colors.white
                             : (isDark ? Colors.white70 : Colors.black87),
@@ -4463,7 +4984,10 @@ class _TemplatesPickerDialogState extends ConsumerState<_TemplatesPickerDialog> 
                           ? const Color(0xFF195BAC)
                           : (isDark ? Colors.white10 : Colors.grey.shade300),
                     ),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 0,
+                    ),
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   );
                 },
@@ -4482,7 +5006,9 @@ class _TemplatesPickerDialogState extends ConsumerState<_TemplatesPickerDialog> 
                           Icon(
                             Icons.search_off_rounded,
                             size: 40,
-                            color: isDark ? Colors.white24 : Colors.grey.shade400,
+                            color: isDark
+                                ? Colors.white24
+                                : Colors.grey.shade400,
                           ),
                           const SizedBox(height: 10),
                           Text(
@@ -4498,7 +5024,9 @@ class _TemplatesPickerDialogState extends ConsumerState<_TemplatesPickerDialog> 
                             'Try a different search or category filter',
                             style: TextStyle(
                               fontSize: 12,
-                              color: isDark ? Colors.white38 : Colors.grey.shade500,
+                              color: isDark
+                                  ? Colors.white38
+                                  : Colors.grey.shade500,
                             ),
                           ),
                         ],
@@ -4507,7 +5035,8 @@ class _TemplatesPickerDialogState extends ConsumerState<_TemplatesPickerDialog> 
                   : ListView.separated(
                       padding: const EdgeInsets.all(16),
                       itemCount: filtered.length,
-                      separatorBuilder: (context, index) => const SizedBox(height: 12),
+                      separatorBuilder: (context, index) =>
+                          const SizedBox(height: 12),
                       itemBuilder: (context, idx) {
                         final t = filtered[idx];
                         final isDefault = t.type == 'DEFAULT';
@@ -4545,12 +5074,18 @@ class _TemplatesPickerDialogState extends ConsumerState<_TemplatesPickerDialog> 
                                         decoration: BoxDecoration(
                                           color: isDefault
                                               ? (isDark
-                                                  ? Colors.blue.withValues(alpha: 0.2)
-                                                  : Colors.blue.shade50)
+                                                    ? Colors.blue.withValues(
+                                                        alpha: 0.2,
+                                                      )
+                                                    : Colors.blue.shade50)
                                               : (isDark
-                                                  ? Colors.purple.withValues(alpha: 0.2)
-                                                  : Colors.purple.shade50),
-                                          borderRadius: BorderRadius.circular(4),
+                                                    ? Colors.purple.withValues(
+                                                        alpha: 0.2,
+                                                      )
+                                                    : Colors.purple.shade50),
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
                                         ),
                                         child: Text(
                                           isDefault ? 'SYSTEM' : 'CUSTOM',
@@ -4573,7 +5108,9 @@ class _TemplatesPickerDialogState extends ConsumerState<_TemplatesPickerDialog> 
                                           color: isDark
                                               ? Colors.white10
                                               : Colors.grey.shade200,
-                                          borderRadius: BorderRadius.circular(4),
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
                                         ),
                                         child: Text(
                                           t.category,
@@ -4590,9 +5127,15 @@ class _TemplatesPickerDialogState extends ConsumerState<_TemplatesPickerDialog> 
                                       FilledButton.tonalIcon(
                                         style: FilledButton.styleFrom(
                                           visualDensity: VisualDensity.compact,
-                                          backgroundColor: const Color(0xFF195BAC)
-                                              .withValues(alpha: isDark ? 0.25 : 0.1),
-                                          foregroundColor: const Color(0xFF195BAC),
+                                          backgroundColor:
+                                              const Color(
+                                                0xFF195BAC,
+                                              ).withValues(
+                                                alpha: isDark ? 0.25 : 0.1,
+                                              ),
+                                          foregroundColor: const Color(
+                                            0xFF195BAC,
+                                          ),
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 10,
                                             vertical: 4,
@@ -4602,7 +5145,10 @@ class _TemplatesPickerDialogState extends ConsumerState<_TemplatesPickerDialog> 
                                           Navigator.pop(context);
                                           widget.onSelectTemplate(t);
                                         },
-                                        icon: const Icon(Icons.check_rounded, size: 14),
+                                        icon: const Icon(
+                                          Icons.check_rounded,
+                                          size: 14,
+                                        ),
                                         label: const Text(
                                           'Use',
                                           style: TextStyle(
@@ -4619,7 +5165,9 @@ class _TemplatesPickerDialogState extends ConsumerState<_TemplatesPickerDialog> 
                                     style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.bold,
-                                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                      color: isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A),
                                     ),
                                   ),
                                   if (t.subject.isNotEmpty) ...[

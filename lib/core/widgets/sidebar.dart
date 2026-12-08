@@ -347,7 +347,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('All Mail', '/'),
         ),
-      if (isDesktopOS && (labelsVis['All Inboxes'] ?? (labelsVis['All inboxes'] ?? true)))
+      if (isDesktopOS &&
+          (labelsVis['All Inboxes'] ?? (labelsVis['All inboxes'] ?? true)))
         _buildPillTile(
           icon: Icons.all_inbox_rounded,
           title: 'All inboxes',
@@ -393,7 +394,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
       _buildPillTile(
         icon: Icons.label_outline_rounded,
         title: 'Manage Labels',
-        isSelected: uiState.activeFolder == 'Manage Labels' ||
+        isSelected:
+            uiState.activeFolder == 'Manage Labels' ||
             currentRoute == '/manage-labels',
         hasLeftBar: true,
         collapsed: isCollapsed,
@@ -517,8 +519,12 @@ class _SidebarState extends ConsumerState<Sidebar> {
                         isSelected: uiState.activeFolder == 'Casbox',
                         collapsed: isCollapsed,
                         onTap: () {
-                          ref.read(selectedColabIdProvider.notifier).state = null;
-                          ref.read(selectedCasboxThreadProvider.notifier).state = null;
+                          ref.read(selectedColabIdProvider.notifier).state =
+                              null;
+                          ref
+                                  .read(selectedCasboxThreadProvider.notifier)
+                                  .state =
+                              null;
                           navigateToFolder('Casbox', '/colab');
                         },
                       ),
@@ -541,15 +547,20 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 ? Icons.keyboard_arrow_up_rounded
                                 : Icons.keyboard_arrow_down_rounded,
                             size: 18,
-                            color: (uiState.activeFolder == 'Chat' ||
+                            color:
+                                (uiState.activeFolder == 'Chat' ||
                                     uiState.activeFolder == 'Colab')
                                 ? const Color(0xFF195BAC)
                                 : (isDark ? Colors.white60 : Colors.grey),
                           ),
                         ),
                         onTap: () {
-                          ref.read(selectedColabIdProvider.notifier).state = null;
-                          ref.read(selectedCasboxThreadProvider.notifier).state = null;
+                          ref.read(selectedColabIdProvider.notifier).state =
+                              null;
+                          ref
+                                  .read(selectedCasboxThreadProvider.notifier)
+                                  .state =
+                              null;
                           if (!_isColabExpanded) {
                             setState(() => _isColabExpanded = true);
                           }
@@ -560,28 +571,38 @@ class _SidebarState extends ConsumerState<Sidebar> {
                         _buildPillTile(
                           icon: Icons.archive_outlined,
                           title: 'Archive',
-                          isSelected: uiState.activeFolder == 'ColabArchive' ||
+                          isSelected:
+                              uiState.activeFolder == 'ColabArchive' ||
                               uiState.activeFolder == 'Archive',
                           hasLeftBar: true,
                           indent: 14.0,
                           collapsed: isCollapsed,
                           onTap: () {
-                            ref.read(selectedColabIdProvider.notifier).state = null;
-                            ref.read(selectedCasboxThreadProvider.notifier).state = null;
+                            ref.read(selectedColabIdProvider.notifier).state =
+                                null;
+                            ref
+                                    .read(selectedCasboxThreadProvider.notifier)
+                                    .state =
+                                null;
                             navigateToFolder('ColabArchive', '/colab');
                           },
                         ),
                         _buildPillTile(
                           icon: Icons.star_border_rounded,
                           title: 'Star',
-                          isSelected: uiState.activeFolder == 'ColabStar' ||
+                          isSelected:
+                              uiState.activeFolder == 'ColabStar' ||
                               uiState.activeFolder == 'Star',
                           hasLeftBar: true,
                           indent: 14.0,
                           collapsed: isCollapsed,
                           onTap: () {
-                            ref.read(selectedColabIdProvider.notifier).state = null;
-                            ref.read(selectedCasboxThreadProvider.notifier).state = null;
+                            ref.read(selectedColabIdProvider.notifier).state =
+                                null;
+                            ref
+                                    .read(selectedCasboxThreadProvider.notifier)
+                                    .state =
+                                null;
                             navigateToFolder('ColabStar', '/colab');
                           },
                         ),
@@ -602,7 +623,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
                   icon: Icons.help_outline_rounded,
                   iconColor: const Color(0xFF195BAC),
                   title: 'Support & Help',
-                  isSelected: uiState.activeFolder == 'Help' || currentRoute == '/help',
+                  isSelected:
+                      uiState.activeFolder == 'Help' || currentRoute == '/help',
                   collapsed: isCollapsed,
                   onTap: () => navigateToFolder('Help', '/help'),
                 ),
@@ -749,81 +771,87 @@ class _SidebarState extends ConsumerState<Sidebar> {
               ...customLabels
                   .where((l) => labelsVis[l.name] ?? true)
                   .map(
-                (l) => _buildPillTile(
-                  icon: uiState.activeLabel == l.name
-                      ? Icons.label_rounded
-                      : Icons.label_outline_rounded,
-                  iconColor: l.color,
-                  title: l.name,
-                  isSelected: uiState.activeLabel == l.name,
-                  collapsed: isCollapsed,
-                  trailing: isCollapsed
-                      ? null
-                      : PopupMenuButton<String>(
-                          icon: Icon(
-                            Icons.more_vert_rounded,
-                            size: 18,
-                            color: isDark ? Colors.white60 : Colors.black54,
-                          ),
-                          color: isDark
-                              ? const Color(0xFF1E293B)
-                              : Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          offset: const Offset(0, 36),
-                          onSelected: (val) {
-                            if (val == 'edit') {
-                              CreateLabelDialog.show(context, labelToEdit: l);
-                            } else if (val == 'delete') {
-                              ref
-                                  .read(customLabelsProvider.notifier)
-                                  .deleteLabel(l.id);
-                            }
-                          },
-                          itemBuilder: (ctx) => [
-                            const PopupMenuItem<String>(
-                              value: 'edit',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.edit_outlined, size: 18),
-                                  SizedBox(width: 10),
-                                  Text('Edit', style: TextStyle(fontSize: 14)),
-                                ],
+                    (l) => _buildPillTile(
+                      icon: uiState.activeLabel == l.name
+                          ? Icons.label_rounded
+                          : Icons.label_outline_rounded,
+                      iconColor: l.color,
+                      title: l.name,
+                      isSelected: uiState.activeLabel == l.name,
+                      collapsed: isCollapsed,
+                      trailing: isCollapsed
+                          ? null
+                          : PopupMenuButton<String>(
+                              icon: Icon(
+                                Icons.more_vert_rounded,
+                                size: 18,
+                                color: isDark ? Colors.white60 : Colors.black54,
                               ),
-                            ),
-                            const PopupMenuItem<String>(
-                              value: 'delete',
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.delete_outline_rounded,
-                                    size: 18,
-                                    color: Colors.red,
-                                  ),
-                                  SizedBox(width: 10),
-                                  Text(
-                                    'Delete',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: Colors.red,
-                                    ),
-                                  ),
-                                ],
+                              color: isDark
+                                  ? const Color(0xFF1E293B)
+                                  : Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
                               ),
+                              offset: const Offset(0, 36),
+                              onSelected: (val) {
+                                if (val == 'edit') {
+                                  CreateLabelDialog.show(
+                                    context,
+                                    labelToEdit: l,
+                                  );
+                                } else if (val == 'delete') {
+                                  ref
+                                      .read(customLabelsProvider.notifier)
+                                      .deleteLabel(l.id);
+                                }
+                              },
+                              itemBuilder: (ctx) => [
+                                const PopupMenuItem<String>(
+                                  value: 'edit',
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.edit_outlined, size: 18),
+                                      SizedBox(width: 10),
+                                      Text(
+                                        'Edit',
+                                        style: TextStyle(fontSize: 14),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const PopupMenuItem<String>(
+                                  value: 'delete',
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 18,
+                                        color: Colors.red,
+                                      ),
+                                      SizedBox(width: 10),
+                                      Text(
+                                        'Delete',
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          color: Colors.red,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                  onTap: () {
-                    ref.read(appUiProvider.notifier).selectLabel(l.name);
-                    final scaffold = Scaffold.maybeOf(context);
-                    if (scaffold != null && scaffold.isDrawerOpen) {
-                      Navigator.pop(context);
-                    }
-                    context.go('/home');
-                  },
-                ),
-              ),
+                      onTap: () {
+                        ref.read(appUiProvider.notifier).selectLabel(l.name);
+                        final scaffold = Scaffold.maybeOf(context);
+                        if (scaffold != null && scaffold.isDrawerOpen) {
+                          Navigator.pop(context);
+                        }
+                        context.go('/home');
+                      },
+                    ),
+                  ),
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: Divider(indent: 16, endIndent: 16, thickness: 0.8),
@@ -839,7 +867,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
                 icon: Icons.help_outline_rounded,
                 iconColor: const Color(0xFF195BAC),
                 title: 'Support & Help',
-                isSelected: uiState.activeFolder == 'Help' || currentRoute == '/help',
+                isSelected:
+                    uiState.activeFolder == 'Help' || currentRoute == '/help',
                 collapsed: isCollapsed,
                 onTap: () => navigateToFolder('Help', '/help'),
               ),
@@ -891,9 +920,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                 if (widget.isDrawer && !effectiveCollapsed)
                   Container(
                     padding: const EdgeInsets.fromLTRB(16, 14, 10, 12),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF195BAC),
-                    ),
+                    decoration: const BoxDecoration(color: Color(0xFF195BAC)),
                     child: Row(
                       children: [
                         Container(
@@ -958,8 +985,16 @@ class _SidebarState extends ConsumerState<Sidebar> {
                               hasLeftBar: true,
                               collapsed: effectiveCollapsed,
                               onTap: () {
-                                ref.read(selectedColabIdProvider.notifier).state = null;
-                                ref.read(selectedCasboxThreadProvider.notifier).state = null;
+                                ref
+                                        .read(selectedColabIdProvider.notifier)
+                                        .state =
+                                    null;
+                                ref
+                                        .read(
+                                          selectedCasboxThreadProvider.notifier,
+                                        )
+                                        .state =
+                                    null;
                                 navigateToFolder('Casbox', '/colab');
                               },
                             ),
@@ -984,15 +1019,26 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                             ? Icons.keyboard_arrow_up_rounded
                                             : Icons.keyboard_arrow_down_rounded,
                                         size: 18,
-                                        color: (uiState.activeFolder == 'Chat' ||
+                                        color:
+                                            (uiState.activeFolder == 'Chat' ||
                                                 uiState.activeFolder == 'Colab')
                                             ? const Color(0xFF195BAC)
-                                            : (isDark ? Colors.white60 : Colors.grey),
+                                            : (isDark
+                                                  ? Colors.white60
+                                                  : Colors.grey),
                                       ),
                                     ),
                               onTap: () {
-                                ref.read(selectedColabIdProvider.notifier).state = null;
-                                ref.read(selectedCasboxThreadProvider.notifier).state = null;
+                                ref
+                                        .read(selectedColabIdProvider.notifier)
+                                        .state =
+                                    null;
+                                ref
+                                        .read(
+                                          selectedCasboxThreadProvider.notifier,
+                                        )
+                                        .state =
+                                    null;
                                 if (!_isColabExpanded) {
                                   setState(() => _isColabExpanded = true);
                                 }
@@ -1005,27 +1051,50 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 title: 'Archive',
                                 isSelected:
                                     uiState.activeFolder == 'ColabArchive' ||
-                                        uiState.activeFolder == 'Archive',
+                                    uiState.activeFolder == 'Archive',
                                 hasLeftBar: true,
                                 indent: effectiveCollapsed ? 0.0 : 14.0,
                                 collapsed: effectiveCollapsed,
                                 onTap: () {
-                                  ref.read(selectedColabIdProvider.notifier).state = null;
-                                  ref.read(selectedCasboxThreadProvider.notifier).state = null;
+                                  ref
+                                          .read(
+                                            selectedColabIdProvider.notifier,
+                                          )
+                                          .state =
+                                      null;
+                                  ref
+                                          .read(
+                                            selectedCasboxThreadProvider
+                                                .notifier,
+                                          )
+                                          .state =
+                                      null;
                                   navigateToFolder('ColabArchive', '/colab');
                                 },
                               ),
                               _buildPillTile(
                                 icon: Icons.star_border_rounded,
                                 title: 'Star',
-                                isSelected: uiState.activeFolder == 'ColabStar' ||
+                                isSelected:
+                                    uiState.activeFolder == 'ColabStar' ||
                                     uiState.activeFolder == 'Star',
                                 hasLeftBar: true,
                                 indent: effectiveCollapsed ? 0.0 : 14.0,
                                 collapsed: effectiveCollapsed,
                                 onTap: () {
-                                  ref.read(selectedColabIdProvider.notifier).state = null;
-                                  ref.read(selectedCasboxThreadProvider.notifier).state = null;
+                                  ref
+                                          .read(
+                                            selectedColabIdProvider.notifier,
+                                          )
+                                          .state =
+                                      null;
+                                  ref
+                                          .read(
+                                            selectedCasboxThreadProvider
+                                                .notifier,
+                                          )
+                                          .state =
+                                      null;
                                   navigateToFolder('ColabStar', '/colab');
                                 },
                               ),
@@ -1052,7 +1121,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                     uiState.activeLabel == null,
                                 hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
-                                onTap: () => navigateToFolder('Starred', '/home'),
+                                onTap: () =>
+                                    navigateToFolder('Starred', '/home'),
                               ),
                             if (labelsVis['Sent'] ?? true)
                               _buildPillTile(
@@ -1096,7 +1166,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                     uiState.activeLabel == null,
                                 hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
-                                onTap: () => navigateToFolder('Snoozed', '/home'),
+                                onTap: () =>
+                                    navigateToFolder('Snoozed', '/home'),
                               ),
                             if (!_isMoreExpanded)
                               _buildPillTile(
@@ -1104,7 +1175,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 title: 'More',
                                 isSelected: false,
                                 collapsed: effectiveCollapsed,
-                                onTap: () => setState(() => _isMoreExpanded = true),
+                                onTap: () =>
+                                    setState(() => _isMoreExpanded = true),
                               )
                             else ...[
                               _buildPillTile(
@@ -1119,37 +1191,45 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 _buildPillTile(
                                   icon: Icons.schedule_rounded,
                                   title: 'Scheduled',
-                                  isSelected: uiState.activeFolder == 'Scheduled',
+                                  isSelected:
+                                      uiState.activeFolder == 'Scheduled',
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
-                                  onTap: () => navigateToFolder('Scheduled', '/home'),
+                                  onTap: () =>
+                                      navigateToFolder('Scheduled', '/home'),
                                 ),
                               if (labelsVis['Important'] ?? true)
                                 _buildPillTile(
                                   icon: Icons.label_important_outline_rounded,
                                   title: 'Important',
-                                  isSelected: uiState.activeFolder == 'Important',
+                                  isSelected:
+                                      uiState.activeFolder == 'Important',
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
-                                  onTap: () => navigateToFolder('Important', '/home'),
+                                  onTap: () =>
+                                      navigateToFolder('Important', '/home'),
                                 ),
-                              if ((labelsVis['Spam'] ?? true) && (labelsVis['Bulk Mail'] ?? true))
+                              if ((labelsVis['Spam'] ?? true) &&
+                                  (labelsVis['Bulk Mail'] ?? true))
                                 _buildPillTile(
                                   icon: Icons.error_outline_rounded,
                                   title: 'Spam',
                                   isSelected: uiState.activeFolder == 'Spam',
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
-                                  onTap: () => navigateToFolder('Spam', '/home'),
+                                  onTap: () =>
+                                      navigateToFolder('Spam', '/home'),
                                 ),
                               if (labelsVis['All Mail'] ?? true)
                                 _buildPillTile(
                                   icon: Icons.mail_outline_rounded,
                                   title: 'All Mail',
-                                  isSelected: uiState.activeFolder == 'All Mail',
+                                  isSelected:
+                                      uiState.activeFolder == 'All Mail',
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
-                                  onTap: () => navigateToFolder('All Mail', '/home'),
+                                  onTap: () =>
+                                      navigateToFolder('All Mail', '/home'),
                                 ),
                               if (labelsVis['Archive'] ?? true)
                                 _buildPillTile(
@@ -1158,7 +1238,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   isSelected: uiState.activeFolder == 'Archive',
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
-                                  onTap: () => navigateToFolder('Archive', '/home'),
+                                  onTap: () =>
+                                      navigateToFolder('Archive', '/home'),
                                 ),
                               if (labelsVis['Unread'] ?? true)
                                 _buildPillTile(
@@ -1167,7 +1248,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   isSelected: uiState.activeFolder == 'Unread',
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
-                                  onTap: () => navigateToFolder('Unread', '/home'),
+                                  onTap: () =>
+                                      navigateToFolder('Unread', '/home'),
                                 ),
                               _buildPillTile(
                                 icon: Icons.assignment_outlined,
@@ -1175,27 +1257,35 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected: uiState.activeFolder == 'Templates',
                                 hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
-                                onTap: () => navigateToFolder('Templates', '/home'),
+                                onTap: () =>
+                                    navigateToFolder('Templates', '/home'),
                               ),
-                              if ((labelsVis['Subscriptions'] ?? true) && (labelsVis['Notifications'] ?? true))
+                              if ((labelsVis['Subscriptions'] ?? true) &&
+                                  (labelsVis['Notifications'] ?? true))
                                 _buildPillTile(
                                   icon: Icons.notifications_none_rounded,
                                   title: 'Subscriptions',
-                                  isSelected: uiState.activeFolder == 'Subscriptions',
+                                  isSelected:
+                                      uiState.activeFolder == 'Subscriptions',
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
-                                  onTap: () =>
-                                      navigateToFolder('Subscriptions', '/home'),
+                                  onTap: () => navigateToFolder(
+                                    'Subscriptions',
+                                    '/home',
+                                  ),
                                 ),
                               _buildPillTile(
                                 icon: Icons.label_outline_rounded,
                                 title: 'Manage Labels',
-                                isSelected: uiState.activeFolder == 'Manage Labels' ||
+                                isSelected:
+                                    uiState.activeFolder == 'Manage Labels' ||
                                     currentRoute == '/manage-labels',
                                 hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
-                                onTap: () =>
-                                    navigateToFolder('Manage Labels', '/manage-labels'),
+                                onTap: () => navigateToFolder(
+                                  'Manage Labels',
+                                  '/manage-labels',
+                                ),
                               ),
                               _buildPillTile(
                                 icon: Icons.bar_chart_outlined,
@@ -1209,7 +1299,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
                               _buildPillTile(
                                 icon: Icons.cloud_upload_outlined,
                                 title: 'Mail Backup',
-                                isSelected: uiState.activeFolder == 'Mail Backup',
+                                isSelected:
+                                    uiState.activeFolder == 'Mail Backup',
                                 hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () =>
@@ -1219,9 +1310,15 @@ class _SidebarState extends ConsumerState<Sidebar> {
                             if (!effectiveCollapsed) ...[
                               const SizedBox(height: 6),
                               Padding(
-                                padding: const EdgeInsets.fromLTRB(20, 4, 16, 2),
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  4,
+                                  16,
+                                  2,
+                                ),
                                 child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
                                     Text(
                                       'LABELS',
@@ -1235,7 +1332,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                       ),
                                     ),
                                     GestureDetector(
-                                      onTap: () => _showCreateLabelDialog(context),
+                                      onTap: () =>
+                                          _showCreateLabelDialog(context),
                                       child: Icon(
                                         Icons.add,
                                         size: 17,
@@ -1250,8 +1348,12 @@ class _SidebarState extends ConsumerState<Sidebar> {
                               ...customLabels
                                   .where((l) => labelsVis[l.name] ?? true)
                                   .map(
-                                (l) => _buildDesktopLabelTile(l, uiState, isDark),
-                              ),
+                                    (l) => _buildDesktopLabelTile(
+                                      l,
+                                      uiState,
+                                      isDark,
+                                    ),
+                                  ),
                             ],
                           ],
                   ),
@@ -1271,7 +1373,9 @@ class _SidebarState extends ConsumerState<Sidebar> {
                   icon: Icons.settings_outlined,
                   iconColor: const Color(0xFF195BAC),
                   title: 'Settings',
-                  isSelected: uiState.activeFolder == 'Settings' || currentRoute == '/settings',
+                  isSelected:
+                      uiState.activeFolder == 'Settings' ||
+                      currentRoute == '/settings',
                   hasLeftBar: true,
                   collapsed: effectiveCollapsed,
                   onTap: () => navigateToFolder('Settings', '/settings'),
@@ -1280,7 +1384,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
                   icon: Icons.help_outline_rounded,
                   iconColor: const Color(0xFF195BAC),
                   title: 'Support & Help',
-                  isSelected: uiState.activeFolder == 'Help' || currentRoute == '/help',
+                  isSelected:
+                      uiState.activeFolder == 'Help' || currentRoute == '/help',
                   hasLeftBar: true,
                   collapsed: effectiveCollapsed,
                   onTap: () => navigateToFolder('Help', '/help'),
@@ -1639,7 +1744,9 @@ class _SidebarState extends ConsumerState<Sidebar> {
               height: 40,
               decoration: BoxDecoration(
                 color: isSelected
-                    ? (isDark ? const Color(0xFF1E293B) : const Color(0xFFD6E8FD))
+                    ? (isDark
+                          ? const Color(0xFF1E293B)
+                          : const Color(0xFFD6E8FD))
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -1664,7 +1771,9 @@ class _SidebarState extends ConsumerState<Sidebar> {
                         iconColor ??
                         (isSelected
                             ? activeColor
-                            : (isDark ? Colors.white70 : const Color(0xFF195BAC))),
+                            : (isDark
+                                  ? Colors.white70
+                                  : const Color(0xFF195BAC))),
                   ),
                 ],
               ),
@@ -1725,8 +1834,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                   title,
                   style: TextStyle(
                     fontSize: fontSize,
-                    fontWeight:
-                        isSelected ? FontWeight.bold : FontWeight.w500,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                     color: isSelected
                         ? activeColor
                         : (isDark ? Colors.white : const Color(0xFF195BAC)),
@@ -1905,9 +2013,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
       case 'Calculator':
         content = const SizedBox(
           height: 460,
-          child: SingleChildScrollView(
-            child: BitToolCalculator(),
-          ),
+          child: SingleChildScrollView(child: BitToolCalculator()),
         );
         break;
       case 'Calendar':
@@ -1923,10 +2029,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
         content = SidebarWeatherWidget(isDark: isDark);
         break;
       case 'Keyboard':
-        content = const SizedBox(
-          height: 360,
-          child: KeyboardScreen(),
-        );
+        content = const SizedBox(height: 360, child: KeyboardScreen());
         break;
       case 'Notes':
         content = SidebarNotesWidget(isDark: isDark);
@@ -2126,9 +2229,17 @@ class _SidebarCalendarWidgetState extends ConsumerState<SidebarCalendarWidget> {
                 final txt = _eventController.text.trim();
                 if (txt.isNotEmpty) {
                   final now = DateTime.now();
-                  final start = DateTime(now.year, now.month, _selectedDay, 9, 0);
+                  final start = DateTime(
+                    now.year,
+                    now.month,
+                    _selectedDay,
+                    9,
+                    0,
+                  );
                   final end = start.add(const Duration(hours: 1));
-                  await ref.read(bitToolCalendarProvider.notifier).createEvent(
+                  await ref
+                      .read(bitToolCalendarProvider.notifier)
+                      .createEvent(
                         title: txt,
                         description: '',
                         start: start,
@@ -2247,23 +2358,13 @@ class _SidebarContactsWidgetState extends ConsumerState<SidebarContactsWidget> {
   Widget build(BuildContext context) {
     final contactsState = ref.watch(bitToolContactsProvider);
     final sourceContacts = contactsState.contacts.isNotEmpty
-        ? contactsState.contacts
-            .map(
-              (c) {
-                final parts = c.fullName.trim().split(RegExp(r'\s+'));
-                final initials = parts.length >= 2
-                    ? '${parts.first[0]}${parts.last[0]}'.toUpperCase()
-                    : (c.fullName.isNotEmpty
-                        ? c.fullName[0].toUpperCase()
-                        : '?');
-                return {
-                  'name': c.fullName,
-                  'email': c.email,
-                  'initial': initials,
-                };
-              },
-            )
-            .toList()
+        ? contactsState.contacts.map((c) {
+            final parts = c.fullName.trim().split(RegExp(r'\s+'));
+            final initials = parts.length >= 2
+                ? '${parts.first[0]}${parts.last[0]}'.toUpperCase()
+                : (c.fullName.isNotEmpty ? c.fullName[0].toUpperCase() : '?');
+            return {'name': c.fullName, 'email': c.email, 'initial': initials};
+          }).toList()
         : _contacts;
     final filtered = sourceContacts
         .where(
@@ -3263,7 +3364,11 @@ class SidebarConnectedAppsWidget extends ConsumerWidget {
     final apps = [
       {'name': 'BNX Mail', 'target': 'mail', 'icon': Icons.mail_rounded},
       {'name': 'Casbox', 'target': 'casbox', 'icon': Icons.chat_bubble_rounded},
-      {'name': 'Analytics', 'target': 'analytics', 'icon': Icons.analytics_rounded},
+      {
+        'name': 'Analytics',
+        'target': 'analytics',
+        'icon': Icons.analytics_rounded,
+      },
       {'name': 'Storage', 'target': 'storage', 'icon': Icons.cloud_rounded},
     ];
 
