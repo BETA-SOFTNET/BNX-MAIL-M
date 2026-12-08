@@ -210,10 +210,53 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     return _buildMobileLogin(context);
   }
 
+  Widget _buildBackButton(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      elevation: 1,
+      shadowColor: const Color(0xFF0F172A).withValues(alpha: 0.08),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => context.pop(),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.arrow_back_rounded,
+                size: 18,
+                color: Color(0xFF0F172A),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Back',
+                style: GoogleFonts.inter(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFF0F172A),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildDesktopLogin(BuildContext context) {
+    final canPop = context.canPop();
     return Scaffold(
       backgroundColor: const Color(0xFFEFF3F8),
-      body: Center(
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Center(
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
@@ -638,14 +681,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           ),
         ),
       ),
+            if (canPop)
+              Positioned(
+                top: 16,
+                left: 16,
+                child: _buildBackButton(context),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _buildMobileLogin(BuildContext context) {
+    final canPop = context.canPop();
     return Scaffold(
       backgroundColor: AuthConstants.background,
       body: SafeArea(
-        child: FadeTransition(
+        child: Stack(
+          children: [
+            FadeTransition(
           opacity: _fadeAnimation,
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -845,6 +900,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               );
             },
           ),
+        ),
+            if (canPop)
+              Positioned(
+                top: 12,
+                left: 12,
+                child: _buildBackButton(context),
+              ),
+          ],
         ),
       ),
     );
