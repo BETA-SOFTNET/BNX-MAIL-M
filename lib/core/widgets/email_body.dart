@@ -1201,7 +1201,7 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       if (savedPath != null) {
-        final displayName = savedPath.split(Platform.pathSeparator).last;
+        final displayName = savedPath.split(kIsWeb ? '/' : Platform.pathSeparator).last;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFF16A34A),

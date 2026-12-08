@@ -1110,9 +1110,9 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
         setState(() => _isLoading = true);
         final file = result.files.first;
         Uint8List? fileBytes = file.bytes;
-        final filePath = file.path;
+        final filePath = kIsWeb ? null : file.path;
 
-        if (fileBytes == null && filePath != null) {
+        if (!kIsWeb && fileBytes == null && filePath != null) {
           try {
             final f = File(filePath);
             if (f.existsSync()) {

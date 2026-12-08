@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'repositories/vault_repository.dart';
 
@@ -31,9 +32,17 @@ class VaultFilesNotifier extends StateNotifier<AsyncValue<List<VaultFile>>> {
     }
   }
 
-  Future<void> uploadFile(String path) async {
+  Future<void> uploadFile(
+    String? path, {
+    Uint8List? bytes,
+    String? filename,
+  }) async {
     try {
-      final newFile = await VaultRepository.uploadVaultFile(path);
+      final newFile = await VaultRepository.uploadVaultFile(
+        path,
+        bytes: bytes,
+        filename: filename,
+      );
       final current = state.valueOrNull ?? [];
       state = AsyncValue.data([newFile, ...current]);
     } catch (e) {

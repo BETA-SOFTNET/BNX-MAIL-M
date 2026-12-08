@@ -25,7 +25,7 @@ class TokenService {
   // directly to avoid Keychain OSStatus error 13 / -34018 entitlement blockers.
   // Mobile platforms (Android/iOS) continue to use native FlutterSecureStorage.
   static bool get _useFallbackDirectly =>
-      kIsWeb || (Platform.isMacOS || Platform.isLinux || Platform.isWindows);
+      !kIsWeb && (Platform.isMacOS || Platform.isLinux || Platform.isWindows);
 
   // ── Resilient Fallback Storage ───────────────────────────────────────────
   static final Map<String, String> _memoryFallback = {};

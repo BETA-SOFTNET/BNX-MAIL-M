@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 import 'api_exception.dart';
@@ -429,7 +429,7 @@ class ApiClient {
 
     final resolvedFilename = filename ??
         (filePath != null && filePath.contains('.')
-            ? filePath.split(Platform.pathSeparator).last
+            ? filePath.split(kIsWeb ? '/' : Platform.pathSeparator).last
             : 'avatar.jpg');
     final ext = resolvedFilename.split('.').last.toLowerCase();
     final isPng = ext == 'png';

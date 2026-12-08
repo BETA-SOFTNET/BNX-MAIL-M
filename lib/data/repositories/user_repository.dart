@@ -1,5 +1,4 @@
-import 'dart:io';
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/token_service.dart';
 import '../../models/account_model.dart';
@@ -761,7 +760,9 @@ class UserRepository {
   /// Registers FCM device token with backend API after login or token refresh.
   static Future<void> registerDeviceToken(String deviceToken) async {
     if (deviceToken.trim().isEmpty) return;
-    final deviceType = Platform.isIOS ? 'ios' : 'android';
+    final deviceType = kIsWeb
+        ? 'web'
+        : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
     try {
       print('[DEVICE TOKEN API] Registering FCM device token with backend...');
       await ApiClient.post(

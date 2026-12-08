@@ -129,7 +129,7 @@ class _BitToolRightUtilityRailState
     } catch (_) {}
 
     try {
-      if (Platform.isMacOS) {
+      if (!kIsWeb && Platform.isMacOS) {
         final res = await Process.run('open', [url]);
         if (res.exitCode == 0) return;
         await Process.run('/usr/bin/open', [url]);

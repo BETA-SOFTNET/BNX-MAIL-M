@@ -8064,18 +8064,27 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
                               final result = await FilePicker.platform.pickFiles(
                                 type: FileType.custom,
                                 allowedExtensions: ['zip', 'eml', 'mbox', 'pdf', 'csv', 'gz', 'tar'],
+                                withData: true,
                               );
-                              if (result != null && result.files.single.path != null) {
-                                final filePath = result.files.single.path!;
-                                if (!context.mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Uploading ${result.files.single.name} to Vault...', style: GoogleFonts.inter()),
-                                    backgroundColor: const Color(0xFF2563EB),
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
-                                );
-                                await ref.read(vaultFilesProvider.notifier).uploadFile(filePath);
+                              if (result != null && result.files.isNotEmpty) {
+                                final picked = result.files.single;
+                                final filePath = kIsWeb ? null : picked.path;
+                                final fileBytes = picked.bytes;
+                                if ((fileBytes != null && fileBytes.isNotEmpty) ||
+                                    (filePath != null && filePath.isNotEmpty)) {
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text('Uploading ${picked.name} to Vault...', style: GoogleFonts.inter()),
+                                      backgroundColor: const Color(0xFF2563EB),
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                  await ref.read(vaultFilesProvider.notifier).uploadFile(
+                                        filePath,
+                                        bytes: fileBytes,
+                                        filename: picked.name,
+                                      );
                                 if (!context.mounted) return;
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
@@ -8084,6 +8093,7 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
                                     behavior: SnackBarBehavior.floating,
                                   ),
                                 );
+                                }
                               }
                             } catch (e) {
                               if (!context.mounted) return;
@@ -8583,29 +8593,31 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
     Color? color,
   }) {
     // 1. Direct file paths on macOS desktop (instant loading in development)
-    final candidatePaths = [
-      'lib/standalone_macos_storage/assets/$fileName',
-      'assets/icons_images_reference /$fileName',
-      'assets/icons_images_reference/$fileName',
-      'assets/storage_export/$fileName',
-      'assets/$fileName',
-      '/Users/btrldev004/Desktop/CLIKS-BUSINESS-M/cliks_business/lib/standalone_macos_storage/assets/$fileName',
-      '/Users/btrldev004/Desktop/CLIKS-BUSINESS-M/cliks_business/assets/icons_images_reference /$fileName',
-      '/Users/btrldev004/Desktop/CLIKS-BUSINESS-M/cliks_business/assets/icons_images_reference/$fileName',
-    ];
+    if (!kIsWeb) {
+      final candidatePaths = [
+        'lib/standalone_macos_storage/assets/$fileName',
+        'assets/icons_images_reference /$fileName',
+        'assets/icons_images_reference/$fileName',
+        'assets/storage_export/$fileName',
+        'assets/$fileName',
+        '/Users/btrldev004/Desktop/CLIKS-BUSINESS-M/cliks_business/lib/standalone_macos_storage/assets/$fileName',
+        '/Users/btrldev004/Desktop/CLIKS-BUSINESS-M/cliks_business/assets/icons_images_reference /$fileName',
+        '/Users/btrldev004/Desktop/CLIKS-BUSINESS-M/cliks_business/assets/icons_images_reference/$fileName',
+      ];
 
-    for (final p in candidatePaths) {
-      final f = File(p);
-      if (f.existsSync()) {
-        return Image.file(
-          f,
-          width: width,
-          height: height,
-          fit: fit,
-          color: color,
-          colorBlendMode: color != null ? BlendMode.srcIn : null,
-          errorBuilder: (ctx, err, stack) => _buildFallbackAsset(fileName, width, height, fit, color),
-        );
+      for (final p in candidatePaths) {
+        final f = File(p);
+        if (f.existsSync()) {
+          return Image.file(
+            f,
+            width: width,
+            height: height,
+            fit: fit,
+            color: color,
+            colorBlendMode: color != null ? BlendMode.srcIn : null,
+            errorBuilder: (ctx, err, stack) => _buildFallbackAsset(fileName, width, height, fit, color),
+          );
+        }
       }
     }
 

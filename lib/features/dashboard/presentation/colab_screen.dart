@@ -4092,7 +4092,8 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                                             for (final file in result.files) {
                                               String? dataUri;
                                               Uint8List? fileBytes = file.bytes;
-                                              if (fileBytes == null &&
+                                              if (!kIsWeb &&
+                                                  fileBytes == null &&
                                                   file.path != null) {
                                                 try {
                                                   final f = File(file.path!);
@@ -8763,7 +8764,10 @@ class _CommentsSectionState extends State<CommentsSection> {
       if (result != null && result.files.isNotEmpty) {
         for (final file in result.files) {
           Uint8List? bytes = file.bytes;
-          if (bytes == null && file.path != null && file.path!.isNotEmpty) {
+          if (!kIsWeb &&
+              bytes == null &&
+              file.path != null &&
+              file.path!.isNotEmpty) {
             try {
               final f = File(file.path!);
               if (await f.exists()) {
@@ -8826,7 +8830,8 @@ class _CommentsSectionState extends State<CommentsSection> {
       final savedPath = await AttachmentDownloader.downloadAndSave(att);
       if (!mounted) return;
       if (savedPath != null) {
-        final displayName = savedPath.split(Platform.pathSeparator).last;
+        final displayName =
+            savedPath.split(kIsWeb ? '/' : Platform.pathSeparator).last;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFF195BAC),

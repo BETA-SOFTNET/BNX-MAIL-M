@@ -199,10 +199,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
   @override
   Widget build(BuildContext context) {
-    final bool isDesktopOS = !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.macOS ||
-            defaultTargetPlatform == TargetPlatform.windows ||
-            defaultTargetPlatform == TargetPlatform.linux);
+    final bool isDesktopOS =
+        (kIsWeb && MediaQuery.of(context).size.width >= 600) ||
+        (!kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.macOS ||
+                defaultTargetPlatform == TargetPlatform.windows ||
+                defaultTargetPlatform == TargetPlatform.linux));
 
     if (isDesktopOS) {
       return _buildDesktopLogin(context);
@@ -218,7 +220,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       shadowColor: const Color(0xFF0F172A).withValues(alpha: 0.08),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => context.pop(),
+        onTap: () {
+          final router = GoRouter.maybeOf(context);
+          if (router != null && router.canPop()) {
+            router.pop();
+          } else {
+            Navigator.of(context).maybePop();
+          }
+        },
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
@@ -250,7 +259,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   }
 
   Widget _buildDesktopLogin(BuildContext context) {
-    final canPop = context.canPop();
+    final canPop = GoRouter.maybeOf(context)?.canPop() ?? Navigator.of(context).canPop();
     return Scaffold(
       backgroundColor: const Color(0xFFEFF3F8),
       body: SafeArea(
@@ -694,7 +703,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   }
 
   Widget _buildMobileLogin(BuildContext context) {
-    final canPop = context.canPop();
+    final canPop = GoRouter.maybeOf(context)?.canPop() ?? Navigator.of(context).canPop();
     return Scaffold(
       backgroundColor: AuthConstants.background,
       body: SafeArea(

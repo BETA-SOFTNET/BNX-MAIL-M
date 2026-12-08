@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,13 +31,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.image,
         allowMultiple: false,
+        withData: true,
       );
-      if (result != null && result.files.single.path != null) {
-        final filePath = result.files.single.path!;
-        final file = File(filePath);
-        if (await file.exists()) {
-          final bytes = await file.readAsBytes();
-          final ext = filePath.split('.').last.toLowerCase();
+      if (result != null && result.files.isNotEmpty) {
+        final picked = result.files.single;
+        final filePath = kIsWeb ? null : picked.path;
+        Uint8List? bytes = picked.bytes;
+        if (!kIsWeb && bytes == null && filePath != null) {
+          final file = File(filePath);
+          if (await file.exists()) {
+            bytes = await file.readAsBytes();
+          }
+        }
+        if (bytes != null) {
+          final ext = (picked.extension ??
+                  (filePath != null && filePath.contains('.')
+                      ? filePath.split('.').last
+                      : 'jpg'))
+              .toLowerCase();
           final mime = (ext == 'png') ? 'image/png' : 'image/jpeg';
           final base64String = 'data:$mime;base64,${base64Encode(bytes)}';
 
@@ -47,7 +59,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             activeAccount.id,
             base64String,
             bytes: bytes,
-            filePath: filePath,
+            filePath: filePath ?? picked.name,
             filename: result.files.single.name,
           );
 

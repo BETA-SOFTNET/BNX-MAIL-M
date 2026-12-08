@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
@@ -87,13 +88,12 @@ class VaultRepository {
 
   /// POST /api/vault/upload
   /// Uploads and stores a backup archive or file in the Vault (multipart/form-data)
-  static Future<VaultFile> uploadVaultFile(String filePath) async {
+  static Future<VaultFile> uploadVaultFile(
+    String? filePath, {
+    Uint8List? bytes,
+    String? filename,
+  }) async {
     try {
-      final file = File(filePath);
-      if (!await file.exists()) {
-        throw ApiException(statusCode: 400, message: 'Selected file does not exist.');
-      }
-
       final uri = Uri.parse('${ApiClient.baseUrl}/api/vault/upload');
       final token = await TokenService.getAccessToken();
 
@@ -103,7 +103,28 @@ class VaultRepository {
       }
       request.headers['Accept'] = 'application/json';
 
-      request.files.add(await http.MultipartFile.fromPath('file', filePath));
+      String resolvedName = filename ?? 'backup.zip';
+      int resolvedSize = bytes?.length ?? 0;
+
+      if (bytes != null && bytes.isNotEmpty) {
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            'file',
+            bytes,
+            filename: resolvedName,
+          ),
+        );
+      } else if (!kIsWeb && filePath != null && filePath.isNotEmpty) {
+        final file = File(filePath);
+        if (!await file.exists()) {
+          throw ApiException(statusCode: 400, message: 'Selected file does not exist.');
+        }
+        resolvedName = filename ?? file.uri.pathSegments.last;
+        resolvedSize = await file.length();
+        request.files.add(await http.MultipartFile.fromPath('file', filePath));
+      } else {
+        throw ApiException(statusCode: 400, message: 'No file data provided.');
+      }
 
       final streamedResponse = await request.send().timeout(const Duration(seconds: 90));
       final response = await http.Response.fromStream(streamedResponse);
@@ -119,18 +140,18 @@ class VaultRepository {
       if (decoded != null) {
         return VaultFile(
           id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-          filename: file.uri.pathSegments.last,
+          filename: resolvedName,
           contentType: 'application/octet-stream',
-          size: await file.length(),
+          size: resolvedSize,
           createdAt: DateTime.now(),
         );
       }
 
       return VaultFile(
         id: 0,
-        filename: file.uri.pathSegments.last,
+        filename: resolvedName,
         contentType: 'application/octet-stream',
-        size: await file.length(),
+        size: resolvedSize,
         createdAt: DateTime.now(),
       );
     } catch (e) {

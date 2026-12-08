@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../network/api_client.dart';
 import '../network/token_service.dart';
@@ -50,7 +51,7 @@ class AvatarWidget extends StatelessWidget {
       }
     }
 
-    if (Platform.environment.containsKey('FLUTTER_TEST')) {
+    if (!kIsWeb && Platform.environment.containsKey('FLUTTER_TEST')) {
       return _buildLetterAvatar(firstLetter);
     }
 
@@ -62,7 +63,7 @@ class AvatarWidget extends StatelessWidget {
 
       // Check if it's an existing local file on the device
       bool isLocalFile = false;
-      if (!isDataUri && !url.startsWith('http://') && !url.startsWith('https://')) {
+      if (!kIsWeb && !isDataUri && !url.startsWith('http://') && !url.startsWith('https://')) {
         try {
           if (File(url).existsSync()) {
             isLocalFile = true;
