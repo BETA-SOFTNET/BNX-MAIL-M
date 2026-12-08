@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -64,11 +65,16 @@ class _BitToolRightUtilityRailState
   final TextEditingController _contactEmailCtrl = TextEditingController();
   final TextEditingController _contactPhoneCtrl = TextEditingController();
   final TextEditingController _contactRoleCtrl = TextEditingController();
+  final TextEditingController _contactCompCtrl = TextEditingController();
+  ContactModel? _editingContact;
 
   // Note form controllers
   final TextEditingController _noteInputController = TextEditingController();
   final TextEditingController _noteTitleCtrl = TextEditingController();
   final TextEditingController _noteContentCtrl = TextEditingController();
+  NoteModel? _editingNote;
+  String _noteModalColor = '#FED7D7';
+  bool _noteModalPinned = false;
 
   // Weather state
   String _selectedWeatherCity = 'Tiruvallur';
@@ -109,6 +115,7 @@ class _BitToolRightUtilityRailState
     _contactEmailCtrl.dispose();
     _contactPhoneCtrl.dispose();
     _contactRoleCtrl.dispose();
+    _contactCompCtrl.dispose();
     _noteTitleCtrl.dispose();
     _noteContentCtrl.dispose();
     super.dispose();
@@ -1890,7 +1897,36 @@ class _BitToolRightUtilityRailState
   }
 
   void _showAddContactDialog({ContactModel? contact}) {
+    final bool isDesktopOS = kIsWeb ||
+        defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux;
+
     final isEdit = contact != null;
+
+    if (isDesktopOS) {
+      _editingContact = contact;
+      if (isEdit) {
+        _contactNameCtrl.text = contact.fullName;
+        _contactEmailCtrl.text = contact.email;
+        _contactPhoneCtrl.text = contact.phone;
+        _contactRoleCtrl.text = contact.role;
+        _contactCompCtrl.text = contact.company.isNotEmpty
+            ? contact.company
+            : 'CLIK BUSINESS';
+      } else {
+        _contactNameCtrl.clear();
+        _contactEmailCtrl.clear();
+        _contactPhoneCtrl.clear();
+        _contactRoleCtrl.clear();
+        _contactCompCtrl.text = 'CLIK BUSINESS';
+      }
+      setState(() {
+        _inPanelOverlay = isEdit ? 'edit_contact' : 'add_contact';
+      });
+      return;
+    }
+
     final firstCtrl = TextEditingController(text: contact?.firstName ?? '');
     final lastCtrl = TextEditingController(text: contact?.lastName ?? '');
     final emailCtrl = TextEditingController(text: contact?.email ?? '');
@@ -2447,6 +2483,24 @@ class _BitToolRightUtilityRailState
       _openNoteModal(isEdit: true, note: note);
 
   void _openNoteModal({required bool isEdit, NoteModel? note}) {
+    final bool isDesktopOS = kIsWeb ||
+        defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux;
+
+    if (isDesktopOS) {
+      _editingNote = note;
+      _noteTitleCtrl.text = note?.title ?? '';
+      _noteContentCtrl.text = note?.content ?? '';
+      _noteModalColor =
+          (note?.color.isNotEmpty ?? false) ? note!.color : '#FED7D7';
+      _noteModalPinned = note?.isPinned ?? false;
+      setState(() {
+        _inPanelOverlay = isEdit ? 'edit_note' : 'add_note';
+      });
+      return;
+    }
+
     final titleCtrl = TextEditingController(text: note?.title ?? '');
     final contentCtrl = TextEditingController(text: note?.content ?? '');
     String modalColor =
@@ -2670,6 +2724,12 @@ class _BitToolRightUtilityRailState
   Widget _buildInPanelOverlayContent() {
     if (_inPanelOverlay == 'add_calendar') {
       return _buildInPanelCalendarCard();
+    }
+    if (_inPanelOverlay == 'add_contact' || _inPanelOverlay == 'edit_contact') {
+      return _buildInPanelContactCard();
+    }
+    if (_inPanelOverlay == 'add_note' || _inPanelOverlay == 'edit_note') {
+      return _buildInPanelNoteCard();
     }
     return const SizedBox.shrink();
   }
@@ -3144,6 +3204,519 @@ class _BitToolRightUtilityRailState
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildInPanelContactCard() {
+    final isEdit = _inPanelOverlay == 'edit_contact' && _editingContact != null;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isEdit ? LucideIcons.pencil : LucideIcons.plus,
+                size: 16,
+                color: const Color(0xFF2563EB),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                isEdit ? 'Edit Contact' : 'Add Contact',
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                icon: const Icon(LucideIcons.x,
+                    size: 16, color: Color(0xFF6B7280)),
+                onPressed: () => setState(() => _inPanelOverlay = null),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Full Name *
+          const Text(
+            'Full Name *',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF374151),
+            ),
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _contactNameCtrl,
+            style: const TextStyle(fontSize: 13),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: 'Jane Smith',
+              hintStyle:
+                  const TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              filled: true,
+              fillColor: const Color(0xFFF8FAFC),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide:
+                    const BorderSide(color: Color(0xFF2563EB), width: 1.2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // Email Address *
+          const Text(
+            'Email Address *',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF374151),
+            ),
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _contactEmailCtrl,
+            style: const TextStyle(fontSize: 13),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: 'jane@example.com',
+              hintStyle:
+                  const TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              filled: true,
+              fillColor: const Color(0xFFF8FAFC),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide:
+                    const BorderSide(color: Color(0xFF2563EB), width: 1.2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // Phone & Role Row
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Phone',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF374151),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: _contactPhoneCtrl,
+                      style: const TextStyle(fontSize: 13),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: '+1234 567 890',
+                        hintStyle: const TextStyle(
+                            fontSize: 13, color: Color(0xFF9CA3AF)),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 10),
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFC),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide:
+                              const BorderSide(color: Color(0xFFE2E8F0)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide:
+                              const BorderSide(color: Color(0xFFE2E8F0)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(
+                              color: Color(0xFF2563EB), width: 1.2),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Role',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF374151),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: _contactRoleCtrl,
+                      style: const TextStyle(fontSize: 13),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: 'e.g. Supplier',
+                        hintStyle: const TextStyle(
+                            fontSize: 13, color: Color(0xFF9CA3AF)),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 10),
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFC),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide:
+                              const BorderSide(color: Color(0xFFE2E8F0)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide:
+                              const BorderSide(color: Color(0xFFE2E8F0)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(
+                              color: Color(0xFF2563EB), width: 1.2),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+
+          // Save Contact button
+          SizedBox(
+            width: double.infinity,
+            height: 42,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF2563EB),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                elevation: 0,
+              ),
+              onPressed: () {
+                final rawName = _contactNameCtrl.text.trim();
+                final email = _contactEmailCtrl.text.trim();
+                if (rawName.isNotEmpty) {
+                  final parts = rawName.split(RegExp(r'\s+'));
+                  final firstName = parts.isNotEmpty ? parts.first : '';
+                  final lastName =
+                      parts.length > 1 ? parts.sublist(1).join(' ') : '';
+
+                  if (isEdit) {
+                    ref.read(bitToolContactsProvider.notifier).updateContact(
+                          id: _editingContact!.id,
+                          firstName: firstName,
+                          lastName: lastName,
+                          email: email,
+                          phone: _contactPhoneCtrl.text.trim(),
+                          company: _contactCompCtrl.text.trim().isNotEmpty
+                              ? _contactCompCtrl.text.trim()
+                              : 'CLIK BUSINESS',
+                          role: _contactRoleCtrl.text.trim(),
+                        );
+                  } else {
+                    ref.read(bitToolContactsProvider.notifier).addContact(
+                          firstName: firstName,
+                          lastName: lastName,
+                          email: email,
+                          phone: _contactPhoneCtrl.text.trim(),
+                          company: _contactCompCtrl.text.trim().isNotEmpty
+                              ? _contactCompCtrl.text.trim()
+                              : 'CLIK BUSINESS',
+                          role: _contactRoleCtrl.text.trim(),
+                        );
+                  }
+
+                  setState(() {
+                    _inPanelOverlay = null;
+                    _editingContact = null;
+                  });
+
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        isEdit
+                            ? 'Contact updated successfully'
+                            : 'Contact created successfully',
+                      ),
+                    ),
+                  );
+                }
+              },
+              child: Text(
+                isEdit ? 'Update Contact' : 'Save Contact',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInPanelNoteCard() {
+    final isEdit = _inPanelOverlay == 'edit_note' && _editingNote != null;
+    final bgColor = _parseColor(_noteModalColor, const Color(0xFFFED7D7));
+
+    return StatefulBuilder(
+      builder: (ctx, setCardState) {
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.15),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    isEdit ? 'Edit Note' : 'New Note',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF111827),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(LucideIcons.x,
+                        size: 16, color: Color(0xFF6B7280)),
+                    onPressed: () => setState(() => _inPanelOverlay = null),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _noteTitleCtrl,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF111827),
+                ),
+                decoration: const InputDecoration(
+                  hintText: 'Title',
+                  hintStyle: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFF9CA3AF)),
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _noteContentCtrl,
+                maxLines: 4,
+                minLines: 3,
+                style: const TextStyle(fontSize: 13, color: Color(0xFF374151)),
+                decoration: const InputDecoration(
+                  hintText: 'Take a note...',
+                  hintStyle:
+                      TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  ...[
+                    '#FFFFFF',
+                    '#FED7D7',
+                    '#FED7AA',
+                    '#FEF08A',
+                    '#D1FAE5',
+                    '#CFFAFE',
+                    '#BFDBFE',
+                    '#E9D5FF',
+                  ].map((hex) {
+                    final c = _parseColor(hex, Colors.grey);
+                    final isSelected = _noteModalColor == hex;
+                    return GestureDetector(
+                      onTap: () {
+                        setCardState(() => _noteModalColor = hex);
+                        setState(() => _noteModalColor = hex);
+                      },
+                      child: Container(
+                        margin: const EdgeInsets.only(right: 5),
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          color: c,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isSelected
+                                ? const Color(0xFF2563EB)
+                                : const Color(0xFFD1D5DB),
+                            width: isSelected ? 2.5 : 1,
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                  const Spacer(),
+                  InkWell(
+                    onTap: () {
+                      setCardState(() => _noteModalPinned = !_noteModalPinned);
+                      setState(() => _noteModalPinned = !_noteModalPinned);
+                    },
+                    child: Row(
+                      children: [
+                        Icon(
+                          _noteModalPinned
+                              ? LucideIcons.pin
+                              : LucideIcons.pinOff,
+                          size: 14,
+                          color: _noteModalPinned
+                              ? const Color(0xFF2563EB)
+                              : const Color(0xFF9CA3AF),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Pinned',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: _noteModalPinned
+                                ? const Color(0xFF2563EB)
+                                : const Color(0xFF9CA3AF),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 38,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2563EB),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    elevation: 0,
+                  ),
+                  onPressed: () {
+                    final text = _noteContentCtrl.text.trim();
+                    if (text.isNotEmpty) {
+                      if (isEdit && _editingNote != null) {
+                        ref.read(bitToolNotesProvider.notifier).updateNote(
+                              id: _editingNote!.id,
+                              title: _noteTitleCtrl.text.trim().isNotEmpty
+                                  ? _noteTitleCtrl.text.trim()
+                                  : 'Quick Note',
+                              content: text,
+                              color: _noteModalColor,
+                              isPinned: _noteModalPinned,
+                            );
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Note updated')),
+                        );
+                      } else {
+                        ref.read(bitToolNotesProvider.notifier).createNote(
+                              title: _noteTitleCtrl.text.trim().isNotEmpty
+                                  ? _noteTitleCtrl.text.trim()
+                                  : 'Quick Note',
+                              content: text,
+                              color: _noteModalColor,
+                              isPinned: _noteModalPinned,
+                            );
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                              content: Text('Note saved to My Notes')),
+                        );
+                      }
+                      setState(() {
+                        _inPanelOverlay = null;
+                        _editingNote = null;
+                      });
+                    }
+                  },
+                  child: Text(
+                    isEdit ? 'Save Changes' : 'Save Note',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 

@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:bit_tool_module/bit_tool_module.dart';
@@ -681,6 +683,52 @@ void main() {
       await tester.tap(find.byTooltip('Keyboard'));
       await tester.pumpAndSettle();
       expect(find.text('KEYBOARD'), findsOneWidget);
+    });
+
+    testWidgets('Desktop OS renders contact form inside Bit Tool right panel',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      try {
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              home: Scaffold(
+                body: Row(
+                  children: const [
+                    Expanded(child: SizedBox()),
+                    BitToolRightUtilityRail(),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Open Contacts panel
+        await tester.tap(find.byTooltip('Contacts'));
+        await tester.pumpAndSettle();
+        expect(find.text('Connections'), findsOneWidget);
+        expect(find.text('Global Contacts'), findsOneWidget);
+
+        // Tap '+' (Add Contact) button
+        await tester.tap(find.byTooltip('Add Contact'));
+        await tester.pumpAndSettle();
+
+        // Verify form is rendered inside panel (Full Name *, Email Address *, Phone, Role, Save Contact)
+        expect(find.text('Full Name *'), findsOneWidget);
+        expect(find.text('Email Address *'), findsOneWidget);
+        expect(find.text('Phone'), findsOneWidget);
+        expect(find.text('Role'), findsOneWidget);
+        expect(find.text('Save Contact'), findsOneWidget);
+
+        // Close form via 'x'
+        await tester.tap(find.byIcon(LucideIcons.x).last);
+        await tester.pumpAndSettle();
+        expect(find.text('Full Name *'), findsNothing);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
   });
 }
