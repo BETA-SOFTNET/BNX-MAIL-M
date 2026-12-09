@@ -88,13 +88,6 @@ class _BitToolRightUtilityRailState
     'New York',
   ];
 
-  // Virtual Keyboard state
-  final TextEditingController _keyboardTextController = TextEditingController();
-  bool _isKeyboardShift = false;
-  bool _isKeyboardSymbols = false;
-  final bool _isKeyboardEmoji = false;
-  int _keyboardKeystrokes = 0;
-
   @override
   void initState() {
     super.initState();
@@ -105,7 +98,6 @@ class _BitToolRightUtilityRailState
   void dispose() {
     _contactSearchController.dispose();
     _noteInputController.dispose();
-    _keyboardTextController.dispose();
     _calSearchCtrl.dispose();
     _calTitleCtrl.dispose();
     _calDescCtrl.dispose();
@@ -1911,9 +1903,8 @@ class _BitToolRightUtilityRailState
         _contactEmailCtrl.text = contact.email;
         _contactPhoneCtrl.text = contact.phone;
         _contactRoleCtrl.text = contact.role;
-        _contactCompCtrl.text = contact.company.isNotEmpty
-            ? contact.company
-            : 'CLIK BUSINESS';
+        _contactCompCtrl.text =
+            contact.company.isNotEmpty ? contact.company : 'CLIK BUSINESS';
       } else {
         _contactNameCtrl.clear();
         _contactEmailCtrl.clear();
@@ -2894,8 +2885,9 @@ class _BitToolRightUtilityRailState
                       ),
                       items: items,
                       onChanged: (v) {
-                        if (v != null)
+                        if (v != null) {
                           setState(() => _calSelectedCategoryId = v);
+                        }
                       },
                     ),
                     const SizedBox(height: 12),
@@ -3581,8 +3573,7 @@ class _BitToolRightUtilityRailState
                 style: const TextStyle(fontSize: 13, color: Color(0xFF374151)),
                 decoration: const InputDecoration(
                   hintText: 'Take a note...',
-                  hintStyle:
-                      TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
+                  hintStyle: TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
                   border: InputBorder.none,
                   isDense: true,
                   contentPadding: EdgeInsets.zero,
@@ -4349,404 +4340,6 @@ class _BitToolRightUtilityRailState
         ),
       ],
     );
-  }
-
-  Widget _buildKeyboardModeBtn({
-    required String title,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFF6366F1) : const Color(0xFFF3F4F6),
-          borderRadius: BorderRadius.circular(6),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.bold,
-            color: isSelected ? Colors.white : const Color(0xFF4B5563),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildQwertyKeypad() {
-    final row1 = ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'];
-    final row2 = ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'];
-    final row3 = ['Z', 'X', 'C', 'V', 'B', 'N', 'M'];
-
-    return Column(
-      children: [
-        // Row 1
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: row1.map((char) {
-            final letter = _isKeyboardShift ? char : char.toLowerCase();
-            return Expanded(
-              child: _buildKeyCap(
-                label: letter,
-                onTap: () => _handleKeyPress(letter),
-              ),
-            );
-          }).toList(),
-        ),
-        const SizedBox(height: 6),
-
-        // Row 2
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: row2.map((char) {
-            final letter = _isKeyboardShift ? char : char.toLowerCase();
-            return Expanded(
-              child: _buildKeyCap(
-                label: letter,
-                onTap: () => _handleKeyPress(letter),
-              ),
-            );
-          }).toList(),
-        ),
-        const SizedBox(height: 6),
-
-        // Row 3: Shift, letters, Backspace
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Expanded(
-              flex: 14,
-              child: _buildKeyCap(
-                label: '⇧',
-                isSpecial: true,
-                isActive: _isKeyboardShift,
-                onTap: () {
-                  setState(() => _isKeyboardShift = !_isKeyboardShift);
-                },
-              ),
-            ),
-            ...row3.map((char) {
-              final letter = _isKeyboardShift ? char : char.toLowerCase();
-              return Expanded(
-                flex: 10,
-                child: _buildKeyCap(
-                  label: letter,
-                  onTap: () => _handleKeyPress(letter),
-                ),
-              );
-            }),
-            Expanded(
-              flex: 14,
-              child: _buildKeyCap(
-                label: '⌫',
-                isSpecial: true,
-                onTap: _handleBackspace,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-
-        // Row 4: 123, Space, Return
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Expanded(
-              flex: 15,
-              child: _buildKeyCap(
-                label: '123',
-                isSpecial: true,
-                onTap: () {
-                  setState(() => _isKeyboardSymbols = true);
-                },
-              ),
-            ),
-            Expanded(
-              flex: 50,
-              child: _buildKeyCap(
-                label: 'Space',
-                isSpecial: false,
-                onTap: () => _handleKeyPress(' '),
-              ),
-            ),
-            Expanded(
-              flex: 20,
-              child: _buildKeyCap(
-                label: '↵',
-                isSpecial: true,
-                onTap: () => _handleKeyPress('\n'),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSymbolsKeypad() {
-    final row1 = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
-    final row2 = ['@', '#', '\$', '%', '&', '-', '+', '(', ')', '/'];
-    final row3 = ['=', '*', '"', '\'', ':', ';', '!', '?'];
-
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: row1.map((char) {
-            return Expanded(
-              child:
-                  _buildKeyCap(label: char, onTap: () => _handleKeyPress(char)),
-            );
-          }).toList(),
-        ),
-        const SizedBox(height: 6),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: row2.map((char) {
-            return Expanded(
-              child:
-                  _buildKeyCap(label: char, onTap: () => _handleKeyPress(char)),
-            );
-          }).toList(),
-        ),
-        const SizedBox(height: 6),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            ...row3.map((char) {
-              return Expanded(
-                flex: 10,
-                child: _buildKeyCap(
-                    label: char, onTap: () => _handleKeyPress(char)),
-              );
-            }),
-            Expanded(
-              flex: 15,
-              child: _buildKeyCap(
-                  label: '⌫', isSpecial: true, onTap: _handleBackspace),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Expanded(
-              flex: 15,
-              child: _buildKeyCap(
-                label: 'ABC',
-                isSpecial: true,
-                onTap: () {
-                  setState(() => _isKeyboardSymbols = false);
-                },
-              ),
-            ),
-            Expanded(
-              flex: 50,
-              child: _buildKeyCap(
-                label: 'Space',
-                onTap: () => _handleKeyPress(' '),
-              ),
-            ),
-            Expanded(
-              flex: 20,
-              child: _buildKeyCap(
-                label: '↵',
-                isSpecial: true,
-                onTap: () => _handleKeyPress('\n'),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildEmojiGrid() {
-    const emojis = [
-      '😀',
-      '😃',
-      '😄',
-      '😁',
-      '😅',
-      '😂',
-      '🤣',
-      '😊',
-      '😍',
-      '🥰',
-      '😘',
-      '😋',
-      '😎',
-      '🥳',
-      '🤩',
-      '🤔',
-      '🤫',
-      '🤗',
-      '🫡',
-      '🤤',
-      '👍',
-      '👎',
-      '👏',
-      '🙌',
-      '🫶',
-      '✌️',
-      '🤞',
-      '🤝',
-      '🙏',
-      '💪',
-      '❤️',
-      '🧡',
-      '💛',
-      '💚',
-      '💙',
-      '💜',
-      '🔥',
-      '✨',
-      '🎉',
-      '💯',
-      '💼',
-      '📊',
-      '📈',
-      '💰',
-      '💳',
-      '📱',
-      '💻',
-      '🚀',
-      '⭐',
-      '✅',
-    ];
-
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      alignment: WrapAlignment.center,
-      children: emojis.map((e) {
-        return InkWell(
-          onTap: () => _handleKeyPress(e),
-          borderRadius: BorderRadius.circular(6),
-          child: Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: const Color(0xFFE5E7EB)),
-            ),
-            alignment: Alignment.center,
-            child: Text(e, style: const TextStyle(fontSize: 16)),
-          ),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildKeyCap({
-    required String label,
-    required VoidCallback onTap,
-    double? width,
-    bool isSpecial = false,
-    bool isActive = false,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 1.5),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(5),
-          child: Container(
-            width: width,
-            height: 34,
-            decoration: BoxDecoration(
-              color: isActive
-                  ? const Color(0xFF6366F1)
-                  : (isSpecial ? const Color(0xFFE5E7EB) : Colors.white),
-              borderRadius: BorderRadius.circular(5),
-              border: Border.all(
-                color: isActive
-                    ? const Color(0xFF6366F1)
-                    : const Color(0xFFD1D5DB),
-              ),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x0A000000),
-                  blurRadius: 1,
-                  offset: Offset(0, 1),
-                ),
-              ],
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: label.length > 2 ? 10 : 13,
-                fontWeight: FontWeight.w600,
-                color: isActive
-                    ? Colors.white
-                    : (isSpecial
-                        ? const Color(0xFF374151)
-                        : const Color(0xFF1F2937)),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _handleKeyPress(String char) {
-    final text = _keyboardTextController.text;
-    final selection = _keyboardTextController.selection;
-
-    if (selection.isValid &&
-        selection.start >= 0 &&
-        selection.end >= selection.start) {
-      final newText = text.replaceRange(selection.start, selection.end, char);
-      _keyboardTextController.value = TextEditingValue(
-        text: newText,
-        selection:
-            TextSelection.collapsed(offset: selection.start + char.length),
-      );
-    } else {
-      _keyboardTextController.text = text + char;
-      _keyboardTextController.selection =
-          TextSelection.collapsed(offset: _keyboardTextController.text.length);
-    }
-
-    setState(() {
-      _keyboardKeystrokes++;
-    });
-  }
-
-  void _handleBackspace() {
-    final text = _keyboardTextController.text;
-    if (text.isEmpty) return;
-
-    final selection = _keyboardTextController.selection;
-    if (selection.isValid &&
-        selection.start >= 0 &&
-        selection.end > selection.start) {
-      final newText = text.replaceRange(selection.start, selection.end, '');
-      _keyboardTextController.value = TextEditingValue(
-        text: newText,
-        selection: TextSelection.collapsed(offset: selection.start),
-      );
-    } else if (text.isNotEmpty) {
-      final newText = text.substring(0, text.length - 1);
-      _keyboardTextController.value = TextEditingValue(
-        text: newText,
-        selection: TextSelection.collapsed(offset: newText.length),
-      );
-    }
-
-    setState(() {
-      _keyboardKeystrokes++;
-    });
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
