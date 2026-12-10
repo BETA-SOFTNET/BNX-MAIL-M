@@ -5,7 +5,7 @@ This document outlines the API endpoints used by the `bnx-account-ui` (the authe
 - **Base URL:** `http(s)://<server>:8080`
 - **Authentication:** Pass the JWT access token in the header: `Authorization: Bearer <accessToken>` (where noted).
 
-**Standard Response Wrapper:**
+**Standard Response Wrapper:*
 
 Unless noted otherwise, all JSON responses use the following wrapper format:
 
@@ -17,8 +17,6 @@ Unless noted otherwise, all JSON responses use the following wrapper format:
   "timestamp": 1712836200000
 }
 ```
-
----
 
 ## 1. User & Profile APIs
 
