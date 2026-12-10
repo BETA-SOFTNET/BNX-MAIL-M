@@ -17,7 +17,7 @@
   BASE_URL=https://api.bnxmail.com
   ```
 
-### 1.2 Authentication Scheme
+# 1.2 Authentication Scheme
 
 - **Mechanism:** JSON Web Token (JWT) Bearer Authentication.
 - **Request Header:**
