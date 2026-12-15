@@ -70,7 +70,8 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _colabSearchController = TextEditingController();
   String _colabSearchQuery = '';
-  final TextEditingController _archiveSearchController = TextEditingController();
+  final TextEditingController _archiveSearchController =
+      TextEditingController();
   String _archiveSearchQuery = '';
   final TextEditingController _starSearchController = TextEditingController();
   String _starSearchQuery = '';
@@ -142,8 +143,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
         !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
-    final bool isMobile =
-        isMobileDevice || screenWidth < 700;
+    final bool isMobile = isMobileDevice || screenWidth < 700;
 
     Widget content;
     final selectedGroupId = ref.watch(selectedColabIdProvider);
@@ -203,7 +203,10 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
           }).toList();
 
     return Scaffold(
-      backgroundColor: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+      backgroundColor:
+          WallpaperImage.isValidSource(
+            ref.watch(settingsProvider.select((s) => s.wallpaper)),
+          )
           ? Colors.transparent
           : (isDark ? BNXColors.darkBg : const Color(0xFFE9F4FF)),
       body: SafeArea(
@@ -282,11 +285,8 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                     ),
                     const SizedBox(width: 8),
                     ElevatedButton.icon(
-                      onPressed: () => _showCreateColabDialog(
-                        context,
-                        ref,
-                        isDark,
-                      ),
+                      onPressed: () =>
+                          _showCreateColabDialog(context, ref, isDark),
                       icon: const Icon(
                         Icons.person_add_alt_1_rounded,
                         size: 17,
@@ -497,7 +497,10 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
         _archiveFilterTab == 'All' || _archiveFilterTab == 'Messages';
 
     return Scaffold(
-      backgroundColor: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+      backgroundColor:
+          WallpaperImage.isValidSource(
+            ref.watch(settingsProvider.select((s) => s.wallpaper)),
+          )
           ? Colors.transparent
           : (isDark ? BNXColors.darkBg : const Color(0xFFE9F4FF)),
       body: SafeArea(
@@ -646,10 +649,10 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                       ),
                       const SizedBox(width: 8),
                       _buildArchiveFilterChip(
-                        label:
-                            'Colab Conversations (${filteredGroups.length})',
+                        label: 'Colab Conversations (${filteredGroups.length})',
                         isActive: _archiveFilterTab == 'Colab',
-                        onTap: () => setState(() => _archiveFilterTab = 'Colab'),
+                        onTap: () =>
+                            setState(() => _archiveFilterTab = 'Colab'),
                         isDark: isDark,
                       ),
                       const SizedBox(width: 8),
@@ -725,16 +728,18 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                                 child: Wrap(
                                   spacing: 16,
                                   runSpacing: 16,
-                                  children: filteredGroups.map(
-                                    (g) => _buildColabGroupCard(
-                                      context,
-                                      ref,
-                                      g,
-                                      isDark,
-                                      isMobile: isMobile,
-                                      isArchiveView: true,
-                                    ),
-                                  ).toList(),
+                                  children: filteredGroups
+                                      .map(
+                                        (g) => _buildColabGroupCard(
+                                          context,
+                                          ref,
+                                          g,
+                                          isDark,
+                                          isMobile: isMobile,
+                                          isArchiveView: true,
+                                        ),
+                                      )
+                                      .toList(),
                                 ),
                               ),
                               const SizedBox(height: 20),
@@ -757,15 +762,17 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                                 child: Wrap(
                                   spacing: 16,
                                   runSpacing: 16,
-                                  children: filteredMsgs.map(
-                                    (m) => _buildCasboxArchiveMessageCard(
-                                      context,
-                                      ref,
-                                      m,
-                                      isDark,
-                                      isMobile: isMobile,
-                                    ),
-                                  ).toList(),
+                                  children: filteredMsgs
+                                      .map(
+                                        (m) => _buildCasboxArchiveMessageCard(
+                                          context,
+                                          ref,
+                                          m,
+                                          isDark,
+                                          isMobile: isMobile,
+                                        ),
+                                      )
+                                      .toList(),
                                 ),
                               ),
                             ],
@@ -789,10 +796,8 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
     final allGroups = ref.watch(colabListProvider);
     final allCasboxMsgs = ref.watch(casboxMessagesProvider);
 
-    final starredGroups =
-        allGroups.where((g) => g.isStarred).toList();
-    final starredMsgs =
-        allCasboxMsgs.where((m) => m.isStarred).toList();
+    final starredGroups = allGroups.where((g) => g.isStarred).toList();
+    final starredMsgs = allCasboxMsgs.where((m) => m.isStarred).toList();
 
     final query = _starSearchQuery.trim().toLowerCase();
     final filteredGroups = query.isEmpty
@@ -821,7 +826,10 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
     final showMsgs = _starFilterTab == 'All' || _starFilterTab == 'Messages';
 
     return Scaffold(
-      backgroundColor: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+      backgroundColor:
+          WallpaperImage.isValidSource(
+            ref.watch(settingsProvider.select((s) => s.wallpaper)),
+          )
           ? Colors.transparent
           : (isDark ? BNXColors.darkBg : const Color(0xFFE9F4FF)),
       body: SafeArea(
@@ -970,8 +978,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                       ),
                       const SizedBox(width: 8),
                       _buildArchiveFilterChip(
-                        label:
-                            'Colab Conversations (${filteredGroups.length})',
+                        label: 'Colab Conversations (${filteredGroups.length})',
                         isActive: _starFilterTab == 'Colab',
                         onTap: () => setState(() => _starFilterTab = 'Colab'),
                         isDark: isDark,
@@ -1049,16 +1056,18 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                                 child: Wrap(
                                   spacing: 16,
                                   runSpacing: 16,
-                                  children: filteredGroups.map(
-                                    (g) => _buildColabGroupCard(
-                                      context,
-                                      ref,
-                                      g,
-                                      isDark,
-                                      isMobile: isMobile,
-                                      isStarView: true,
-                                    ),
-                                  ).toList(),
+                                  children: filteredGroups
+                                      .map(
+                                        (g) => _buildColabGroupCard(
+                                          context,
+                                          ref,
+                                          g,
+                                          isDark,
+                                          isMobile: isMobile,
+                                          isStarView: true,
+                                        ),
+                                      )
+                                      .toList(),
                                 ),
                               ),
                               const SizedBox(height: 20),
@@ -1081,15 +1090,17 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                                 child: Wrap(
                                   spacing: 16,
                                   runSpacing: 16,
-                                  children: filteredMsgs.map(
-                                    (m) => _buildCasboxStarMessageCard(
-                                      context,
-                                      ref,
-                                      m,
-                                      isDark,
-                                      isMobile: isMobile,
-                                    ),
-                                  ).toList(),
+                                  children: filteredMsgs
+                                      .map(
+                                        (m) => _buildCasboxStarMessageCard(
+                                          context,
+                                          ref,
+                                          m,
+                                          isDark,
+                                          isMobile: isMobile,
+                                        ),
+                                      )
+                                      .toList(),
                                 ),
                               ),
                             ],
@@ -1172,8 +1183,9 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
     bool isStarView = false,
     bool isMobile = false,
   }) {
-    final String initial =
-        group.name.isNotEmpty ? group.name[0].toUpperCase() : 'A';
+    final String initial = group.name.isNotEmpty
+        ? group.name[0].toUpperCase()
+        : 'A';
     final String dateText = _formatGroupDate(group.lastMessageTime);
 
     return Container(
@@ -1262,7 +1274,9 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Colab group "${group.name}" restored to Colab.'),
+                            content: Text(
+                              'Colab group "${group.name}" restored to Colab.',
+                            ),
                             duration: const Duration(seconds: 2),
                           ),
                         );
@@ -1323,9 +1337,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                           : Icons.star_border_rounded,
                       color: group.isStarred
                           ? const Color(0xFFF59E0B)
-                          : (isDark
-                              ? Colors.white60
-                              : const Color(0xFF64748B)),
+                          : (isDark ? Colors.white60 : const Color(0xFF64748B)),
                       size: 17,
                     ),
                   ),
@@ -1499,25 +1511,31 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
     final mailboxEmails = ref.read(emailProvider).emails;
     final aliases = ref.watch(casboxAliasesProvider);
 
-    final sentByMe = checkCasboxMessageSentByMe(msg, currentUserEmail, mailboxEmails);
+    final sentByMe = checkCasboxMessageSentByMe(
+      msg,
+      currentUserEmail,
+      mailboxEmails,
+    );
     final contactEmail = (sentByMe ? msg.to : msg.sender).trim();
     final rawHandle = contactEmail.contains('@')
         ? contactEmail.split('@').first
         : (contactEmail.isNotEmpty ? contactEmail : 'Unknown');
-    final contactName = aliases[rawHandle] ??
+    final contactName =
+        aliases[rawHandle] ??
         aliases[contactEmail] ??
         (msg.contactDisplayName != null &&
                 msg.contactDisplayName!.trim().isNotEmpty
             ? msg.contactDisplayName!.trim()
             : (msg.contactUsername != null &&
-                    msg.contactUsername!.trim().isNotEmpty
-                ? msg.contactUsername!.trim()
-                : rawHandle));
+                      msg.contactUsername!.trim().isNotEmpty
+                  ? msg.contactUsername!.trim()
+                  : rawHandle));
 
     final initial = contactName.isNotEmpty ? contactName[0].toUpperCase() : 'C';
     final (avatarBg, avatarFg) = _getCasboxAvatarColors(contactName, isDark);
     final dateText = _formatGroupDate(
-        '${msg.timestamp.day.toString().padLeft(2, '0')}/${msg.timestamp.month.toString().padLeft(2, '0')}/${msg.timestamp.year}');
+      '${msg.timestamp.day.toString().padLeft(2, '0')}/${msg.timestamp.month.toString().padLeft(2, '0')}/${msg.timestamp.year}',
+    );
 
     return Container(
       width: isMobile ? double.infinity : 330,
@@ -1603,12 +1621,14 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                   onTap: () async {
                     final allMsgs = ref.read(casboxMessagesProvider);
                     final targetIds = allMsgs
-                        .where((m) =>
-                            (msg.subject.trim().isNotEmpty &&
-                                m.subject.trim().toLowerCase() ==
-                                    msg.subject.trim().toLowerCase()) ||
-                            (m.sender == msg.sender && m.to == msg.to) ||
-                            m.id == msg.id)
+                        .where(
+                          (m) =>
+                              (msg.subject.trim().isNotEmpty &&
+                                  m.subject.trim().toLowerCase() ==
+                                      msg.subject.trim().toLowerCase()) ||
+                              (m.sender == msg.sender && m.to == msg.to) ||
+                              m.id == msg.id,
+                        )
                         .map((m) => m.id)
                         .toList();
                     await ref
@@ -1670,12 +1690,14 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                   if (val == 'unarchive') {
                     final allMsgs = ref.read(casboxMessagesProvider);
                     final targetIds = allMsgs
-                        .where((m) =>
-                            (msg.subject.trim().isNotEmpty &&
-                                m.subject.trim().toLowerCase() ==
-                                    msg.subject.trim().toLowerCase()) ||
-                            (m.sender == msg.sender && m.to == msg.to) ||
-                            m.id == msg.id)
+                        .where(
+                          (m) =>
+                              (msg.subject.trim().isNotEmpty &&
+                                  m.subject.trim().toLowerCase() ==
+                                      msg.subject.trim().toLowerCase()) ||
+                              (m.sender == msg.sender && m.to == msg.to) ||
+                              m.id == msg.id,
+                        )
                         .map((m) => m.id)
                         .toList();
                     await ref
@@ -1720,7 +1742,8 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
               InkWell(
                 borderRadius: BorderRadius.circular(4),
                 onTap: () {
-                  ref.read(selectedCasboxThreadProvider.notifier).state = msg.id;
+                  ref.read(selectedCasboxThreadProvider.notifier).state =
+                      msg.id;
                   ref.read(appUiProvider.notifier).selectFolder('Casbox');
                 },
                 child: const Row(
@@ -1762,25 +1785,31 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
     final mailboxEmails = ref.read(emailProvider).emails;
     final aliases = ref.watch(casboxAliasesProvider);
 
-    final sentByMe = checkCasboxMessageSentByMe(msg, currentUserEmail, mailboxEmails);
+    final sentByMe = checkCasboxMessageSentByMe(
+      msg,
+      currentUserEmail,
+      mailboxEmails,
+    );
     final contactEmail = (sentByMe ? msg.to : msg.sender).trim();
     final rawHandle = contactEmail.contains('@')
         ? contactEmail.split('@').first
         : (contactEmail.isNotEmpty ? contactEmail : 'Unknown');
-    final contactName = aliases[rawHandle] ??
+    final contactName =
+        aliases[rawHandle] ??
         aliases[contactEmail] ??
         (msg.contactDisplayName != null &&
                 msg.contactDisplayName!.trim().isNotEmpty
             ? msg.contactDisplayName!.trim()
             : (msg.contactUsername != null &&
-                    msg.contactUsername!.trim().isNotEmpty
-                ? msg.contactUsername!.trim()
-                : rawHandle));
+                      msg.contactUsername!.trim().isNotEmpty
+                  ? msg.contactUsername!.trim()
+                  : rawHandle));
 
     final initial = contactName.isNotEmpty ? contactName[0].toUpperCase() : 'C';
     final (avatarBg, avatarFg) = _getCasboxAvatarColors(contactName, isDark);
     final dateText = _formatGroupDate(
-        '${msg.timestamp.day.toString().padLeft(2, '0')}/${msg.timestamp.month.toString().padLeft(2, '0')}/${msg.timestamp.year}');
+      '${msg.timestamp.day.toString().padLeft(2, '0')}/${msg.timestamp.month.toString().padLeft(2, '0')}/${msg.timestamp.year}',
+    );
 
     return Container(
       width: isMobile ? double.infinity : 330,
@@ -1963,7 +1992,8 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
               InkWell(
                 borderRadius: BorderRadius.circular(4),
                 onTap: () {
-                  ref.read(selectedCasboxThreadProvider.notifier).state = msg.id;
+                  ref.read(selectedCasboxThreadProvider.notifier).state =
+                      msg.id;
                   ref.read(appUiProvider.notifier).selectFolder('Casbox');
                 },
                 child: const Row(
@@ -3136,7 +3166,10 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
             borderRadius: BorderRadius.circular(20),
           ),
           backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 24,
+          ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
             child: Padding(
@@ -3163,7 +3196,9 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
-                              color: isDark ? Colors.white : const Color(0xFF0F172A),
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A),
                             ),
                           ),
                         ],
@@ -3191,7 +3226,9 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                         ),
                         alignment: Alignment.center,
                         child: Text(
-                          group.name.isNotEmpty ? group.name[0].toUpperCase() : 'A',
+                          group.name.isNotEmpty
+                              ? group.name[0].toUpperCase()
+                              : 'A',
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
@@ -3209,7 +3246,9 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                               style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
-                                color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                color: isDark
+                                    ? Colors.white
+                                    : const Color(0xFF0F172A),
                               ),
                             ),
                             const SizedBox(height: 4),
@@ -3219,7 +3258,9 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                                   : 'A collaboration channel for team messaging and email broadcasting.',
                               style: TextStyle(
                                 fontSize: 13,
-                                color: isDark ? Colors.white70 : const Color(0xFF64748B),
+                                color: isDark
+                                    ? Colors.white70
+                                    : const Color(0xFF64748B),
                                 height: 1.3,
                               ),
                             ),
@@ -3244,7 +3285,9 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
-                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF0F172A),
                         ),
                       ),
                     ],
@@ -3255,21 +3298,32 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                   Container(
                     constraints: const BoxConstraints(maxHeight: 240),
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                      color: isDark
+                          ? const Color(0xFF0F172A)
+                          : const Color(0xFFF8FAFC),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                        color: isDark
+                            ? const Color(0xFF334155)
+                            : const Color(0xFFE2E8F0),
                       ),
                     ),
                     child: ListView.separated(
                       shrinkWrap: true,
-                      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 8,
+                        horizontal: 12,
+                      ),
                       itemCount: group.members.length,
-                      separatorBuilder: (context, index) => const Divider(height: 12),
+                      separatorBuilder: (context, index) =>
+                          const Divider(height: 12),
                       itemBuilder: (context, index) {
                         final m = group.members[index];
-                        final isMe = activeEmail.isNotEmpty && m.toLowerCase().trim() == activeEmail;
-                        final isAdmin = m == group.creatorEmail ||
+                        final isMe =
+                            activeEmail.isNotEmpty &&
+                            m.toLowerCase().trim() == activeEmail;
+                        final isAdmin =
+                            m == group.creatorEmail ||
                             (group.creatorEmail.isEmpty && index == 0);
 
                         final avatarColors = [
@@ -3278,7 +3332,8 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                           const Color(0xFF0891B2),
                           const Color(0xFF9333EA),
                         ];
-                        final circleColor = avatarColors[index % avatarColors.length];
+                        final circleColor =
+                            avatarColors[index % avatarColors.length];
 
                         return Row(
                           children: [
@@ -3301,14 +3356,19 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
-                                  color: isDark ? Colors.white : const Color(0xFF1E293B),
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF1E293B),
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
                             if (isMe) ...[
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
                                 decoration: BoxDecoration(
                                   color: const Color(0xFFE0F2FE),
                                   borderRadius: BorderRadius.circular(6),
@@ -3325,22 +3385,31 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                               const SizedBox(width: 6),
                             ],
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
                               decoration: BoxDecoration(
                                 color: isAdmin
                                     ? const Color(0xFFFEF3C7)
-                                    : (isDark ? Colors.white10 : const Color(0xFFF1F5F9)),
+                                    : (isDark
+                                          ? Colors.white10
+                                          : const Color(0xFFF1F5F9)),
                                 borderRadius: BorderRadius.circular(6),
                                 border: Border.all(
                                   color: isAdmin
                                       ? const Color(0xFFFDE68A)
-                                      : (isDark ? Colors.white24 : const Color(0xFFE2E8F0)),
+                                      : (isDark
+                                            ? Colors.white24
+                                            : const Color(0xFFE2E8F0)),
                                 ),
                               ),
                               child: Text(
                                 isAdmin ? 'Admin' : 'Member',
                                 style: TextStyle(
-                                  color: isAdmin ? const Color(0xFFD97706) : const Color(0xFF64748B),
+                                  color: isAdmin
+                                      ? const Color(0xFFD97706)
+                                      : const Color(0xFF64748B),
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -3364,7 +3433,10 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 11,
+                          ),
                         ),
                         onPressed: () async {
                           Navigator.of(ctx).pop();
@@ -3372,26 +3444,38 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                             context: context,
                             builder: (dialogCtx) => AlertDialog(
                               title: const Text('Leave Colab'),
-                              content: Text('Are you sure you want to leave "${group.name}"?'),
+                              content: Text(
+                                'Are you sure you want to leave "${group.name}"?',
+                              ),
                               actions: [
                                 TextButton(
-                                  onPressed: () => Navigator.pop(dialogCtx, false),
+                                  onPressed: () =>
+                                      Navigator.pop(dialogCtx, false),
                                   child: const Text('Cancel'),
                                 ),
                                 TextButton(
-                                  onPressed: () => Navigator.pop(dialogCtx, true),
-                                  child: const Text('Leave', style: TextStyle(color: Colors.redAccent)),
+                                  onPressed: () =>
+                                      Navigator.pop(dialogCtx, true),
+                                  child: const Text(
+                                    'Leave',
+                                    style: TextStyle(color: Colors.redAccent),
+                                  ),
                                 ),
                               ],
                             ),
                           );
                           if (confirm != true || !context.mounted) return;
                           try {
-                            await ref.read(colabListProvider.notifier).leaveGroup(group.id);
-                            ref.read(selectedColabIdProvider.notifier).state = null;
+                            await ref
+                                .read(colabListProvider.notifier)
+                                .leaveGroup(group.id);
+                            ref.read(selectedColabIdProvider.notifier).state =
+                                null;
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('You left "${group.name}".')),
+                                SnackBar(
+                                  content: Text('You left "${group.name}".'),
+                                ),
                               );
                             }
                           } catch (e) {
@@ -3468,9 +3552,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
-                        color: isDark
-                            ? Colors.white
-                            : const Color(0xFF0F172A),
+                        color: isDark ? Colors.white : const Color(0xFF0F172A),
                       ),
                     ),
                   ),
@@ -3780,8 +3862,10 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                 borderRadius: BorderRadius.circular(20.0),
               ),
               backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-              insetPadding:
-                  const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 24,
+              ),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 540),
                 child: Padding(
@@ -3881,8 +3965,9 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                               ),
                               const SizedBox(height: 8),
                               Container(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 12),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
                                 decoration: BoxDecoration(
                                   color: isDark
                                       ? const Color(0xFF1E293B)
@@ -4084,9 +4169,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                                         try {
                                           final result = await FilePicker
                                               .platform
-                                              .pickFiles(
-                                            allowMultiple: true,
-                                          );
+                                              .pickFiles(allowMultiple: true);
                                           if (result != null &&
                                               result.files.isNotEmpty) {
                                             for (final file in result.files) {
@@ -4098,8 +4181,8 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                                                 try {
                                                   final f = File(file.path!);
                                                   if (f.existsSync()) {
-                                                    fileBytes =
-                                                        await f.readAsBytes();
+                                                    fileBytes = await f
+                                                        .readAsBytes();
                                                   }
                                                 } catch (_) {}
                                               }
@@ -4115,9 +4198,9 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                                               if (isImg && fileBytes != null) {
                                                 final mimeExt =
                                                     (ext == 'jpg' ||
-                                                            ext == 'jpeg')
-                                                        ? 'jpeg'
-                                                        : ext;
+                                                        ext == 'jpeg')
+                                                    ? 'jpeg'
+                                                    : ext;
                                                 dataUri =
                                                     'data:image/$mimeExt;base64,${base64Encode(fileBytes)}';
                                               }
@@ -4129,8 +4212,8 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                                                         file.extension
                                                             ?.toUpperCase() ??
                                                         'FILE',
-                                                    fileSize: file.size >
-                                                            1024 * 1024
+                                                    fileSize:
+                                                        file.size > 1024 * 1024
                                                         ? '${(file.size / (1024 * 1024)).toStringAsFixed(1)} MB'
                                                         : '${(file.size / 1024).toStringAsFixed(0)} KB',
                                                     filePath:
@@ -4166,60 +4249,58 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                           Wrap(
                             spacing: 6,
                             runSpacing: 6,
-                            children: attachedFiles
-                                .asMap()
-                                .entries
-                                .map((entry) {
-                                  final idx = entry.key;
-                                  final att = entry.value;
-                                  return Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 5,
+                            children: attachedFiles.asMap().entries.map((
+                              entry,
+                            ) {
+                              final idx = entry.key;
+                              final att = entry.value;
+                              return Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? Colors.white10
+                                      : const Color(0xFFF1F5F9),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: const Color(0xFFE2E8F0),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.attach_file_rounded,
+                                      size: 14,
+                                      color: Color(0xFF195BAC),
                                     ),
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? Colors.white10
-                                          : const Color(0xFFF1F5F9),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color: const Color(0xFFE2E8F0),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      att.fileName,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(
-                                          Icons.attach_file_rounded,
-                                          size: 14,
-                                          color: Color(0xFF195BAC),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          att.fileName,
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        GestureDetector(
-                                          onTap: () {
-                                            setState(() {
-                                              attachedFiles.removeAt(idx);
-                                            });
-                                          },
-                                          child: const Icon(
-                                            Icons.close_rounded,
-                                            size: 14,
-                                            color: Colors.redAccent,
-                                          ),
-                                        ),
-                                      ],
+                                    const SizedBox(width: 4),
+                                    GestureDetector(
+                                      onTap: () {
+                                        setState(() {
+                                          attachedFiles.removeAt(idx);
+                                        });
+                                      },
+                                      child: const Icon(
+                                        Icons.close_rounded,
+                                        size: 14,
+                                        color: Colors.redAccent,
+                                      ),
                                     ),
-                                  );
-                                })
-                                .toList(),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
                           ),
                         ],
                         const SizedBox(height: 24),
@@ -4579,7 +4660,9 @@ class _CasboxInteractiveWidgetState
     }
 
     final mailboxEmails = ref.read(emailProvider).emails;
-    await ref.read(casboxMessagesProvider.notifier).fetchMessages(mailboxEmails);
+    await ref
+        .read(casboxMessagesProvider.notifier)
+        .fetchMessages(mailboxEmails);
     if (mounted) setState(() => _isLoading = false);
 
     // Load secondary Casbox metadata in background without blocking message list
@@ -4611,7 +4694,9 @@ class _CasboxInteractiveWidgetState
       if (!hasData) _isLoading = true;
     });
     final mailboxEmails = ref.read(emailProvider).emails;
-    await ref.read(casboxMessagesProvider.notifier).fetchMessages(mailboxEmails);
+    await ref
+        .read(casboxMessagesProvider.notifier)
+        .fetchMessages(mailboxEmails);
     if (mounted) setState(() => _isLoading = false);
 
     // Load secondary Casbox metadata in background without blocking message list
@@ -4863,8 +4948,8 @@ class _CasboxInteractiveWidgetState
         );
         final Color desktopCasboxCardColor = hasWallpaper
             ? (isDark
-                ? BNXColors.darkSurface.withValues(alpha: 0.92)
-                : Colors.white.withValues(alpha: 0.94))
+                  ? BNXColors.darkSurface.withValues(alpha: 0.92)
+                  : Colors.white.withValues(alpha: 0.94))
             : (isDark ? BNXColors.darkSurface : Colors.white);
 
         if (_selectedDesktopMessage != null) {
@@ -4974,7 +5059,8 @@ class _CasboxInteractiveWidgetState
   }
 
   Widget _buildDesktopCasboxHeader(bool isDark, double paneWidth) {
-    final bool isMobileDevice = !kIsWeb &&
+    final bool isMobileDevice =
+        !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
     final isCompactButtons = paneWidth < 620;
@@ -5749,7 +5835,8 @@ class _CasboxInteractiveWidgetState
               .trim()
               .toLowerCase() ??
           '';
-      final handle = (email.contains('@') ? email.split('@').first : email).toLowerCase();
+      final handle = (email.contains('@') ? email.split('@').first : email)
+          .toLowerCase();
       // Never list current user as a contact to themselves!
       if (handle.isNotEmpty && handle != currentHandle) {
         contactsMap[handle] = Map<String, dynamic>.from(c);
@@ -5760,8 +5847,11 @@ class _CasboxInteractiveWidgetState
     if (contactsMap.isEmpty) {
       for (final email in _authorizedContacts) {
         final clean = email.trim().toLowerCase();
-        final handle = (clean.contains('@') ? clean.split('@').first : clean).toLowerCase();
-        if (handle.isNotEmpty && handle != currentHandle && !contactsMap.containsKey(handle)) {
+        final handle = (clean.contains('@') ? clean.split('@').first : clean)
+            .toLowerCase();
+        if (handle.isNotEmpty &&
+            handle != currentHandle &&
+            !contactsMap.containsKey(handle)) {
           contactsMap[handle] = {
             'id': clean,
             'email': clean,
@@ -6522,10 +6612,10 @@ class _CasboxInteractiveWidgetState
               _activeTab == 'Starred' || _activeTab == 'Star'
                   ? Icons.star_border_rounded
                   : (_activeTab == 'Combine' || _activeTab == 'Combined Chat'
-                      ? Icons.mark_email_read_outlined
-                      : (_activeTab == 'Archive' || _activeTab == 'Archived'
-                            ? Icons.archive_outlined
-                            : Icons.mail_outline_rounded)),
+                        ? Icons.mark_email_read_outlined
+                        : (_activeTab == 'Archive' || _activeTab == 'Archived'
+                              ? Icons.archive_outlined
+                              : Icons.mail_outline_rounded)),
               size: 40,
               color: (_activeTab == 'Starred' || _activeTab == 'Star')
                   ? const Color(0xFFF59E0B)
@@ -6536,10 +6626,10 @@ class _CasboxInteractiveWidgetState
               _activeTab == 'Starred' || _activeTab == 'Star'
                   ? 'No starred messages'
                   : (_activeTab == 'Combine' || _activeTab == 'Combined Chat'
-                      ? 'No incoming messages in Combine'
-                      : (_activeTab == 'Archive' || _activeTab == 'Archived'
-                            ? 'No archived messages'
-                            : 'No messages in Casbox')),
+                        ? 'No incoming messages in Combine'
+                        : (_activeTab == 'Archive' || _activeTab == 'Archived'
+                              ? 'No archived messages'
+                              : 'No messages in Casbox')),
               style: TextStyle(
                 color: isDark ? Colors.white54 : Colors.grey.shade600,
                 fontSize: 13,
@@ -6576,178 +6666,252 @@ class _CasboxInteractiveWidgetState
         final bool isTightDesktop = listWidth < 760;
 
         return ListView.separated(
-      itemCount: sortedMessages.length,
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      separatorBuilder: (context, idx) => Divider(
-        height: 1,
-        thickness: 0.6,
-        color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-      ),
-      itemBuilder: (context, idx) {
-        final msg = sortedMessages[idx];
-        final sentByMe = isSentByMe(msg);
-        final isSelected = _selectedDesktopMessage?.id == msg.id;
-        final isChecked = _selectedIds.contains(msg.id);
-        final contactEmail = getContactEmail(msg);
-        final rawHandle = contactEmail.contains('@')
-            ? contactEmail.split('@').first
-            : (contactEmail.isNotEmpty ? contactEmail : 'Unknown');
-        final contactName = aliases[rawHandle] ??
-            aliases[contactEmail] ??
-            (msg.contactDisplayName != null &&
-                    msg.contactDisplayName!.trim().isNotEmpty
-                ? msg.contactDisplayName!.trim()
-                : (msg.contactUsername != null &&
-                        msg.contactUsername!.trim().isNotEmpty
-                    ? msg.contactUsername!.trim()
-                    : rawHandle));
+          itemCount: sortedMessages.length,
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          separatorBuilder: (context, idx) => Divider(
+            height: 1,
+            thickness: 0.6,
+            color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
+          ),
+          itemBuilder: (context, idx) {
+            final msg = sortedMessages[idx];
+            final sentByMe = isSentByMe(msg);
+            final isSelected = _selectedDesktopMessage?.id == msg.id;
+            final isChecked = _selectedIds.contains(msg.id);
+            final contactEmail = getContactEmail(msg);
+            final rawHandle = contactEmail.contains('@')
+                ? contactEmail.split('@').first
+                : (contactEmail.isNotEmpty ? contactEmail : 'Unknown');
+            final contactName =
+                aliases[rawHandle] ??
+                aliases[contactEmail] ??
+                (msg.contactDisplayName != null &&
+                        msg.contactDisplayName!.trim().isNotEmpty
+                    ? msg.contactDisplayName!.trim()
+                    : (msg.contactUsername != null &&
+                              msg.contactUsername!.trim().isNotEmpty
+                          ? msg.contactUsername!.trim()
+                          : rawHandle));
 
-        final (avatarBg, avatarFg) = _getAvatarColors(contactName, isDark);
-        final avatarLetter = contactName.isNotEmpty
-            ? contactName[0].toUpperCase()
-            : 'C';
+            final (avatarBg, avatarFg) = _getAvatarColors(contactName, isDark);
+            final avatarLetter = contactName.isNotEmpty
+                ? contactName[0].toUpperCase()
+                : 'C';
 
-        final int hour = msg.timestamp.toLocal().hour;
-        final int hour12 = hour % 12 == 0 ? 12 : hour % 12;
-        final String ampm = hour >= 12 ? 'PM' : 'AM';
-        final timeStr =
-            '$hour12:${msg.timestamp.toLocal().minute.toString().padLeft(2, '0')} $ampm';
+            final int hour = msg.timestamp.toLocal().hour;
+            final int hour12 = hour % 12 == 0 ? 12 : hour % 12;
+            final String ampm = hour >= 12 ? 'PM' : 'AM';
+            final timeStr =
+                '$hour12:${msg.timestamp.toLocal().minute.toString().padLeft(2, '0')} $ampm';
 
-        final cleanBody = msg.body.replaceAll('\n', ' ').trim();
+            final cleanBody = msg.body.replaceAll('\n', ' ').trim();
 
-        return MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: InkWell(
-            onTap: () => _openCasboxThreadPage(context, msg, isDark),
-            child: Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: isMobile ? 14 : 16,
-                vertical: isMobile ? 12 : 10,
-              ),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? (isDark
-                          ? const Color(0xFF1E293B)
-                          : const Color(0xFFEFF6FF))
-                    : (isChecked
-                          ? (isDark
-                                ? const Color(0xFF1E293B).withValues(alpha: 0.5)
-                                : const Color(0xFFF8FAFC))
-                          : Colors.transparent),
-              ),
-              child: isMobile
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        if (!isCombineTab) ...[
-                          SizedBox(
-                            width: 28,
-                            height: 28,
-                            child: Transform.scale(
-                              scale: 0.8,
-                              child: Checkbox(
-                                value: isChecked,
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
-                                visualDensity: VisualDensity.compact,
-                                activeColor: const Color(0xFF2563EB),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(4),
+            return MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: InkWell(
+                onTap: () => _openCasboxThreadPage(context, msg, isDark),
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isMobile ? 14 : 16,
+                    vertical: isMobile ? 12 : 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? (isDark
+                              ? const Color(0xFF1E293B)
+                              : const Color(0xFFEFF6FF))
+                        : (isChecked
+                              ? (isDark
+                                    ? const Color(
+                                        0xFF1E293B,
+                                      ).withValues(alpha: 0.5)
+                                    : const Color(0xFFF8FAFC))
+                              : Colors.transparent),
+                  ),
+                  child: isMobile
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            if (!isCombineTab) ...[
+                              SizedBox(
+                                width: 28,
+                                height: 28,
+                                child: Transform.scale(
+                                  scale: 0.8,
+                                  child: Checkbox(
+                                    value: isChecked,
+                                    materialTapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    visualDensity: VisualDensity.compact,
+                                    activeColor: const Color(0xFF2563EB),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    side: BorderSide(
+                                      color: isDark
+                                          ? Colors.white24
+                                          : const Color(0xFFCBD5E1),
+                                      width: 1.2,
+                                    ),
+                                    onChanged: (val) {
+                                      setState(() {
+                                        if (val == true) {
+                                          _selectedIds.add(msg.id);
+                                        } else {
+                                          _selectedIds.remove(msg.id);
+                                        }
+                                      });
+                                    },
+                                  ),
                                 ),
-                                side: BorderSide(
-                                  color: isDark
-                                      ? Colors.white24
-                                      : const Color(0xFFCBD5E1),
-                                  width: 1.2,
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: avatarBg,
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                avatarLetter,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12.5,
+                                  color: avatarFg,
                                 ),
-                                onChanged: (val) {
-                                  setState(() {
-                                    if (val == true) {
-                                      _selectedIds.add(msg.id);
-                                    } else {
-                                      _selectedIds.remove(msg.id);
-                                    }
-                                  });
-                                },
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                        Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: avatarBg,
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            avatarLetter,
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12.5,
-                              color: avatarFg,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (listWidth < 360)
-                                Wrap(
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  spacing: 6,
-                                  runSpacing: 2,
-                                  children: [
-                                    ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: 130,
-                                      ),
-                                      child: Text(
-                                        contactName,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: isDark
-                                              ? Colors.white
-                                              : const Color(0xFF0F172A),
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: sentByMe
-                                            ? (isDark
-                                                  ? const Color(0xFF064E3B)
-                                                  : const Color(0xFFDCFCE7))
-                                            : (isDark
-                                                  ? const Color(0xFF1E3A5F)
-                                                  : const Color(0xFFDBEAFE)),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        sentByMe ? 'Sent' : 'Received',
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w600,
-                                          color: sentByMe
-                                              ? const Color(0xFF16A34A)
-                                              : const Color(0xFF2563EB),
-                                        ),
-                                      ),
-                                    ),
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (listWidth < 360)
+                                    Wrap(
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      spacing: 6,
+                                      runSpacing: 2,
                                       children: [
+                                        ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth: 130,
+                                          ),
+                                          child: Text(
+                                            contactName,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.bold,
+                                              color: isDark
+                                                  ? Colors.white
+                                                  : const Color(0xFF0F172A),
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: sentByMe
+                                                ? (isDark
+                                                      ? const Color(0xFF064E3B)
+                                                      : const Color(0xFFDCFCE7))
+                                                : (isDark
+                                                      ? const Color(0xFF1E3A5F)
+                                                      : const Color(
+                                                          0xFFDBEAFE,
+                                                        )),
+                                            borderRadius: BorderRadius.circular(
+                                              6,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            sentByMe ? 'Sent' : 'Received',
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w600,
+                                              color: sentByMe
+                                                  ? const Color(0xFF16A34A)
+                                                  : const Color(0xFF2563EB),
+                                            ),
+                                          ),
+                                        ),
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              timeStr,
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                color: isDark
+                                                    ? Colors.white38
+                                                    : Colors.grey.shade500,
+                                              ),
+                                            ),
+                                            if (sentByMe) ...[
+                                              const SizedBox(width: 4),
+                                              _buildStatusTick(msg, isDark),
+                                            ],
+                                          ],
+                                        ),
+                                      ],
+                                    )
+                                  else
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            contactName,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.bold,
+                                              color: isDark
+                                                  ? Colors.white
+                                                  : const Color(0xFF0F172A),
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: sentByMe
+                                                ? (isDark
+                                                      ? const Color(0xFF064E3B)
+                                                      : const Color(0xFFDCFCE7))
+                                                : (isDark
+                                                      ? const Color(0xFF1E3A5F)
+                                                      : const Color(
+                                                          0xFFDBEAFE,
+                                                        )),
+                                            borderRadius: BorderRadius.circular(
+                                              6,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            sentByMe ? 'Sent' : 'Received',
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w600,
+                                              color: sentByMe
+                                                  ? const Color(0xFF16A34A)
+                                                  : const Color(0xFF2563EB),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
                                         Text(
                                           timeStr,
                                           style: TextStyle(
@@ -6763,74 +6927,221 @@ class _CasboxInteractiveWidgetState
                                         ],
                                       ],
                                     ),
-                                  ],
-                                )
-                              else
-                                Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        contactName,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: isDark
-                                              ? Colors.white
-                                              : const Color(0xFF0F172A),
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: sentByMe
-                                            ? (isDark
-                                                  ? const Color(0xFF064E3B)
-                                                  : const Color(0xFFDCFCE7))
-                                            : (isDark
-                                                  ? const Color(0xFF1E3A5F)
-                                                  : const Color(0xFFDBEAFE)),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        sentByMe ? 'Sent' : 'Received',
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w600,
-                                          color: sentByMe
-                                              ? const Color(0xFF16A34A)
-                                              : const Color(0xFF2563EB),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
+                                  const SizedBox(height: 3),
+                                  if (isCombineTab) ...[
                                     Text(
-                                      timeStr,
+                                      cleanBody.isNotEmpty
+                                          ? cleanBody
+                                          : 'No text',
                                       style: TextStyle(
-                                        fontSize: 10.5,
+                                        fontSize: 12,
                                         color: isDark
-                                            ? Colors.white38
-                                            : Colors.grey.shade500,
+                                            ? Colors.white70
+                                            : const Color(0xFF334155),
                                       ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                    if (sentByMe) ...[
-                                      const SizedBox(width: 4),
-                                      _buildStatusTick(msg, isDark),
-                                    ],
+                                  ] else ...[
+                                    Text.rich(
+                                      TextSpan(
+                                        children: [
+                                          TextSpan(
+                                            text: msg.subject.isNotEmpty
+                                                ? msg.subject
+                                                : 'No Subject',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 12,
+                                              color: isDark
+                                                  ? Colors.white70
+                                                  : const Color(0xFF1E293B),
+                                            ),
+                                          ),
+                                          if (cleanBody.isNotEmpty) ...[
+                                            TextSpan(
+                                              text: ' — ',
+                                              style: TextStyle(
+                                                color: isDark
+                                                    ? Colors.white38
+                                                    : Colors.grey.shade400,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                            TextSpan(
+                                              text: cleanBody,
+                                              style: TextStyle(
+                                                color: isDark
+                                                    ? Colors.white54
+                                                    : Colors.grey.shade600,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ],
+                                ],
+                              ),
+                            ),
+                            Tooltip(
+                              message: msg.isStarred ? 'Unstar' : 'Star',
+                              child: InkWell(
+                                onTap: () async {
+                                  final wasStarred = msg.isStarred;
+                                  await ref
+                                      .read(casboxMessagesProvider.notifier)
+                                      .toggleStar(msg.id);
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          wasStarred
+                                              ? 'Removed from starred'
+                                              : 'Added to starred',
+                                        ),
+                                        duration: const Duration(seconds: 2),
+                                      ),
+                                    );
+                                  }
+                                },
+                                borderRadius: BorderRadius.circular(6),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(2.0),
+                                  child: Icon(
+                                    msg.isStarred
+                                        ? Icons.star_rounded
+                                        : Icons.star_border_rounded,
+                                    size: 16,
+                                    color: msg.isStarred
+                                        ? const Color(0xFFF59E0B)
+                                        : (isDark
+                                              ? Colors.white38
+                                              : const Color(0xFF94A3B8)),
+                                  ),
                                 ),
-                              const SizedBox(height: 3),
-                              if (isCombineTab) ...[
-                                Text(
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            _buildMessageRowPopupMenu(
+                              msg: msg,
+                              isDark: isDark,
+                              contactEmail: contactEmail,
+                              displayName: contactName,
+                            ),
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            if (!isCombineTab) ...[
+                              Transform.scale(
+                                scale: 0.9,
+                                child: Checkbox(
+                                  value: isChecked,
+                                  activeColor: const Color(0xFF2563EB),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  side: BorderSide(
+                                    color: isDark
+                                        ? Colors.white24
+                                        : const Color(0xFFCBD5E1),
+                                    width: 1.2,
+                                  ),
+                                  onChanged: (val) {
+                                    setState(() {
+                                      if (val == true) {
+                                        _selectedIds.add(msg.id);
+                                      } else {
+                                        _selectedIds.remove(msg.id);
+                                      }
+                                    });
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                            ],
+                            Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: avatarBg,
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                avatarLetter,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                  color: avatarFg,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              width: isTightDesktop ? 105 : 130,
+                              child: Text(
+                                contactName,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13.5,
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF0F172A),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            SizedBox(width: isTightDesktop ? 8 : 12),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: sentByMe
+                                    ? (isDark
+                                          ? const Color(0xFF064E3B)
+                                          : const Color(0xFFDCFCE7))
+                                    : (isDark
+                                          ? const Color(0xFF1E3A5F)
+                                          : const Color(0xFFDBEAFE)),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                sentByMe ? 'Sent' : 'Received',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: sentByMe
+                                      ? const Color(0xFF16A34A)
+                                      : const Color(0xFF2563EB),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            if (isCombineTab) ...[
+                              Text(
+                                '|',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w300,
+                                  color: isDark
+                                      ? Colors.white24
+                                      : const Color(0xFFCBD5E1),
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Text(
                                   cleanBody.isNotEmpty ? cleanBody : 'No text',
                                   style: TextStyle(
-                                    fontSize: 12,
+                                    fontSize: 13,
                                     color: isDark
                                         ? Colors.white70
                                         : const Color(0xFF334155),
@@ -6838,8 +7149,10 @@ class _CasboxInteractiveWidgetState
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                              ] else ...[
-                                Text.rich(
+                              ),
+                            ] else ...[
+                              Expanded(
+                                child: Text.rich(
                                   TextSpan(
                                     children: [
                                       TextSpan(
@@ -6847,11 +7160,11 @@ class _CasboxInteractiveWidgetState
                                             ? msg.subject
                                             : 'No Subject',
                                         style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
                                           color: isDark
-                                              ? Colors.white70
-                                              : const Color(0xFF1E293B),
+                                              ? Colors.white
+                                              : const Color(0xFF0F172A),
                                         ),
                                       ),
                                       if (cleanBody.isNotEmpty) ...[
@@ -6861,7 +7174,7 @@ class _CasboxInteractiveWidgetState
                                             color: isDark
                                                 ? Colors.white38
                                                 : Colors.grey.shade400,
-                                            fontSize: 12,
+                                            fontSize: 13,
                                           ),
                                         ),
                                         TextSpan(
@@ -6870,7 +7183,7 @@ class _CasboxInteractiveWidgetState
                                             color: isDark
                                                 ? Colors.white54
                                                 : Colors.grey.shade600,
-                                            fontSize: 12,
+                                            fontSize: 13,
                                           ),
                                         ),
                                       ],
@@ -6879,283 +7192,74 @@ class _CasboxInteractiveWidgetState
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                              ],
+                              ),
                             ],
-                          ),
-                        ),
-                        Tooltip(
-                          message: msg.isStarred ? 'Unstar' : 'Star',
-                          child: InkWell(
-                            onTap: () async {
-                              final wasStarred = msg.isStarred;
-                              await ref
-                                  .read(casboxMessagesProvider.notifier)
-                                  .toggleStar(msg.id);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      wasStarred
-                                          ? 'Removed from starred'
-                                          : 'Added to starred',
-                                    ),
-                                    duration: const Duration(seconds: 2),
-                                  ),
-                                );
-                              }
-                            },
-                            borderRadius: BorderRadius.circular(6),
-                            child: Padding(
-                              padding: const EdgeInsets.all(2.0),
-                              child: Icon(
-                                msg.isStarred
-                                    ? Icons.star_rounded
-                                    : Icons.star_border_rounded,
-                                size: 16,
-                                color: msg.isStarred
-                                    ? const Color(0xFFF59E0B)
-                                    : (isDark
-                                        ? Colors.white38
-                                        : const Color(0xFF94A3B8)),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 2),
-                        _buildMessageRowPopupMenu(
-                          msg: msg,
-                          isDark: isDark,
-                          contactEmail: contactEmail,
-                          displayName: contactName,
-                        ),
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        if (!isCombineTab) ...[
-                          Transform.scale(
-                            scale: 0.9,
-                            child: Checkbox(
-                              value: isChecked,
-                              activeColor: const Color(0xFF2563EB),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              side: BorderSide(
-                                color: isDark
-                                    ? Colors.white24
-                                    : const Color(0xFFCBD5E1),
-                                width: 1.2,
-                              ),
-                              onChanged: (val) {
-                                setState(() {
-                                  if (val == true) {
-                                    _selectedIds.add(msg.id);
-                                  } else {
-                                    _selectedIds.remove(msg.id);
-                                  }
-                                });
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                        ],
-                        Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: avatarBg,
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            avatarLetter,
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                              color: avatarFg,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        SizedBox(
-                          width: isTightDesktop ? 105 : 130,
-                          child: Text(
-                            contactName,
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13.5,
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF0F172A),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        SizedBox(width: isTightDesktop ? 8 : 12),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: sentByMe
-                                ? (isDark
-                                      ? const Color(0xFF064E3B)
-                                      : const Color(0xFFDCFCE7))
-                                : (isDark
-                                      ? const Color(0xFF1E3A5F)
-                                      : const Color(0xFFDBEAFE)),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            sentByMe ? 'Sent' : 'Received',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: sentByMe
-                                  ? const Color(0xFF16A34A)
-                                  : const Color(0xFF2563EB),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        if (isCombineTab) ...[
-                          Text(
-                            '|',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w300,
-                              color: isDark
-                                  ? Colors.white24
-                                  : const Color(0xFFCBD5E1),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Text(
-                              cleanBody.isNotEmpty ? cleanBody : 'No text',
+                            const SizedBox(width: 16),
+                            Text(
+                              timeStr,
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: 11.5,
                                 color: isDark
-                                    ? Colors.white70
-                                    : const Color(0xFF334155),
+                                    ? Colors.white38
+                                    : Colors.grey.shade500,
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                        ] else ...[
-                          Expanded(
-                            child: Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(
-                                    text: msg.subject.isNotEmpty
-                                        ? msg.subject
-                                        : 'No Subject',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                      color: isDark
-                                          ? Colors.white
-                                          : const Color(0xFF0F172A),
-                                    ),
-                                  ),
-                                  if (cleanBody.isNotEmpty) ...[
-                                    TextSpan(
-                                      text: ' — ',
-                                      style: TextStyle(
-                                        color: isDark
-                                            ? Colors.white38
-                                            : Colors.grey.shade400,
-                                        fontSize: 13,
+                            if (sentByMe) ...[
+                              const SizedBox(width: 12),
+                              _buildStatusTick(msg, isDark),
+                            ],
+                            const SizedBox(width: 10),
+                            Tooltip(
+                              message: msg.isStarred ? 'Unstar' : 'Star',
+                              child: InkWell(
+                                onTap: () async {
+                                  final wasStarred = msg.isStarred;
+                                  await ref
+                                      .read(casboxMessagesProvider.notifier)
+                                      .toggleStar(msg.id);
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          wasStarred
+                                              ? 'Removed from starred'
+                                              : 'Added to starred',
+                                        ),
+                                        duration: const Duration(seconds: 2),
                                       ),
-                                    ),
-                                    TextSpan(
-                                      text: cleanBody,
-                                      style: TextStyle(
-                                        color: isDark
-                                            ? Colors.white54
-                                            : Colors.grey.shade600,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(width: 16),
-                        Text(
-                          timeStr,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: isDark
-                                ? Colors.white38
-                                : Colors.grey.shade500,
-                          ),
-                        ),
-                        if (sentByMe) ...[
-                          const SizedBox(width: 12),
-                          _buildStatusTick(msg, isDark),
-                        ],
-                        const SizedBox(width: 10),
-                        Tooltip(
-                          message: msg.isStarred ? 'Unstar' : 'Star',
-                          child: InkWell(
-                            onTap: () async {
-                              final wasStarred = msg.isStarred;
-                              await ref
-                                  .read(casboxMessagesProvider.notifier)
-                                  .toggleStar(msg.id);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      wasStarred
-                                          ? 'Removed from starred'
-                                          : 'Added to starred',
-                                    ),
-                                    duration: const Duration(seconds: 2),
+                                    );
+                                  }
+                                },
+                                borderRadius: BorderRadius.circular(6),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(2.0),
+                                  child: Icon(
+                                    msg.isStarred
+                                        ? Icons.star_rounded
+                                        : Icons.star_border_rounded,
+                                    size: 16,
+                                    color: msg.isStarred
+                                        ? const Color(0xFFF59E0B)
+                                        : (isDark
+                                              ? Colors.white38
+                                              : const Color(0xFF94A3B8)),
                                   ),
-                                );
-                              }
-                            },
-                            borderRadius: BorderRadius.circular(6),
-                            child: Padding(
-                              padding: const EdgeInsets.all(2.0),
-                              child: Icon(
-                                msg.isStarred
-                                    ? Icons.star_rounded
-                                    : Icons.star_border_rounded,
-                                size: 16,
-                                color: msg.isStarred
-                                    ? const Color(0xFFF59E0B)
-                                    : (isDark
-                                        ? Colors.white38
-                                        : const Color(0xFF94A3B8)),
+                                ),
                               ),
                             ),
-                          ),
+                            const SizedBox(width: 2),
+                            _buildMessageRowPopupMenu(
+                              msg: msg,
+                              isDark: isDark,
+                              contactEmail: contactEmail,
+                              displayName: contactName,
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 2),
-                        _buildMessageRowPopupMenu(
-                          msg: msg,
-                          isDark: isDark,
-                          contactEmail: contactEmail,
-                          displayName: contactName,
-                        ),
-                      ],
-                    ),
-            ),
-          ),
-        );
-      },
+                ),
+              ),
+            );
+          },
         );
       },
     );
@@ -7350,10 +7454,12 @@ class _CasboxInteractiveWidgetState
                 onPressed: () async {
                   final newArchiveState = !isArchivedMsg;
                   final subjectMatches = threadMessages
-                      .where((m) =>
-                          selectedMsg.subject.trim().isEmpty ||
-                          m.subject.trim().toLowerCase() ==
-                              selectedMsg.subject.trim().toLowerCase())
+                      .where(
+                        (m) =>
+                            selectedMsg.subject.trim().isEmpty ||
+                            m.subject.trim().toLowerCase() ==
+                                selectedMsg.subject.trim().toLowerCase(),
+                      )
                       .map((m) => m.id)
                       .toList();
                   final threadIds = subjectMatches.isNotEmpty
@@ -8083,10 +8189,12 @@ class _CasboxInteractiveWidgetState
                 onPressed: () async {
                   final newArchiveState = !selectedMsg.isArchived;
                   final subjectMatches = threadMessages
-                      .where((m) =>
-                          selectedMsg.subject.trim().isEmpty ||
-                          m.subject.trim().toLowerCase() ==
-                              selectedMsg.subject.trim().toLowerCase())
+                      .where(
+                        (m) =>
+                            selectedMsg.subject.trim().isEmpty ||
+                            m.subject.trim().toLowerCase() ==
+                                selectedMsg.subject.trim().toLowerCase(),
+                      )
                       .map((m) => m.id)
                       .toList();
                   final threadIds = subjectMatches.isNotEmpty
@@ -8100,9 +8208,11 @@ class _CasboxInteractiveWidgetState
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text(newArchiveState
-                            ? 'Archived conversation.'
-                            : 'Unarchived conversation.'),
+                        content: Text(
+                          newArchiveState
+                              ? 'Archived conversation.'
+                              : 'Unarchived conversation.',
+                        ),
                       ),
                     );
                   }
@@ -8815,9 +8925,7 @@ class _CommentsSectionState extends State<CommentsSection> {
     }
   }
 
-  Future<void> _downloadAttachment(
-    AttachmentModel att,
-  ) async {
+  Future<void> _downloadAttachment(AttachmentModel att) async {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -8829,8 +8937,9 @@ class _CommentsSectionState extends State<CommentsSection> {
       final savedPath = await AttachmentDownloader.downloadAndSave(att);
       if (!mounted) return;
       if (savedPath != null) {
-        final displayName =
-            savedPath.split(kIsWeb ? '/' : Platform.pathSeparator).last;
+        final displayName = savedPath
+            .split(kIsWeb ? '/' : Platform.pathSeparator)
+            .last;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFF195BAC),
@@ -9940,7 +10049,8 @@ class _CasboxDetailPageState extends ConsumerState<_CasboxDetailPage> {
           : currentUserEmail;
       final s = initialMsg.sender.toLowerCase().trim();
       final sHandle = s.contains('@') ? s.split('@').first : s;
-      final sentByMe = s == 'me' ||
+      final sentByMe =
+          s == 'me' ||
           initialMsg.id.startsWith('local_') ||
           (currentUserEmail.isNotEmpty &&
               (s == currentUserEmail || sHandle == currentHandle));
@@ -10025,7 +10135,8 @@ class _CasboxDetailPageState extends ConsumerState<_CasboxDetailPage> {
         : currentUserEmail;
     final s = initialMsg.sender.toLowerCase().trim();
     final sHandle = s.contains('@') ? s.split('@').first : s;
-    final sentByMe = s == 'me' ||
+    final sentByMe =
+        s == 'me' ||
         initialMsg.id.startsWith('local_') ||
         (currentUserEmail.isNotEmpty &&
             (s == currentUserEmail || sHandle == currentHandle));
@@ -10094,7 +10205,9 @@ class _CasboxDetailPageState extends ConsumerState<_CasboxDetailPage> {
                         size: 22,
                         color: initialMsg.isStarred
                             ? const Color(0xFFF59E0B)
-                            : (isDark ? Colors.white70 : const Color(0xFF64748B)),
+                            : (isDark
+                                  ? Colors.white70
+                                  : const Color(0xFF64748B)),
                       ),
                       tooltip: initialMsg.isStarred ? 'Unstar' : 'Star',
                       onPressed: () async {
@@ -10124,7 +10237,9 @@ class _CasboxDetailPageState extends ConsumerState<_CasboxDetailPage> {
                         size: 22,
                         color: initialMsg.isArchived
                             ? const Color(0xFF195BAC)
-                            : (isDark ? Colors.white70 : const Color(0xFF64748B)),
+                            : (isDark
+                                  ? Colors.white70
+                                  : const Color(0xFF64748B)),
                       ),
                       tooltip: initialMsg.isArchived ? 'Unarchive' : 'Archive',
                       onPressed: () async {
@@ -10135,9 +10250,11 @@ class _CasboxDetailPageState extends ConsumerState<_CasboxDetailPage> {
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text(newArchived
-                                  ? 'Conversation archived'
-                                  : 'Conversation unarchived'),
+                              content: Text(
+                                newArchived
+                                    ? 'Conversation archived'
+                                    : 'Conversation unarchived',
+                              ),
                             ),
                           );
                           Navigator.pop(context);

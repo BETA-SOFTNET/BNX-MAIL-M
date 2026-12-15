@@ -149,10 +149,7 @@ class DashboardShell extends ConsumerWidget {
           offstage: !isMainSectionRoute,
           child: IndexedStack(
             index: isColabRoute ? 1 : 0,
-            children: const [
-              EmailListScreen(),
-              ColabScreen(),
-            ],
+            children: const [EmailListScreen(), ColabScreen()],
           ),
         ),
         if (!isMainSectionRoute) child,

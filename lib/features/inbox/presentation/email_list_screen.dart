@@ -779,201 +779,183 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                           },
                         ))
                 : () {
-                        final isFolderLoading =
-                            (effectiveFolder == 'All Inboxes' ||
-                                effectiveFolder == 'All inboxes')
-                            ? ref.watch(allInboxesProvider).isLoading
-                            : ref.watch(emailProvider).isLoading;
+                    final isFolderLoading =
+                        (effectiveFolder == 'All Inboxes' ||
+                            effectiveFolder == 'All inboxes')
+                        ? ref.watch(allInboxesProvider).isLoading
+                        : ref.watch(emailProvider).isLoading;
 
-                        if (filtered.isEmpty && isFolderLoading) {
-                          return _buildLoadingState(isDark);
+                    if (filtered.isEmpty && isFolderLoading) {
+                      return _buildLoadingState(isDark);
+                    }
+
+                    if (filtered.isEmpty) {
+                      return _buildEmptyState(
+                        (effectiveFolder == 'Inbox' ||
+                                    effectiveFolder == 'Primary') &&
+                                uiState.activeLabel == null
+                            ? _tabs[currentTabIndex]
+                            : effectiveFolder,
+                        isDark,
+                      );
+                    }
+
+                    return RefreshIndicator(
+                      onRefresh: () async {
+                        if (effectiveFolder == 'All Inboxes' ||
+                            effectiveFolder == 'All inboxes') {
+                          await ref
+                              .read(allInboxesProvider.notifier)
+                              .loadAllInboxes(forceRefresh: true);
+                        } else {
+                          await ref.read(emailProvider.notifier).initialLoad();
                         }
-
-                        if (filtered.isEmpty) {
-                          return _buildEmptyState(
-                            (effectiveFolder == 'Inbox' ||
-                                        effectiveFolder == 'Primary') &&
-                                    uiState.activeLabel == null
-                                ? _tabs[currentTabIndex]
-                                : effectiveFolder,
-                            isDark,
-                          );
-                        }
-
-                        return RefreshIndicator(
-                          onRefresh: () async {
-                            if (effectiveFolder == 'All Inboxes' ||
-                                effectiveFolder == 'All inboxes') {
-                              await ref
-                                  .read(allInboxesProvider.notifier)
-                                  .loadAllInboxes(forceRefresh: true);
-                            } else {
-                              await ref
-                                  .read(emailProvider.notifier)
-                                  .initialLoad();
+                      },
+                      child: NotificationListener<UserScrollNotification>(
+                        onNotification: (notification) {
+                          if (notification.direction ==
+                              ScrollDirection.reverse) {
+                            if (ref.read(fabExtensionProvider)) {
+                              ref.read(fabExtensionProvider.notifier).state =
+                                  false;
                             }
-                          },
-                          child: NotificationListener<UserScrollNotification>(
-                            onNotification: (notification) {
-                              if (notification.direction ==
-                                  ScrollDirection.reverse) {
-                                if (ref.read(fabExtensionProvider)) {
-                                  ref
-                                          .read(fabExtensionProvider.notifier)
-                                          .state =
-                                      false;
-                                }
-                              } else if (notification.direction ==
-                                  ScrollDirection.forward) {
-                                if (!ref.read(fabExtensionProvider)) {
-                                  ref
-                                          .read(fabExtensionProvider.notifier)
-                                          .state =
-                                      true;
-                                }
-                              }
-                              return true;
-                            },
-                            child: ListView.builder(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 8,
-                              ),
-                              itemCount: filtered.length + 1,
-                              itemBuilder: (context, idx) {
-                                if (idx == filtered.length) {
-                                  return const SizedBox(
-                                    height: 80,
-                                  ); // Space for FAB
-                                }
-                                final email = filtered[idx];
-                                final isFirst = idx == 0;
-                                final isLast = idx == filtered.length - 1;
-
-                                final borderColor = isDark
-                                    ? Colors.white.withValues(alpha: 0.1)
-                                    : Colors.grey.shade300;
-
-                                return Container(
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? const Color(0xFF1E293B)
-                                        : Colors.white,
-                                    borderRadius: BorderRadius.vertical(
-                                      top: isFirst
-                                          ? const Radius.circular(16)
-                                          : Radius.zero,
-                                      bottom: isLast
-                                          ? const Radius.circular(16)
-                                          : Radius.zero,
-                                    ),
-                                    border: Border(
-                                      top: isFirst
-                                          ? BorderSide(color: borderColor)
-                                          : BorderSide.none,
-                                      bottom: isLast
-                                          ? BorderSide(color: borderColor)
-                                          : BorderSide.none,
-                                      left: BorderSide(color: borderColor),
-                                      right: BorderSide(color: borderColor),
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(
-                                          alpha: isDark ? 0.1 : 0.02,
-                                        ),
-                                        blurRadius: 4,
-                                        offset: const Offset(0, 1),
-                                      ),
-                                    ],
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.vertical(
-                                      top: isFirst
-                                          ? const Radius.circular(16)
-                                          : Radius.zero,
-                                      bottom: isLast
-                                          ? const Radius.circular(16)
-                                          : Radius.zero,
-                                    ),
-                                    child: Column(
-                                      key: ValueKey(
-                                        'email_item_${email.id}_$idx',
-                                      ),
-                                      children: [
-                                        EmailTile(
-                                          email: email,
-                                          isSelected: uiState.selectedEmailIds
-                                              .contains(email.id),
-                                          onTap: () {
-                                            if (uiState.isSelectionMode) {
-                                              ref
-                                                  .read(appUiProvider.notifier)
-                                                  .toggleEmailSelection(
-                                                    email.id,
-                                                  );
-                                            } else if (email.isDraft ||
-                                                email.memberOfFolders.contains(
-                                                  'Draft',
-                                                ) ||
-                                                effectiveFolder == 'Draft') {
-                                              if (!email.isRead) {
-                                                ref
-                                                    .read(
-                                                      emailProvider.notifier,
-                                                    )
-                                                    .toggleRead(
-                                                      email.id,
-                                                      'Draft',
-                                                      forceValue: true,
-                                                    );
-                                              }
-                                              context.push(
-                                                '/draft/${email.id}',
-                                              );
-                                            } else {
-                                              if (!email.isRead &&
-                                                  effectiveFolder !=
-                                                      'All Inboxes' &&
-                                                  effectiveFolder !=
-                                                      'All inboxes') {
-                                                ref
-                                                    .read(
-                                                      emailProvider.notifier,
-                                                    )
-                                                    .toggleRead(
-                                                      email.id,
-                                                      effectiveFolder,
-                                                      forceValue: true,
-                                                    );
-                                              }
-                                              context.push(
-                                                '/email/${email.id}',
-                                              );
-                                            }
-                                          },
-                                        ),
-                                        if (!isLast)
-                                          Divider(
-                                            height: 1,
-                                            thickness: 0.8,
-                                            color: isDark
-                                                ? Colors.white.withValues(
-                                                    alpha: 0.08,
-                                                  )
-                                                : Colors.grey.shade200,
-                                            indent: 0,
-                                            endIndent: 0,
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
+                          } else if (notification.direction ==
+                              ScrollDirection.forward) {
+                            if (!ref.read(fabExtensionProvider)) {
+                              ref.read(fabExtensionProvider.notifier).state =
+                                  true;
+                            }
+                          }
+                          return true;
+                        },
+                        child: ListView.builder(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 8,
                           ),
-                        );
-                      }(),
+                          itemCount: filtered.length + 1,
+                          itemBuilder: (context, idx) {
+                            if (idx == filtered.length) {
+                              return const SizedBox(
+                                height: 80,
+                              ); // Space for FAB
+                            }
+                            final email = filtered[idx];
+                            final isFirst = idx == 0;
+                            final isLast = idx == filtered.length - 1;
+
+                            final borderColor = isDark
+                                ? Colors.white.withValues(alpha: 0.1)
+                                : Colors.grey.shade300;
+
+                            return Container(
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? const Color(0xFF1E293B)
+                                    : Colors.white,
+                                borderRadius: BorderRadius.vertical(
+                                  top: isFirst
+                                      ? const Radius.circular(16)
+                                      : Radius.zero,
+                                  bottom: isLast
+                                      ? const Radius.circular(16)
+                                      : Radius.zero,
+                                ),
+                                border: Border(
+                                  top: isFirst
+                                      ? BorderSide(color: borderColor)
+                                      : BorderSide.none,
+                                  bottom: isLast
+                                      ? BorderSide(color: borderColor)
+                                      : BorderSide.none,
+                                  left: BorderSide(color: borderColor),
+                                  right: BorderSide(color: borderColor),
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(
+                                      alpha: isDark ? 0.1 : 0.02,
+                                    ),
+                                    blurRadius: 4,
+                                    offset: const Offset(0, 1),
+                                  ),
+                                ],
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.vertical(
+                                  top: isFirst
+                                      ? const Radius.circular(16)
+                                      : Radius.zero,
+                                  bottom: isLast
+                                      ? const Radius.circular(16)
+                                      : Radius.zero,
+                                ),
+                                child: Column(
+                                  key: ValueKey('email_item_${email.id}_$idx'),
+                                  children: [
+                                    EmailTile(
+                                      email: email,
+                                      isSelected: uiState.selectedEmailIds
+                                          .contains(email.id),
+                                      onTap: () {
+                                        if (uiState.isSelectionMode) {
+                                          ref
+                                              .read(appUiProvider.notifier)
+                                              .toggleEmailSelection(email.id);
+                                        } else if (email.isDraft ||
+                                            email.memberOfFolders.contains(
+                                              'Draft',
+                                            ) ||
+                                            effectiveFolder == 'Draft') {
+                                          if (!email.isRead) {
+                                            ref
+                                                .read(emailProvider.notifier)
+                                                .toggleRead(
+                                                  email.id,
+                                                  'Draft',
+                                                  forceValue: true,
+                                                );
+                                          }
+                                          context.push('/draft/${email.id}');
+                                        } else {
+                                          if (!email.isRead &&
+                                              effectiveFolder !=
+                                                  'All Inboxes' &&
+                                              effectiveFolder !=
+                                                  'All inboxes') {
+                                            ref
+                                                .read(emailProvider.notifier)
+                                                .toggleRead(
+                                                  email.id,
+                                                  effectiveFolder,
+                                                  forceValue: true,
+                                                );
+                                          }
+                                          context.push('/email/${email.id}');
+                                        }
+                                      },
+                                    ),
+                                    if (!isLast)
+                                      Divider(
+                                        height: 1,
+                                        thickness: 0.8,
+                                        color: isDark
+                                            ? Colors.white.withValues(
+                                                alpha: 0.08,
+                                              )
+                                            : Colors.grey.shade200,
+                                        indent: 0,
+                                        endIndent: 0,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    );
+                  }(),
           ),
           if (isDesktopOS)
             _buildDesktopPaginationBar(
@@ -1061,32 +1043,32 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     }
     return Center(
       child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: isDark ? Colors.white10 : BNXColors.lightBg,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.mail_outline_rounded,
-                size: 48,
-                color: isDark ? Colors.white30 : Colors.grey,
-              ),
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white10 : BNXColors.lightBg,
+              shape: BoxShape.circle,
             ),
-            const SizedBox(height: 16),
-            Text(
-              'No emails in $folder',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            child: Icon(
+              Icons.mail_outline_rounded,
+              size: 48,
+              color: isDark ? Colors.white30 : Colors.grey,
             ),
-            const SizedBox(height: 4),
-            const Text(
-              'Everything is clear and up to date!',
-              style: TextStyle(color: Colors.grey, fontSize: 13),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'No emails in $folder',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Everything is clear and up to date!',
+            style: TextStyle(color: Colors.grey, fontSize: 13),
+          ),
+        ],
+      ),
     );
   }
 
