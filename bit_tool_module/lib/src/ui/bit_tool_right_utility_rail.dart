@@ -28,7 +28,7 @@ class _BitToolRightUtilityRailState
   // Currently open panel: null, 'beta', 'calculator', 'calendar', 'notes', 'contacts', 'weather', 'notifications', 'keyboard'
   String? _activeTool;
   int _betaTab =
-      1; // 0 = FAVORITES, 1 = RECENT (RECENT active by default matching web)
+      0; // 0 = FAVORITES, 1 = RECENT (FAVORITES active by default matching Image 2)
   int _betaBaseType = 0; // 0 = PUBLIC, 1 = BUSINESS
   bool _isEditingPins = false;
   final Set<String> _pinnedTools = {
@@ -39,7 +39,7 @@ class _BitToolRightUtilityRailState
     'keyboard',
   };
   final List<String> _recentTools = [];
-  final Set<String> _favoriteApps = {};
+  final Set<String> _favoriteApps = {'cliks', 'bnxmail', 'bit_tool', 'b2auth'};
 
   // In-Drawer Overlay Modal State ('add_calendar', null)
   String? _inPanelOverlay;
@@ -690,8 +690,7 @@ class _BitToolRightUtilityRailState
             ),
             _buildBaseAppTile(
               name: 'B2Auth',
-              iconWidget: const Icon(LucideIcons.shieldCheck,
-                  color: Color(0xFF1E293B), size: 26),
+              iconWidget: _buildB2AuthIcon(),
               onTap: () => _launchWebUrl('https://b2auth.com'),
             ),
             _buildBaseAppTile(
@@ -834,12 +833,7 @@ class _BitToolRightUtilityRailState
                         width: double.infinity,
                         constraints: const BoxConstraints(minHeight: 74),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFAFAFA),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFE5E7EB)),
-                        ),
+                            horizontal: 4, vertical: 8),
                         alignment: Alignment.center,
                         child: _betaTab == 0
                             ? (_favoriteApps.isEmpty
@@ -852,10 +846,12 @@ class _BitToolRightUtilityRailState
                                     ),
                                   )
                                 : Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
+                                    spacing: 12,
+                                    runSpacing: 12,
+                                    alignment: WrapAlignment.start,
                                     children: _favoriteApps
-                                        .map((t) => _buildRecentToolTile(t))
+                                        .map((t) => _buildRecentToolTile(t,
+                                            showCard: false))
                                         .toList(),
                                   ))
                             : (_recentTools.isEmpty
@@ -868,10 +864,12 @@ class _BitToolRightUtilityRailState
                                     ),
                                   )
                                 : Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
+                                    spacing: 12,
+                                    runSpacing: 12,
+                                    alignment: WrapAlignment.start,
                                     children: _recentTools
-                                        .map((t) => _buildRecentToolTile(t))
+                                        .map((t) => _buildRecentToolTile(t,
+                                            showCard: false))
                                         .toList(),
                                   )),
                       ),
@@ -1066,7 +1064,57 @@ class _BitToolRightUtilityRailState
     );
   }
 
-  Widget _buildRecentToolTile(String tool) {
+  Widget _buildB2AuthIcon() {
+    return const Stack(
+      alignment: Alignment.center,
+      children: [
+        Icon(
+          Icons.shield_outlined,
+          size: 30,
+          color: Color(0xFF1E293B),
+        ),
+        Icon(
+          Icons.fingerprint_rounded,
+          size: 14,
+          color: Color(0xFF1E293B),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRecentToolTile(String tool, {bool showCard = true}) {
+    if (tool == 'cliks') {
+      return _buildBaseAppTile(
+        name: 'Cliks',
+        iconWidget: _buildLogoImage('cliks_logo.png', width: 32, height: 32),
+        onTap: () => _launchWebUrl('https://cliks.co.in'),
+        showCard: showCard,
+      );
+    }
+    if (tool == 'bnxmail') {
+      return _buildBaseAppTile(
+        name: 'BNXmail',
+        iconWidget: _buildLogoImage('bnx_mail_logo.png', width: 32, height: 32),
+        onTap: () => _launchWebUrl('https://mail.bnxmail.com'),
+        showCard: showCard,
+      );
+    }
+    if (tool == 'bit_tool') {
+      return _buildBaseAppTile(
+        name: 'Bit-Tool',
+        iconWidget: _buildLogoImage('bit_tool_logo.png', width: 32, height: 32),
+        onTap: () => _toggleTool('calculator'),
+        showCard: showCard,
+      );
+    }
+    if (tool == 'b2auth') {
+      return _buildBaseAppTile(
+        name: 'B2Auth',
+        iconWidget: _buildB2AuthIcon(),
+        onTap: () => _launchWebUrl('https://b2auth.com'),
+        showCard: showCard,
+      );
+    }
     final (String label, IconData icon, Color color) = switch (tool) {
       'calculator' => (
           'Calculator',
@@ -1085,6 +1133,7 @@ class _BitToolRightUtilityRailState
       name: label,
       iconWidget: Icon(icon, color: color, size: 22),
       onTap: () => _toggleTool(tool),
+      showCard: showCard,
     );
   }
 
@@ -1122,36 +1171,36 @@ class _BitToolRightUtilityRailState
     required String name,
     required Widget iconWidget,
     required VoidCallback onTap,
+    bool showCard = true,
   }) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         width: 72,
-        height: 68,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE5E7EB)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
+        height: showCard ? 68 : 62,
+        padding: EdgeInsets.symmetric(horizontal: 4, vertical: showCard ? 8 : 4),
+        decoration: showCard
+            ? BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE5E7EB)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.03),
+                    blurRadius: 4,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              )
+            : null,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: SizedBox(
-                width: 28,
-                height: 28,
-                child: Center(child: iconWidget),
-              ),
+            SizedBox(
+              width: showCard ? 28 : 34,
+              height: showCard ? 28 : 34,
+              child: Center(child: iconWidget),
             ),
             const SizedBox(height: 5),
             Text(

@@ -988,7 +988,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ? (isDark
                 ? const Color(0xFF0F172A).withValues(alpha: 0.92)
                 : Colors.white.withValues(alpha: 0.94))
-            : (isDark ? const Color(0xFF0F172A) : const Color(0xFFEBF3FA)),
+            : (isDark ? const Color(0xFF0F172A) : Colors.white),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(
