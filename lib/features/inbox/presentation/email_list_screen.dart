@@ -334,7 +334,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     } else {
       activeLabelDisplayName = '';
       activeLabelColor = const Color(0xFF195BAC);
-      if (effectiveFolder == 'All Inboxes' || effectiveFolder == 'All inboxes') {
+      if (effectiveFolder == 'All Inboxes' ||
+          effectiveFolder == 'All inboxes') {
         final allInboxesState = ref.watch(allInboxesProvider);
         if (allInboxesState.emails.isEmpty && !allInboxesState.isLoading) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -344,9 +345,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           });
         }
         filtered = allInboxesState.emails
-            .where(
-              (e) => !e.isTrash && !e.isDraft && !e.isArchive && !e.isSpam,
-            )
+            .where((e) => !e.isTrash && !e.isDraft && !e.isArchive && !e.isSpam)
             .toList();
       } else if (effectiveFolder == 'Inbox' || effectiveFolder == 'Primary') {
         if (isDesktopOS) {
@@ -447,7 +446,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                 59,
                 59,
               );
-              return e.date.isAfter(start.subtract(const Duration(seconds: 1))) &&
+              return e.date.isAfter(
+                    start.subtract(const Duration(seconds: 1)),
+                  ) &&
                   e.date.isBefore(end.add(const Duration(seconds: 1)));
             }
             return true;
@@ -533,7 +534,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     const int pageSize = 20;
     final int serverReported =
         MailRepository.serverFolderCounts[effectiveFolder] ?? 0;
-    final bool hasActiveAllMailFilter = isFilterToolbarView &&
+    final bool hasActiveAllMailFilter =
+        isFilterToolbarView &&
         ((_allMailFromFilter?.isNotEmpty ?? false) ||
             (_allMailToFilter?.isNotEmpty ?? false) ||
             dateFilter.option != EmailDateFilterOption.allTime ||
@@ -542,7 +544,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             _allMailStarredOnly);
     final bool hasActiveInboxSubTab =
         isInboxView && isDesktopOS && _selectedDesktopTab != 'All';
-    final int totalEmailCount = (serverReported > filtered.length &&
+    final int totalEmailCount =
+        (serverReported > filtered.length &&
             uiState.searchQuery.isEmpty &&
             uiState.activeLabel == null &&
             !hasActiveAllMailFilter &&
@@ -559,8 +562,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     }
     final int startIndex = filtered.isEmpty ? 0 : (safePage - 1) * pageSize;
     final int safeSliceStart = startIndex.clamp(0, filtered.length);
-    final int safeSliceEnd =
-        (safeSliceStart + pageSize).clamp(safeSliceStart, filtered.length);
+    final int safeSliceEnd = (safeSliceStart + pageSize).clamp(
+      safeSliceStart,
+      filtered.length,
+    );
     final int startItem = filtered.isEmpty ? 0 : (safeSliceStart + 1);
     final int endItem = safeSliceEnd;
 
@@ -598,52 +603,57 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                     effectiveFolder: effectiveFolder,
                   )
                 : (isFilterToolbarView
-                ? _buildDesktopAllMailHeaderBar(
-                    context: context,
-                    ref: ref,
-                    isDark: isDark,
-                    totalCount: totalEmailCount,
-                    dateFilter: dateFilter,
-                    pillText: isLabelView
-                        ? '${activeLabelDisplayName.toUpperCase()} ($totalEmailCount)'
-                        : 'ALL MAIL ($totalEmailCount)',
-                    pillColor: isLabelView
-                        ? activeLabelColor
-                        : const Color(0xFF195BAC),
-                    pillIcon: isLabelView ? Icons.label_rounded : null,
-                    refreshTooltip: isLabelView
-                        ? 'Refresh $activeLabelDisplayName'
-                        : 'Refresh All Mail',
-                    onRefresh: () {
-                      ref
-                          .read(emailProvider.notifier)
-                          .forceRefreshFolder(isLabelView ? 'All Mail' : 'All Mail');
-                    },
-                  )
-                : (isInboxView
-                    ? _buildDesktopEmailHeaderBar(
-                        context,
-                        ref,
-                        uiState,
-                        isDark,
-                        filtered,
-                      )
-                    : _buildDesktopSectionHeaderBar(
-                        ref: ref,
-                        isDark: isDark,
-                        sectionTitle: effectiveFolder,
-                        totalCount: totalEmailCount,
-                        effectiveFolder: effectiveFolder,
-                        isLabelView: false,
-                      ))))
+                      ? _buildDesktopAllMailHeaderBar(
+                          context: context,
+                          ref: ref,
+                          isDark: isDark,
+                          totalCount: totalEmailCount,
+                          dateFilter: dateFilter,
+                          pillText: isLabelView
+                              ? '${activeLabelDisplayName.toUpperCase()} ($totalEmailCount)'
+                              : 'ALL MAIL ($totalEmailCount)',
+                          pillColor: isLabelView
+                              ? activeLabelColor
+                              : const Color(0xFF195BAC),
+                          pillIcon: isLabelView ? Icons.label_rounded : null,
+                          refreshTooltip: isLabelView
+                              ? 'Refresh $activeLabelDisplayName'
+                              : 'Refresh All Mail',
+                          onRefresh: () {
+                            ref
+                                .read(emailProvider.notifier)
+                                .forceRefreshFolder(
+                                  isLabelView ? 'All Mail' : 'All Mail',
+                                );
+                          },
+                        )
+                      : (isInboxView
+                            ? _buildDesktopEmailHeaderBar(
+                                context,
+                                ref,
+                                uiState,
+                                isDark,
+                                filtered,
+                              )
+                            : _buildDesktopSectionHeaderBar(
+                                ref: ref,
+                                isDark: isDark,
+                                sectionTitle: effectiveFolder,
+                                totalCount: totalEmailCount,
+                                effectiveFolder: effectiveFolder,
+                                isLabelView: false,
+                              ))))
           else if ((effectiveFolder == 'Inbox' ||
                   effectiveFolder == 'Primary') &&
               uiState.activeLabel == null &&
               uiState.searchQuery.isEmpty)
             Container(
-              color: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
-            ? Colors.transparent
-            : (isDark ? BNXColors.darkBg : Colors.white),
+              color:
+                  WallpaperImage.isValidSource(
+                    ref.watch(settingsProvider.select((s) => s.wallpaper)),
+                  )
+                  ? Colors.transparent
+                  : (isDark ? BNXColors.darkBg : Colors.white),
               child: TabBar(
                 controller: _tabController,
                 onTap: (index) => setState(() {}),
@@ -712,13 +722,18 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                           separatorBuilder: (context, idx) => Divider(
                             height: 1,
                             thickness: 0.6,
-                            color: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+                            color:
+                                WallpaperImage.isValidSource(
+                                  ref.watch(
+                                    settingsProvider.select((s) => s.wallpaper),
+                                  ),
+                                )
                                 ? (isDark
-                                    ? Colors.white.withValues(alpha: 0.10)
-                                    : Colors.white.withValues(alpha: 0.55))
+                                      ? Colors.white.withValues(alpha: 0.10)
+                                      : Colors.white.withValues(alpha: 0.55))
                                 : (isDark
-                                    ? BNXColors.darkBorder
-                                    : const Color(0xFFF1F5F9)),
+                                      ? BNXColors.darkBorder
+                                      : const Color(0xFFF1F5F9)),
                           ),
                           itemBuilder: (context, idx) {
                             final email = desktopPagedList[idx];
@@ -763,13 +778,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                             );
                           },
                         ))
-                : BNXSectionSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    child: KeyedSubtree(
-                      key: ValueKey(
-                        '${effectiveFolder}_${uiState.activeLabel}_$currentTabIndex',
-                      ),
-                      child: () {
+                : () {
                         final isFolderLoading =
                             (effectiveFolder == 'All Inboxes' ||
                                 effectiveFolder == 'All inboxes')
@@ -781,16 +790,13 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                         }
 
                         if (filtered.isEmpty) {
-                          return FadeInWidget(
-                            key: ValueKey('empty_${effectiveFolder}_${uiState.activeLabel}'),
-                            child: _buildEmptyState(
-                              (effectiveFolder == 'Inbox' ||
-                                          effectiveFolder == 'Primary') &&
-                                      uiState.activeLabel == null
-                                  ? _tabs[currentTabIndex]
-                                  : effectiveFolder,
-                              isDark,
-                            ),
+                          return _buildEmptyState(
+                            (effectiveFolder == 'Inbox' ||
+                                        effectiveFolder == 'Primary') &&
+                                    uiState.activeLabel == null
+                                ? _tabs[currentTabIndex]
+                                : effectiveFolder,
+                            isDark,
                           );
                         }
 
@@ -910,8 +916,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                                                 email.memberOfFolders.contains(
                                                   'Draft',
                                                 ) ||
-                                                effectiveFolder ==
-                                                    'Draft') {
+                                                effectiveFolder == 'Draft') {
                                               if (!email.isRead) {
                                                 ref
                                                     .read(
@@ -969,8 +974,6 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                           ),
                         );
                       }(),
-                    ),
-                  ),
           ),
           if (isDesktopOS)
             _buildDesktopPaginationBar(
@@ -1017,11 +1020,11 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     final Widget container = Container(
       color: hasWallpaper
           ? (isDark
-              ? BNXColors.darkBg.withValues(alpha: 0.58)
-              : Colors.white.withValues(alpha: 0.54))
+                ? BNXColors.darkBg.withValues(alpha: 0.58)
+                : Colors.white.withValues(alpha: 0.54))
           : (isDark
-              ? Colors.transparent
-              : (isDesktopOS ? Colors.white : const Color(0xFFE9F4FF))),
+                ? Colors.transparent
+                : (isDesktopOS ? Colors.white : const Color(0xFFE9F4FF))),
       child: finalBody,
     );
     if (!hasWallpaper) return container;
@@ -1056,10 +1059,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         ),
       );
     }
-    return FadeInWidget(
-      duration: BNXDurations.medium,
-      child: Center(
-        child: Column(
+    return Center(
+      child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
@@ -1086,7 +1087,6 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             ),
           ],
         ),
-      ),
     );
   }
 
@@ -1159,8 +1159,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           content: Text(
             allOk
                 ? (ids.length > 1
-                    ? '${ids.length} emails unsnoozed and moved to Inbox.'
-                    : 'Email unsnoozed and moved to Inbox.')
+                      ? '${ids.length} emails unsnoozed and moved to Inbox.'
+                      : 'Email unsnoozed and moved to Inbox.')
                 : 'Failed to unsnooze email. Please try again.',
           ),
         ),
@@ -1180,11 +1180,11 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           bottom: BorderSide(
             color: hasWallpaper
                 ? (isDark
-                    ? Colors.white.withValues(alpha: 0.16)
-                    : Colors.white.withValues(alpha: 0.60))
+                      ? Colors.white.withValues(alpha: 0.16)
+                      : Colors.white.withValues(alpha: 0.60))
                 : (isDark
-                    ? const Color(0xFF1D4ED8).withValues(alpha: 0.5)
-                    : const Color(0xFF93C5FD)),
+                      ? const Color(0xFF1D4ED8).withValues(alpha: 0.5)
+                      : const Color(0xFF93C5FD)),
             width: 1.5,
           ),
         ),
@@ -1207,8 +1207,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                   color: allSelected
                       ? const Color(0xFF195BAC)
                       : (hasWallpaper && !isDark
-                          ? const Color(0xFF475569)
-                          : (isDark ? Colors.white60 : const Color(0xFF64748B))),
+                            ? const Color(0xFF475569)
+                            : (isDark
+                                  ? Colors.white60
+                                  : const Color(0xFF64748B))),
                 ),
               ),
             ),
@@ -1226,19 +1228,14 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           IconButton(
             icon: Icon(Icons.close_rounded, size: 17, color: iconColor),
             tooltip: 'Clear selection',
-            onPressed: () =>
-                ref.read(appUiProvider.notifier).clearSelection(),
+            onPressed: () => ref.read(appUiProvider.notifier).clearSelection(),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
           ),
           const Spacer(),
           if (isTrashSection) ...[
             IconButton(
-              icon: Icon(
-                Icons.unarchive_outlined,
-                size: 18,
-                color: iconColor,
-              ),
+              icon: Icon(Icons.unarchive_outlined, size: 18, color: iconColor),
               tooltip: 'Restore',
               onPressed: () {
                 for (final id in selectedIds) {
@@ -1435,127 +1432,134 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             const SizedBox(width: 2),
           ],
           PopupMenuButton<String>(
-              icon: Icon(Icons.more_vert_rounded, size: 18, color: iconColor),
-              tooltip: 'More actions',
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              offset: const Offset(0, 40),
-              padding: EdgeInsets.zero,
-              onSelected: (val) {
-                if (val == 'read') {
-                  for (final id in selectedIds) {
-                    ref
-                        .read(emailProvider.notifier)
-                        .toggleRead(id, effectiveFolder, forceValue: true);
-                  }
-                  ref.read(appUiProvider.notifier).clearSelection();
-                } else if (val == 'unread') {
-                  for (final id in selectedIds) {
-                    ref
-                        .read(emailProvider.notifier)
-                        .toggleRead(id, effectiveFolder, forceValue: false);
-                  }
-                  ref.read(appUiProvider.notifier).clearSelection();
-                } else if (val == 'restore') {
-                  for (final id in selectedIds) {
-                    ref.read(emailProvider.notifier).restoreEmail(id);
-                  }
-                  ref.read(appUiProvider.notifier).clearSelection();
-                } else if (val == 'unsnooze') {
-                  unsnoozeSelected();
-                } else if (val == 'snooze') {
-                  if (selectedIds.isNotEmpty) {
-                    SnoozeSchedulerDialog.show(
-                      context,
-                      emailIds: selectedIds.toList(),
-                      emailSubject: '${selectedIds.length} emails selected',
-                      folder: effectiveFolder,
-                      onSnoozed: () =>
-                          ref.read(appUiProvider.notifier).clearSelection(),
-                    );
-                  }
-                } else if (val == 'label') {
-                  _showBulkLabelDialog(context, ref, selectedIds);
+            icon: Icon(Icons.more_vert_rounded, size: 18, color: iconColor),
+            tooltip: 'More actions',
+            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            offset: const Offset(0, 40),
+            padding: EdgeInsets.zero,
+            onSelected: (val) {
+              if (val == 'read') {
+                for (final id in selectedIds) {
+                  ref
+                      .read(emailProvider.notifier)
+                      .toggleRead(id, effectiveFolder, forceValue: true);
                 }
-              },
-              itemBuilder: (_) => [
-                if (isSnoozedSection)
-                  const PopupMenuItem<String>(
-                    value: 'unsnooze',
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.alarm_off_outlined,
-                          size: 18,
+                ref.read(appUiProvider.notifier).clearSelection();
+              } else if (val == 'unread') {
+                for (final id in selectedIds) {
+                  ref
+                      .read(emailProvider.notifier)
+                      .toggleRead(id, effectiveFolder, forceValue: false);
+                }
+                ref.read(appUiProvider.notifier).clearSelection();
+              } else if (val == 'restore') {
+                for (final id in selectedIds) {
+                  ref.read(emailProvider.notifier).restoreEmail(id);
+                }
+                ref.read(appUiProvider.notifier).clearSelection();
+              } else if (val == 'unsnooze') {
+                unsnoozeSelected();
+              } else if (val == 'snooze') {
+                if (selectedIds.isNotEmpty) {
+                  SnoozeSchedulerDialog.show(
+                    context,
+                    emailIds: selectedIds.toList(),
+                    emailSubject: '${selectedIds.length} emails selected',
+                    folder: effectiveFolder,
+                    onSnoozed: () =>
+                        ref.read(appUiProvider.notifier).clearSelection(),
+                  );
+                }
+              } else if (val == 'label') {
+                _showBulkLabelDialog(context, ref, selectedIds);
+              }
+            },
+            itemBuilder: (_) => [
+              if (isSnoozedSection)
+                const PopupMenuItem<String>(
+                  value: 'unsnooze',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.alarm_off_outlined,
+                        size: 18,
+                        color: Color(0xFF2563EB),
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        'Unsnooze / Move to Inbox',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
                           color: Color(0xFF2563EB),
                         ),
-                        SizedBox(width: 10),
-                        Text(
-                          'Unsnooze / Move to Inbox',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF2563EB),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                if (isTrashSection)
-                  const PopupMenuItem<String>(
-                    value: 'restore',
-                    child: Row(
-                      children: [
-                        Icon(Icons.restore_rounded, size: 18, color: Color(0xFF16A34A)),
-                        SizedBox(width: 10),
-                        Text('Restore to Inbox', style: TextStyle(fontSize: 13.5)),
-                      ],
-                    ),
-                  ),
+                ),
+              if (isTrashSection)
                 const PopupMenuItem<String>(
-                  value: 'read',
+                  value: 'restore',
                   child: Row(
                     children: [
-                      Icon(Icons.mark_email_read_outlined, size: 18),
+                      Icon(
+                        Icons.restore_rounded,
+                        size: 18,
+                        color: Color(0xFF16A34A),
+                      ),
                       SizedBox(width: 10),
-                      Text('Mark as read', style: TextStyle(fontSize: 13.5)),
+                      Text(
+                        'Restore to Inbox',
+                        style: TextStyle(fontSize: 13.5),
+                      ),
                     ],
                   ),
                 ),
-                PopupMenuItem<String>(
-                  value: 'unread',
-                  child: Row(
-                    children: [
-                      Icon(Icons.mark_email_unread_outlined, size: 18),
-                      SizedBox(width: 10),
-                      Text('Mark as unread', style: TextStyle(fontSize: 13.5)),
-                    ],
-                  ),
+              const PopupMenuItem<String>(
+                value: 'read',
+                child: Row(
+                  children: [
+                    Icon(Icons.mark_email_read_outlined, size: 18),
+                    SizedBox(width: 10),
+                    Text('Mark as read', style: TextStyle(fontSize: 13.5)),
+                  ],
                 ),
-                PopupMenuItem<String>(
-                  value: 'snooze',
-                  child: Row(
-                    children: [
-                      Icon(Icons.access_time_rounded, size: 18),
-                      SizedBox(width: 10),
-                      Text('Snooze...', style: TextStyle(fontSize: 13.5)),
-                    ],
-                  ),
+              ),
+              PopupMenuItem<String>(
+                value: 'unread',
+                child: Row(
+                  children: [
+                    Icon(Icons.mark_email_unread_outlined, size: 18),
+                    SizedBox(width: 10),
+                    Text('Mark as unread', style: TextStyle(fontSize: 13.5)),
+                  ],
                 ),
-                PopupMenuItem<String>(
-                  value: 'label',
-                  child: Row(
-                    children: [
-                      Icon(Icons.label_outlined, size: 18),
-                      SizedBox(width: 10),
-                      Text('Label as...', style: TextStyle(fontSize: 13.5)),
-                    ],
-                  ),
+              ),
+              PopupMenuItem<String>(
+                value: 'snooze',
+                child: Row(
+                  children: [
+                    Icon(Icons.access_time_rounded, size: 18),
+                    SizedBox(width: 10),
+                    Text('Snooze...', style: TextStyle(fontSize: 13.5)),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              PopupMenuItem<String>(
+                value: 'label',
+                child: Row(
+                  children: [
+                    Icon(Icons.label_outlined, size: 18),
+                    SizedBox(width: 10),
+                    Text('Label as...', style: TextStyle(fontSize: 13.5)),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -1597,11 +1601,13 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                     title: Text(l.name),
                     onTap: () {
                       final allLabels = ref.read(customLabelsProvider);
-                      ref.read(emailProvider.notifier).bulkApplyLabel(
-                        selectedIds.toList(),
-                        l.name,
-                        allLabels: allLabels,
-                      );
+                      ref
+                          .read(emailProvider.notifier)
+                          .bulkApplyLabel(
+                            selectedIds.toList(),
+                            l.name,
+                            allLabels: allLabels,
+                          );
                       ref.read(appUiProvider.notifier).clearSelection();
                       Navigator.pop(ctx);
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -1648,7 +1654,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
-        color: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+        color:
+            WallpaperImage.isValidSource(
+              ref.watch(settingsProvider.select((s) => s.wallpaper)),
+            )
             ? Colors.transparent
             : (isDark ? BNXColors.darkBg : Colors.white),
         border: Border(
@@ -1683,7 +1692,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             color: isDark ? Colors.white70 : const Color(0xFF475569),
             tooltip: 'Refresh',
             onPressed: () {
-              final targetFolder = (uiState.activeFolder == 'Casbox' ||
+              final targetFolder =
+                  (uiState.activeFolder == 'Casbox' ||
                       uiState.activeFolder == 'Chat' ||
                       uiState.activeFolder == 'Colab' ||
                       uiState.activeFolder.trim().isEmpty)
@@ -1708,8 +1718,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                       _headerTabsScrollController.position.maxScrollExtent;
                   if (maxExtent > 0) {
                     final double target =
-                        (_headerTabsScrollController.offset + delta)
-                            .clamp(0.0, maxExtent);
+                        (_headerTabsScrollController.offset + delta).clamp(
+                          0.0,
+                          maxExtent,
+                        );
                     _headerTabsScrollController.jumpTo(target);
                   }
                 }
@@ -1738,7 +1750,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                           final bool isSelected = _selectedDesktopTab == key;
                           final Color tabColor = isSelected
                               ? const Color(0xFF195BAC)
-                              : (isDark ? Colors.white70 : const Color(0xFF475569));
+                              : (isDark
+                                    ? Colors.white70
+                                    : const Color(0xFF475569));
 
                           return InkWell(
                             onTap: () {
@@ -1756,7 +1770,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                             },
                             child: Container(
                               height: 48,
-                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
                               decoration: BoxDecoration(
                                 border: Border(
                                   bottom: BorderSide(
@@ -1819,7 +1835,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
-        color: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+        color:
+            WallpaperImage.isValidSource(
+              ref.watch(settingsProvider.select((s) => s.wallpaper)),
+            )
             ? Colors.transparent
             : (isDark ? BNXColors.darkBg : Colors.white),
         border: Border(
@@ -1908,9 +1927,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         final jobKeywords = activeAccount.getKeywords();
         return emails.where((e) {
           if (e.isTrash) return false;
-          final text =
-              '${e.subject} ${e.body} ${e.senderName} ${e.senderEmail}'
-                  .toLowerCase();
+          final text = '${e.subject} ${e.body} ${e.senderName} ${e.senderEmail}'
+              .toLowerCase();
           return jobKeywords.any((kw) => text.contains(kw));
         }).toList();
       case 'Purchases':
@@ -2093,7 +2111,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     String? refreshTooltip,
     VoidCallback? onRefresh,
   }) {
-    final int extraFilterCount = (_allMailStarredOnly ? 1 : 0) +
+    final int extraFilterCount =
+        (_allMailStarredOnly ? 1 : 0) +
         (_allMailHasAttachmentOnly ? 1 : 0) +
         (_allMailReadStatus != 'all' ? 1 : 0);
 
@@ -2120,7 +2139,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       case EmailDateFilterOption.custom:
         if (dateFilter.customRange != null) {
           final r = dateFilter.customRange!;
-          dateLabel = '${r.start.month}/${r.start.day}-${r.end.month}/${r.end.day}';
+          dateLabel =
+              '${r.start.month}/${r.start.day}-${r.end.month}/${r.end.day}';
         } else {
           dateLabel = 'Custom date range';
         }
@@ -2163,7 +2183,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           icon: const Icon(Icons.refresh_rounded, size: 19),
           color: isDark ? Colors.white70 : const Color(0xFF475569),
           tooltip: refreshTooltip ?? 'Refresh All Mail',
-          onPressed: onRefresh ??
+          onPressed:
+              onRefresh ??
               () {
                 ref.read(emailProvider.notifier).forceRefreshFolder('All Mail');
               },
@@ -2241,7 +2262,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+        color:
+            WallpaperImage.isValidSource(
+              ref.watch(settingsProvider.select((s) => s.wallpaper)),
+            )
             ? Colors.transparent
             : (isDark ? BNXColors.darkBg : Colors.white),
         border: Border(
@@ -2258,10 +2282,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           runSpacing: 8,
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            leftCluster,
-            rightFilters,
-          ],
+          children: [leftCluster, rightFilters],
         ),
       ),
     );
@@ -2279,8 +2300,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         : (isDark ? BNXColors.darkBorder : const Color(0xFFE2E8F0));
     final Color bgColor = isActive
         ? (isDark
-            ? const Color(0xFF1E3A8A).withValues(alpha: 0.35)
-            : const Color(0xFFEFF6FF))
+              ? const Color(0xFF1E3A8A).withValues(alpha: 0.35)
+              : const Color(0xFFEFF6FF))
         : (isDark ? const Color(0xFF1E293B) : Colors.white);
     final Color textColor = isActive
         ? const Color(0xFF195BAC)
@@ -2316,11 +2337,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                 ),
               ),
               const SizedBox(width: 4),
-              Icon(
-                Icons.arrow_drop_down_rounded,
-                size: 16,
-                color: textColor,
-              ),
+              Icon(Icons.arrow_drop_down_rounded, size: 16, color: textColor),
             ],
           ),
         ),
@@ -2343,10 +2360,14 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     double left = screenSize.width - width - 16.0;
     if (box != null) {
       final Offset pos = box.localToGlobal(Offset.zero);
-      top = (pos.dy + box.size.height + 8.0)
-          .clamp(8.0, (screenSize.height - 220.0).clamp(8.0, screenSize.height));
-      left = (pos.dx + box.size.width - width)
-          .clamp(12.0, (screenSize.width - width - 12.0).clamp(12.0, screenSize.width));
+      top = (pos.dy + box.size.height + 8.0).clamp(
+        8.0,
+        (screenSize.height - 220.0).clamp(8.0, screenSize.height),
+      );
+      left = (pos.dx + box.size.width - width).clamp(
+        12.0,
+        (screenSize.width - width - 12.0).clamp(12.0, screenSize.width),
+      );
     }
 
     await showGeneralDialog<void>(
@@ -2376,7 +2397,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.12),
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.35 : 0.12,
+                        ),
                         blurRadius: 24,
                         offset: const Offset(0, 8),
                       ),
@@ -2444,7 +2467,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                   suffixIcon: controller.text.isNotEmpty
                       ? IconButton(
                           icon: const Icon(Icons.close_rounded, size: 16),
-                          color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                          color: isDark
+                              ? Colors.white54
+                              : const Color(0xFF64748B),
                           onPressed: () {
                             controller.clear();
                             onChangedValue('');
@@ -2532,26 +2557,32 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                       context: context,
                       firstDate: DateTime(2020),
                       lastDate: DateTime.now().add(const Duration(days: 365)),
-                      initialDateRange: current.customRange ??
+                      initialDateRange:
+                          current.customRange ??
                           DateTimeRange(
-                            start:
-                                DateTime.now().subtract(const Duration(days: 7)),
+                            start: DateTime.now().subtract(
+                              const Duration(days: 7),
+                            ),
                             end: DateTime.now(),
                           ),
                     );
                     if (!mounted || picked == null) return;
-                    ref.read(emailDateFilterProvider.notifier).state =
-                        EmailDateFilterState(
-                          option: EmailDateFilterOption.custom,
-                          customRange: picked,
-                        );
+                    ref
+                        .read(emailDateFilterProvider.notifier)
+                        .state = EmailDateFilterState(
+                      option: EmailDateFilterOption.custom,
+                      customRange: picked,
+                    );
                   } else {
                     ref.read(emailDateFilterProvider.notifier).state =
                         EmailDateFilterState(option: option);
                   }
                 },
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 7,
+                    horizontal: 4,
+                  ),
                   child: Row(
                     children: [
                       Container(
@@ -2602,7 +2633,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       isDark: isDark,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          final bool anyExtraActive = _allMailStarredOnly ||
+          final bool anyExtraActive =
+              _allMailStarredOnly ||
               _allMailHasAttachmentOnly ||
               _allMailReadStatus != 'all';
 
@@ -2684,37 +2716,38 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                         color: isDark ? Colors.white : const Color(0xFF1E293B),
                       ),
                     ),
-                  if (anyExtraActive ||
-                      (_allMailFromFilter?.isNotEmpty ?? false) ||
-                      (_allMailToFilter?.isNotEmpty ?? false) ||
-                      ref.read(emailDateFilterProvider).option !=
-                          EmailDateFilterOption.allTime)
-                    InkWell(
-                      onTap: () {
-                        _fromFilterController.clear();
-                        _toFilterController.clear();
-                        setState(() {
-                          _allMailFromFilter = null;
-                          _allMailToFilter = null;
-                          _allMailStarredOnly = false;
-                          _allMailHasAttachmentOnly = false;
-                          _allMailReadStatus = 'all';
-                        });
-                        ref.read(emailDateFilterProvider.notifier).state =
-                            const EmailDateFilterState(
-                              option: EmailDateFilterOption.allTime,
-                            );
-                        setDialogState(() {});
-                      },
-                      child: const Text(
-                        'Clear all',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF195BAC),
+                    if (anyExtraActive ||
+                        (_allMailFromFilter?.isNotEmpty ?? false) ||
+                        (_allMailToFilter?.isNotEmpty ?? false) ||
+                        ref.read(emailDateFilterProvider).option !=
+                            EmailDateFilterOption.allTime)
+                      InkWell(
+                        onTap: () {
+                          _fromFilterController.clear();
+                          _toFilterController.clear();
+                          setState(() {
+                            _allMailFromFilter = null;
+                            _allMailToFilter = null;
+                            _allMailStarredOnly = false;
+                            _allMailHasAttachmentOnly = false;
+                            _allMailReadStatus = 'all';
+                          });
+                          ref
+                              .read(emailDateFilterProvider.notifier)
+                              .state = const EmailDateFilterState(
+                            option: EmailDateFilterOption.allTime,
+                          );
+                          setDialogState(() {});
+                        },
+                        child: const Text(
+                          'Clear all',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF195BAC),
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -2784,10 +2817,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                         value: 'unread',
                         child: Text('Unread only'),
                       ),
-                      DropdownMenuItem(
-                        value: 'read',
-                        child: Text('Read only'),
-                      ),
+                      DropdownMenuItem(value: 'read', child: Text('Read only')),
                     ],
                     onChanged: (val) {
                       if (val == null) return;
@@ -2929,7 +2959,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
-        color: WallpaperImage.isValidSource(ref.watch(settingsProvider.select((s) => s.wallpaper)))
+        color:
+            WallpaperImage.isValidSource(
+              ref.watch(settingsProvider.select((s) => s.wallpaper)),
+            )
             ? Colors.transparent
             : (isDark ? BNXColors.darkBg : Colors.white),
         border: Border(

@@ -4,8 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../widgets/bnx_animations.dart';
 import '../../features/dashboard/presentation/dashboard_shell.dart';
 import '../../features/dashboard/presentation/splash_screen.dart';
-import '../../features/inbox/presentation/email_list_screen.dart';
-import '../../features/dashboard/presentation/colab_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/help/presentation/help_support_screen.dart';
 import '../../features/ai/presentation/analytics_screen.dart';
@@ -171,16 +169,16 @@ final goRouter = GoRouter(
       routes: [
         GoRoute(
           path: '/home',
-          pageBuilder: (context, state) => NoTransitionPage(
-            key: state.pageKey,
-            child: const EmailListScreen(),
+          pageBuilder: (context, state) => const NoTransitionPage(
+            key: ValueKey('mail_casbox_shell'),
+            child: SizedBox.shrink(),
           ),
         ),
         GoRoute(
           path: '/colab',
-          pageBuilder: (context, state) => NoTransitionPage(
-            key: state.pageKey,
-            child: const ColabScreen(),
+          pageBuilder: (context, state) => const NoTransitionPage(
+            key: ValueKey('mail_casbox_shell'),
+            child: SizedBox.shrink(),
           ),
         ),
         GoRoute(

@@ -25,6 +25,8 @@ import '../../auth/presentation/notifiers/auth_notifier.dart';
 import '../../../core/widgets/notification_centre_panel.dart';
 import '../../../core/widgets/bnx_calculator.dart';
 import '../../../core/widgets/virtual_keyboard.dart';
+import '../../inbox/presentation/email_list_screen.dart';
+import 'colab_screen.dart';
 
 final isEditingPinsProvider = StateProvider<bool>((ref) => false);
 final isVirtualKeyboardOpenProvider = StateProvider<bool>((ref) => false);
@@ -63,8 +65,8 @@ class DashboardShell extends ConsumerWidget {
     // Keep Bit Tool token, account, and navigation callback synchronized with host app
     if (ref.read(bitToolTokenProvider) == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref.read(bitToolTokenProvider.notifier).state =
-            () => TokenService.getAccessToken();
+        ref.read(bitToolTokenProvider.notifier).state = () =>
+            TokenService.getAccessToken();
       });
     }
     final currentBitToolAccount = ref.watch(bitToolActiveAccountProvider);
@@ -72,12 +74,13 @@ class DashboardShell extends ConsumerWidget {
         currentBitToolAccount.email != activeAccount.email ||
         currentBitToolAccount.name != activeAccount.name) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref.read(bitToolActiveAccountProvider.notifier).state =
-            BitToolHostAccount(
-              id: activeAccount.id,
-              email: activeAccount.email,
-              name: activeAccount.name,
-            );
+        ref
+            .read(bitToolActiveAccountProvider.notifier)
+            .state = BitToolHostAccount(
+          id: activeAccount.id,
+          email: activeAccount.email,
+          name: activeAccount.name,
+        );
       });
     }
     if (ref.read(bitToolNavigationCallbackProvider) == null) {
@@ -114,7 +117,8 @@ class DashboardShell extends ConsumerWidget {
                 defaultTargetPlatform == TargetPlatform.windows ||
                 defaultTargetPlatform == TargetPlatform.linux)) ||
         (kIsWeb && screenWidth >= 600);
-    final bool isMobileDevice = !kIsWeb &&
+    final bool isMobileDevice =
+        !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
     final bool isMobile = isMobileDevice || (screenWidth < 600 && !isDesktopOS);
@@ -131,37 +135,56 @@ class DashboardShell extends ConsumerWidget {
         }
       }
     });
-    final String currentRoute = GoRouterState.of(context).uri.toString();
+    final String currentRoute = GoRouterState.of(context).uri.path;
+    final bool isHomeRoute = currentRoute == '/home';
+    final bool isColabRoute = currentRoute == '/colab';
+    final bool isMainSectionRoute = isHomeRoute || isColabRoute;
     final bool isSettings = currentRoute == '/settings';
     final bool isProfile = currentRoute == '/profile';
     final bool isManageAccount = currentRoute == '/manage-account';
 
-    final double desktopSidebarWidth = (isIconSidebar || uiState.isSidebarCollapsed)
+    final Widget mainContent = Stack(
+      children: [
+        Offstage(
+          offstage: !isMainSectionRoute,
+          child: IndexedStack(
+            index: isColabRoute ? 1 : 0,
+            children: const [
+              EmailListScreen(),
+              ColabScreen(),
+            ],
+          ),
+        ),
+        if (!isMainSectionRoute) child,
+      ],
+    );
+
+    final double desktopSidebarWidth =
+        (isIconSidebar || uiState.isSidebarCollapsed)
         ? 68.0
         : (screenWidth < 1040 ? 220.0 : BNXConstants.sidebarExpandedWidth);
 
-    final double activeSidebarWidth =
-        (isMobile || isProfile || isManageAccount)
-            ? 0.0
-            : (isDesktopOS
-                  ? desktopSidebarWidth
-                  : (uiState.isSidebarCollapsed
-                        ? (uiState.activeLeftUtility != null
-                              ? BNXConstants.sidebarCollapsedWidth + 280.0
-                              : BNXConstants.sidebarCollapsedWidth)
-                        : BNXConstants.sidebarExpandedWidth));
+    final double activeSidebarWidth = (isMobile || isProfile || isManageAccount)
+        ? 0.0
+        : (isDesktopOS
+              ? desktopSidebarWidth
+              : (uiState.isSidebarCollapsed
+                    ? (uiState.activeLeftUtility != null
+                          ? BNXConstants.sidebarCollapsedWidth + 280.0
+                          : BNXConstants.sidebarCollapsedWidth)
+                    : BNXConstants.sidebarExpandedWidth));
 
     final bool showRightRail = !isMobile;
     final bool isRightRailVisible =
         (currentRoute == '/help' ||
-                currentRoute == '/settings' ||
-                currentRoute == '/manage-account' ||
-                currentRoute == '/manage-labels' ||
-                currentRoute == '/profile')
-            ? false
-            : (isDesktopOS || defaultTargetPlatform == TargetPlatform.macOS
-                ? ref.watch(desktopRightRailVisibleProvider)
-                : showRightRail);
+            currentRoute == '/settings' ||
+            currentRoute == '/manage-account' ||
+            currentRoute == '/manage-labels' ||
+            currentRoute == '/profile')
+        ? false
+        : (isDesktopOS || defaultTargetPlatform == TargetPlatform.macOS
+              ? ref.watch(desktopRightRailVisibleProvider)
+              : showRightRail);
     final bool showRightPanel =
         uiState.activeRightUtility != 'none' && !isMobile && screenWidth > 950;
 
@@ -183,7 +206,9 @@ class DashboardShell extends ConsumerWidget {
             uiState.activeFolder == 'ColabStar' ||
             uiState.activeFolder.trim().isEmpty)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) {
+        if (!context.mounted) return;
+        final liveRoute = GoRouterState.of(context).uri.toString();
+        if (liveRoute == '/home' || liveRoute == '/') {
           ref.read(appUiProvider.notifier).selectFolder('Inbox');
         }
       });
@@ -196,21 +221,23 @@ class DashboardShell extends ConsumerWidget {
         uiState.activeFolder != 'Archive' &&
         uiState.activeFolder != 'Star') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) {
+        if (!context.mounted) return;
+        if (GoRouterState.of(context).uri.toString() == '/colab') {
           ref.read(appUiProvider.notifier).selectFolder('Casbox');
         }
       });
     } else if (currentRoute == '/manage-labels' &&
         uiState.activeFolder != 'Manage Labels') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) {
+        if (!context.mounted) return;
+        if (GoRouterState.of(context).uri.toString() == '/manage-labels') {
           ref.read(appUiProvider.notifier).selectFolder('Manage Labels');
         }
       });
-    } else if (currentRoute == '/help' &&
-        uiState.activeFolder != 'Help') {
+    } else if (currentRoute == '/help' && uiState.activeFolder != 'Help') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) {
+        if (!context.mounted) return;
+        if (GoRouterState.of(context).uri.toString() == '/help') {
           ref.read(appUiProvider.notifier).selectFolder('Help');
         }
       });
@@ -291,32 +318,32 @@ class DashboardShell extends ConsumerWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                            // Mail Tab
-                            _buildCustomBottomTab(
-                              isSelected: selectedIndex == 0,
-                              icon: Icons.mail_rounded,
-                              label: 'Mail',
-                              onTap: () {
-                                ref
-                                    .read(appUiProvider.notifier)
-                                    .selectFolder('Inbox');
-                                context.go('/home');
-                              },
-                              isDark: isDark,
-                            ),
-                            // Casbox Tab
-                            _buildCustomBottomTab(
-                              isSelected: selectedIndex == 1,
-                              icon: Icons.chat_bubble_rounded,
-                              label: 'Casbox',
-                              onTap: () {
-                                ref
-                                    .read(appUiProvider.notifier)
-                                    .selectFolder('Casbox');
-                                context.go('/colab');
-                              },
-                              isDark: isDark,
-                            ),
+                          // Mail Tab
+                          _buildCustomBottomTab(
+                            isSelected: selectedIndex == 0,
+                            icon: Icons.mail_rounded,
+                            label: 'Mail',
+                            onTap: () {
+                              ref
+                                  .read(appUiProvider.notifier)
+                                  .selectFolder('Inbox');
+                              context.go('/home');
+                            },
+                            isDark: isDark,
+                          ),
+                          // Casbox Tab
+                          _buildCustomBottomTab(
+                            isSelected: selectedIndex == 1,
+                            icon: Icons.chat_bubble_rounded,
+                            label: 'Casbox',
+                            onTap: () {
+                              ref
+                                  .read(appUiProvider.notifier)
+                                  .selectFolder('Casbox');
+                              context.go('/colab');
+                            },
+                            isDark: isDark,
+                          ),
                           // Profile Tab
                           _buildCustomBottomTab(
                             isSelected: selectedIndex == 2,
@@ -383,7 +410,9 @@ class DashboardShell extends ConsumerWidget {
                     uiState.activeFolder != 'Settings')
               ? Padding(
                   padding: EdgeInsets.only(
-                    bottom: currentRoute == '/home' || currentRoute == '/' ? 48.0 : 12.0,
+                    bottom: currentRoute == '/home' || currentRoute == '/'
+                        ? 48.0
+                        : 12.0,
                     right: isRightRailVisible ? 64.0 : 4.0,
                   ),
                   child: FloatingActionButton.extended(
@@ -392,19 +421,28 @@ class DashboardShell extends ConsumerWidget {
                           .read(appUiProvider.notifier)
                           .setComposeStatus(ComposeStatus.normal);
                     },
-                    backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                    foregroundColor: isDark ? Colors.white : const Color(0xFF1E293B),
+                    backgroundColor: isDark
+                        ? const Color(0xFF1E293B)
+                        : Colors.white,
+                    foregroundColor: isDark
+                        ? Colors.white
+                        : const Color(0xFF1E293B),
                     elevation: 6,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(28),
                       side: BorderSide(
-                        color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+                        color: isDark
+                            ? Colors.white12
+                            : const Color(0xFFE2E8F0),
                       ),
                     ),
                     icon: const Icon(Icons.edit_outlined, size: 18),
                     label: const Text(
                       'Compose',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13.5,
+                      ),
                     ),
                   ),
                 )
@@ -478,17 +516,14 @@ class DashboardShell extends ConsumerWidget {
                         color: hasWallpaper
                             ? Colors.transparent
                             : (isDark
-                                ? BNXColors.darkBg
-                                : const Color(0xFFE9F4FF)),
+                                  ? BNXColors.darkBg
+                                  : const Color(0xFFE9F4FF)),
                         child: Stack(
                           children: [
                             Row(
                               children: [
                                 if (!isProfile && !isManageAccount)
-                                  AnimatedContainer(
-                                    duration: isIconSidebar
-                                        ? Duration.zero
-                                        : BNXConstants.animationDurationFast,
+                                  SizedBox(
                                     width: activeSidebarWidth,
                                     child: const Sidebar(),
                                   ),
@@ -506,8 +541,8 @@ class DashboardShell extends ConsumerWidget {
                                       color: hasWallpaper
                                           ? Colors.transparent
                                           : (isDark
-                                              ? BNXColors.darkSurface
-                                              : Colors.white),
+                                                ? BNXColors.darkSurface
+                                                : Colors.white),
                                       borderRadius: hasWallpaper
                                           ? BorderRadius.circular(18)
                                           : const BorderRadius.only(
@@ -541,7 +576,7 @@ class DashboardShell extends ConsumerWidget {
                                       ],
                                     ),
                                     clipBehavior: Clip.antiAlias,
-                                    child: child,
+                                    child: mainContent,
                                   ),
                                 ),
                                 if (isRightRailVisible && screenWidth >= 860)
@@ -566,8 +601,7 @@ class DashboardShell extends ConsumerWidget {
                   children: [
                     // 1. LEFT SIDEBAR (Hidden on mobile, profile, and manage-account pages)
                     if (!isMobile && !isProfile && !isManageAccount)
-                      AnimatedContainer(
-                        duration: BNXConstants.animationDurationFast,
+                      SizedBox(
                         width: activeSidebarWidth,
                         child: const Sidebar(),
                       ),
@@ -630,7 +664,7 @@ class DashboardShell extends ConsumerWidget {
                                               ? null
                                               : BNXConstants.softShadow,
                                         ),
-                                        child: child,
+                                        child: mainContent,
                                       ),
                                     ),
                                   ),
@@ -710,7 +744,9 @@ class DashboardShell extends ConsumerWidget {
         );
         final bool hasSearchQuery = uiState.searchQuery.isNotEmpty;
 
-        final double switcherHPad = isSuperCompact ? 11 : (maxW < 640 ? 15 : 20);
+        final double switcherHPad = isSuperCompact
+            ? 11
+            : (maxW < 640 ? 15 : 20);
         final double switcherFontSize = isSuperCompact ? 12 : 13;
         final double avatarBtnSize = isSuperCompact ? 28 : 30;
         final double toolBtnSize = isSuperCompact ? 30 : 34;
@@ -844,9 +880,7 @@ class DashboardShell extends ConsumerWidget {
                     context.go('/home');
                   },
                   borderRadius: BorderRadius.circular(16),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 140),
-                    curve: Curves.easeOut,
+                  child: Container(
                     padding: EdgeInsets.symmetric(
                       horizontal: switcherHPad,
                       vertical: 5,
@@ -860,8 +894,8 @@ class DashboardShell extends ConsumerWidget {
                       style: TextStyle(
                         color: !isColab
                             ? (hasWallpaper
-                                ? const Color(0xFF1E293B)
-                                : const Color(0xFF195BAC))
+                                  ? const Color(0xFF1E293B)
+                                  : const Color(0xFF195BAC))
                             : Colors.white,
                         fontWeight: !isColab
                             ? FontWeight.bold
@@ -878,9 +912,7 @@ class DashboardShell extends ConsumerWidget {
                     context.go('/colab');
                   },
                   borderRadius: BorderRadius.circular(16),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 140),
-                    curve: Curves.easeOut,
+                  child: Container(
                     padding: EdgeInsets.symmetric(
                       horizontal: switcherHPad,
                       vertical: 5,
@@ -894,11 +926,10 @@ class DashboardShell extends ConsumerWidget {
                       style: TextStyle(
                         color: isColab
                             ? (hasWallpaper
-                                ? const Color(0xFF1E293B)
-                                : const Color(0xFF195BAC))
+                                  ? const Color(0xFF1E293B)
+                                  : const Color(0xFF195BAC))
                             : Colors.white,
-                        fontWeight:
-                            isColab ? FontWeight.bold : FontWeight.w500,
+                        fontWeight: isColab ? FontWeight.bold : FontWeight.w500,
                         fontSize: switcherFontSize,
                       ),
                     ),
@@ -928,7 +959,9 @@ class DashboardShell extends ConsumerWidget {
                 height: 36,
                 padding: const EdgeInsets.only(left: 12, right: 6),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: hasWallpaper ? 0.24 : 0.16),
+                  color: Colors.white.withValues(
+                    alpha: hasWallpaper ? 0.24 : 0.16,
+                  ),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.28),
@@ -998,8 +1031,11 @@ class DashboardShell extends ConsumerWidget {
                         onTap: () {
                           ref.read(appUiProvider.notifier).setSearchQuery('');
                           ref
-                              .read(isDesktopHeaderSearchOpenProvider.notifier)
-                              .state = false;
+                                  .read(
+                                    isDesktopHeaderSearchOpenProvider.notifier,
+                                  )
+                                  .state =
+                              false;
                         },
                         borderRadius: BorderRadius.circular(14),
                         child: const SizedBox(
@@ -1157,12 +1193,11 @@ class DashboardShell extends ConsumerWidget {
                       width: isSuperCompact ? 18 : 20,
                       height: isSuperCompact ? 18 : 20,
                       fit: BoxFit.contain,
-                      errorBuilder: (context, error, stackTrace) =>
-                          const Icon(
-                            Icons.tune_rounded,
-                            color: Color(0xFF195BAC),
-                            size: 18,
-                          ),
+                      errorBuilder: (context, error, stackTrace) => const Icon(
+                        Icons.tune_rounded,
+                        color: Color(0xFF195BAC),
+                        size: 18,
+                      ),
                     ),
                   ),
                 ),
@@ -1207,10 +1242,7 @@ class DashboardShell extends ConsumerWidget {
                   children: [
                     leftCluster,
                     const Spacer(),
-                    Flexible(
-                      fit: FlexFit.loose,
-                      child: centerSwitcher,
-                    ),
+                    Flexible(fit: FlexFit.loose, child: centerSwitcher),
                     const Spacer(),
                     rightCluster,
                   ],
@@ -1237,94 +1269,104 @@ class DashboardShell extends ConsumerWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
         child: Row(
-        children: [
-          Expanded(
-            child: Container(
-              height: 36,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.search_rounded,
-                    color: Colors.white70,
-                    size: 16,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextFormField(
-                      initialValue: uiState.searchQuery,
-                      autofocus: true,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                      decoration: InputDecoration(
-                        hintText: isColab
-                            ? 'Search mail or Colab...'
-                            : 'Search mail...',
-                        hintStyle: const TextStyle(
-                          color: Colors.white60,
-                          fontSize: 13,
-                        ),
-                        border: InputBorder.none,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 6),
-                      ),
-                      onChanged: (val) {
-                        ref.read(appUiProvider.notifier).setSearchQuery(val);
-                      },
-                    ),
-                  ),
-                  if (uiState.searchQuery.isNotEmpty)
-                    GestureDetector(
-                      onTap: () {
-                        ref.read(appUiProvider.notifier).setSearchQuery('');
-                      },
-                      child: const Icon(
-                        Icons.close_rounded,
-                        color: Colors.white70,
-                        size: 16,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Tooltip(
-            message: 'Filter by date',
-            child: InkWell(
-              onTap: () => _showFilterDropdown(context, ref, isDark),
-              borderRadius: BorderRadius.circular(16),
+          children: [
+            Expanded(
               child: Container(
-                width: 34,
-                height: 34,
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.18),
-                  shape: BoxShape.circle,
+                  borderRadius: BorderRadius.circular(18),
                 ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.tune_rounded,
-                  color: Colors.white,
-                  size: 16,
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.search_rounded,
+                      color: Colors.white70,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextFormField(
+                        initialValue: uiState.searchQuery,
+                        autofocus: true,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: isColab
+                              ? 'Search mail or Colab...'
+                              : 'Search mail...',
+                          hintStyle: const TextStyle(
+                            color: Colors.white60,
+                            fontSize: 13,
+                          ),
+                          border: InputBorder.none,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 6,
+                          ),
+                        ),
+                        onChanged: (val) {
+                          ref.read(appUiProvider.notifier).setSearchQuery(val);
+                        },
+                      ),
+                    ),
+                    if (uiState.searchQuery.isNotEmpty)
+                      GestureDetector(
+                        onTap: () {
+                          ref.read(appUiProvider.notifier).setSearchQuery('');
+                        },
+                        child: const Icon(
+                          Icons.close_rounded,
+                          color: Colors.white70,
+                          size: 16,
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 4),
-          IconButton(
-            icon: const Icon(Icons.close_rounded, color: Colors.white, size: 18),
-            tooltip: 'Close search',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            onPressed: () {
-              ref.read(isDesktopHeaderSearchOpenProvider.notifier).state = false;
-            },
-          ),
-        ],
-      ),
+            const SizedBox(width: 8),
+            Tooltip(
+              message: 'Filter by date',
+              child: InkWell(
+                onTap: () => _showFilterDropdown(context, ref, isDark),
+                borderRadius: BorderRadius.circular(16),
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    Icons.tune_rounded,
+                    color: Colors.white,
+                    size: 16,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              icon: const Icon(
+                Icons.close_rounded,
+                color: Colors.white,
+                size: 18,
+              ),
+              tooltip: 'Close search',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              onPressed: () {
+                ref.read(isDesktopHeaderSearchOpenProvider.notifier).state =
+                    false;
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -3202,8 +3244,9 @@ class DashboardShell extends ConsumerWidget {
             final double sw = MediaQuery.of(ctx).size.width;
             final accounts = popupRef.watch(accountsProvider);
             final currentActive = popupRef.watch(activeAccountProvider);
-            final displayActive =
-                currentActive.id != 'loading' ? currentActive : activeAccount;
+            final displayActive = currentActive.id != 'loading'
+                ? currentActive
+                : activeAccount;
             final activeEmailLower = displayActive.email.trim().toLowerCase();
             final otherAccounts = accounts.where((a) {
               final e = a.email.trim().toLowerCase();
@@ -3564,11 +3607,7 @@ class DashboardShell extends ConsumerWidget {
   }
 
   // --- FILTER BY DATE DROPDOWN (HEADER SEARCH OPTION) ---
-  void _showFilterDropdown(
-    BuildContext context,
-    WidgetRef ref,
-    bool isDark,
-  ) {
+  void _showFilterDropdown(BuildContext context, WidgetRef ref, bool isDark) {
     showDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.12),
@@ -3589,17 +3628,24 @@ class DashboardShell extends ConsumerWidget {
               child: Container(
                 constraints: const BoxConstraints(maxWidth: 240),
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   color: isDark ? const Color(0xFF1E293B) : Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                    color: isDark
+                        ? const Color(0xFF334155)
+                        : const Color(0xFFE2E8F0),
                     width: 1.2,
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.12),
+                      color: Colors.black.withValues(
+                        alpha: isDark ? 0.4 : 0.12,
+                      ),
                       blurRadius: 24,
                       offset: const Offset(0, 8),
                     ),
@@ -3611,13 +3657,18 @@ class DashboardShell extends ConsumerWidget {
                   children: [
                     // Header: Calendar icon + Filter by date
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       child: Row(
                         children: [
                           Icon(
                             Icons.calendar_today_outlined,
                             size: 15,
-                            color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                            color: isDark
+                                ? Colors.white60
+                                : const Color(0xFF64748B),
                           ),
                           const SizedBox(width: 8),
                           Text(
@@ -3625,7 +3676,9 @@ class DashboardShell extends ConsumerWidget {
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: isDark ? Colors.white70 : const Color(0xFF475569),
+                              color: isDark
+                                  ? Colors.white70
+                                  : const Color(0xFF475569),
                             ),
                           ),
                         ],
@@ -3645,7 +3698,8 @@ class DashboardShell extends ConsumerWidget {
                       isDark: isDark,
                       option: EmailDateFilterOption.allTime,
                       title: 'All Time',
-                      isSelected: activeFilter.option == EmailDateFilterOption.allTime,
+                      isSelected:
+                          activeFilter.option == EmailDateFilterOption.allTime,
                     ),
                     _buildFilterDateItem(
                       ctx: ctx,
@@ -3653,7 +3707,8 @@ class DashboardShell extends ConsumerWidget {
                       isDark: isDark,
                       option: EmailDateFilterOption.last1Day,
                       title: 'Last 1 Day',
-                      isSelected: activeFilter.option == EmailDateFilterOption.last1Day,
+                      isSelected:
+                          activeFilter.option == EmailDateFilterOption.last1Day,
                     ),
                     _buildFilterDateItem(
                       ctx: ctx,
@@ -3661,7 +3716,9 @@ class DashboardShell extends ConsumerWidget {
                       isDark: isDark,
                       option: EmailDateFilterOption.last1Week,
                       title: 'Last 1 Week',
-                      isSelected: activeFilter.option == EmailDateFilterOption.last1Week,
+                      isSelected:
+                          activeFilter.option ==
+                          EmailDateFilterOption.last1Week,
                     ),
                     _buildFilterDateItem(
                       ctx: ctx,
@@ -3669,32 +3726,40 @@ class DashboardShell extends ConsumerWidget {
                       isDark: isDark,
                       option: EmailDateFilterOption.last1Month,
                       title: 'Last 1 Month',
-                      isSelected: activeFilter.option == EmailDateFilterOption.last1Month,
+                      isSelected:
+                          activeFilter.option ==
+                          EmailDateFilterOption.last1Month,
                     ),
                     _buildFilterDateItem(
                       ctx: ctx,
                       ref: ref,
                       isDark: isDark,
                       option: EmailDateFilterOption.custom,
-                      title: activeFilter.option == EmailDateFilterOption.custom &&
+                      title:
+                          activeFilter.option == EmailDateFilterOption.custom &&
                               activeFilter.customRange != null
                           ? '${activeFilter.customRange!.start.month}/${activeFilter.customRange!.start.day} - ${activeFilter.customRange!.end.month}/${activeFilter.customRange!.end.day}'
                           : 'Custom Date',
-                      isSelected: activeFilter.option == EmailDateFilterOption.custom,
+                      isSelected:
+                          activeFilter.option == EmailDateFilterOption.custom,
                       isCustomDate: true,
                       onTapCustom: () async {
-                        final filterNotifier =
-                            ref.read(emailDateFilterProvider.notifier);
+                        final filterNotifier = ref.read(
+                          emailDateFilterProvider.notifier,
+                        );
                         Navigator.of(ctx).pop();
                         final picked = await showDateRangePicker(
                           context: context,
                           firstDate: DateTime(2020),
-                          lastDate:
-                              DateTime.now().add(const Duration(days: 365)),
-                          initialDateRange: activeFilter.customRange ??
+                          lastDate: DateTime.now().add(
+                            const Duration(days: 365),
+                          ),
+                          initialDateRange:
+                              activeFilter.customRange ??
                               DateTimeRange(
-                                start: DateTime.now()
-                                    .subtract(const Duration(days: 7)),
+                                start: DateTime.now().subtract(
+                                  const Duration(days: 7),
+                                ),
                                 end: DateTime.now(),
                               ),
                           builder: (context, child) {
@@ -3761,8 +3826,8 @@ class DashboardShell extends ConsumerWidget {
         decoration: BoxDecoration(
           color: isSelected
               ? (isDark
-                  ? const Color(0xFF1E3A8A).withValues(alpha: 0.35)
-                  : const Color(0xFFEFF6FF))
+                    ? const Color(0xFF1E3A8A).withValues(alpha: 0.35)
+                    : const Color(0xFFEFF6FF))
               : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
         ),

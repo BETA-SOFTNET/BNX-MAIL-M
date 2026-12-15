@@ -6256,8 +6256,7 @@ class _CasboxInteractiveWidgetState
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
+        child: Container(
           padding: EdgeInsets.symmetric(
             horizontal: isCompact ? 10 : 16,
             vertical: isCompact ? 5 : 7,
