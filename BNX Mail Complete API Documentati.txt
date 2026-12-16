@@ -1,0 +1,882 @@
+# BNX Mail Complete API Documentation
+
+**Scope & Codebase Note:** This documentation is generated strictly from inspecting the actual backend source code in `BNX-MAIL-BE` (`src/main/java/com/btctech/mailapp/**`). No endpoints, request fields, or response structures have been invented. Because the frontend codebase is not present in this workspace, **Frontend Integration** entries are marked as *Not verifiable in this workspace (frontend repository not present)*.
+
+---
+
+## Table of Contents
+
+1. [Complete API Endpoint Summary Table](#complete-api-endpoint-summary-table)
+2. [Registration & Sign Up APIs](#1-registration--sign-up-apis)
+3. [Login & Authentication APIs](#2-login--authentication-apis)
+4. [Password Management APIs](#3-password-management-apis)
+5. [Mobile Notification APIs](#4-mobile-notification-apis)
+6. [Business ID & Primary Verification APIs](#5-business-id--primary-verification-apis)
+7. [Two-Factor Authentication APIs](#6-two-factor-authentication-apis)
+8. [Account Management APIs](#7-account-management-apis)
+9. [API Authentication & Security](#8-api-authentication--security)
+10. [API Error Codes](#9-api-error-codes)
+11. [API Integration Flow](#10-api-integration-flow)
+12. [Missing or Incomplete APIs](#11-missing-or-incomplete-apis)
+
+---
+
+## Common Response Envelope (`ApiResponse<T>`)
+
+Unless noted otherwise (e.g., `SettingsController`, `POST /api/oauth/introspect`, `POST /api/verification/webhook`), all endpoints return `com.btctech.mailapp.dto.ApiResponse<T>`:
+
+```json
+{
+  "success": true,
+  "message": "Operation description",
+  "data": {},
+  "timestamp": 1734268158000,
+  "errorCode": "OPTIONAL_NON_NULL_CODE"
+}
+```
+
+- `errorCode` is annotated with `@JsonInclude(JsonInclude.Include.NON_NULL)` and is omitted when `null`.
+
+---
+
+## Complete API Endpoint Summary Table
+
+| Module | API Name | Method | Endpoint | Auth Required | Controller |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Registration** | User / Account Registration | `POST` | `/api/auth/register` | No (`permitAll`) | `AuthController` |
+| **Registration** | Username Suggestions | `GET` | `/api/auth/username-suggestions` | No (`permitAll`) | `AuthController` |
+| **Registration** | Check Mobile Availability | `GET` | `/api/auth/mobile-availability` | Yes (JWT) | `AuthController` |
+| **Registration** | Send Child Parent OTP | `POST` | `/api/auth/child/send-parent-otp` | No (`permitAll`) | `AuthController` |
+| **Registration** | Verify Child Parent OTP | `POST` | `/api/auth/child/verify-parent-otp` | No (`permitAll`) | `AuthController` |
+| **Registration** | Send Mobile OTP | `POST` | `/api/auth/send-mobile-otp` | No (`permitAll`) | `AuthController` |
+| **Registration** | Verify Mobile OTP | `POST` | `/api/auth/verify-mobile-otp` | No (`permitAll`) | `AuthController` |
+| **Registration** | Fetch GSTINs (Public) | `GET` | `/api/auth/fetch-gstins` | No (`permitAll`) | `AuthController` |
+| **Registration** | Verify Business (Public) | `POST` | `/api/auth/verify-business` | No (`permitAll`) | `AuthController` |
+| **Login & Auth** | Login | `POST` | `/api/auth/login` | No (`permitAll`) | `AuthController` |
+| **Login & Auth** | Verify 2FA Login | `POST` | `/api/auth/login/2fa` | No (`permitAll`) | `AuthController` |
+| **Login & Auth** | Send 2FA Recovery OTP | `POST` | `/api/auth/login/2fa/send-otp` | No (`permitAll`) | `AuthController` |
+| **Login & Auth** | Verify 2FA Recovery OTP | `POST` | `/api/auth/login/2fa/verify-otp` | No (`permitAll`) | `AuthController` |
+| **Login & Auth** | B2Auth Push Challenge | `POST` | `/api/auth/login/b2auth-challenge` | No (`permitAll`) | `AuthController` |
+| **Login & Auth** | B2Auth Challenge Status | `GET` | `/api/auth/login/b2auth-status/{challengeId}` | No (`permitAll`) | `AuthController` |
+| **Login & Auth** | B2Auth Approve / Deny | `POST` | `/api/auth/login/b2auth-approve` | No (`permitAll`) | `AuthController` |
+| **Login & Auth** | Refresh Access Token | `POST` | `/api/auth/refresh` | No (`permitAll`) | `AuthController` |
+| **Login & Auth** | Logout | `POST` | `/api/auth/logout` | Yes (JWT) | `AuthController` |
+| **Login & Auth** | List Active Sessions | `GET` | `/api/auth/sessions` | Yes (JWT) | `AuthController` |
+| **Login & Auth** | Revoke Session | `DELETE` | `/api/auth/sessions/{sessionId}` | Yes (JWT) | `AuthController` |
+| **Login & Auth** | List External App Sessions | `GET` | `/api/auth/sessions/external` | Yes (JWT) | `AuthController` |
+| **Login & Auth** | Revoke External App Session | `DELETE` | `/api/auth/sessions/external/{sessionId}` | Yes (JWT) | `AuthController` |
+| **Login & Auth** | System Status | `GET` | `/api/auth/system-status` | No (`permitAll`) | `AuthController` |
+| **Login & Auth** | Submit Ban Appeal | `POST` | `/api/auth/appeal` | No (`permitAll`) | `AuthController` |
+| **Login & Auth** | OAuth Client Config | `GET` | `/api/oauth/client/{clientId}` | No (`permitAll`) | `OAuthController` |
+| **Login & Auth** | OAuth Authorize | `POST` | `/api/oauth/authorize` | Yes (JWT) | `OAuthController` |
+| **Login & Auth** | OAuth Exchange Token | `POST` | `/api/oauth/token` | No (`permitAll`) | `OAuthController` |
+| **Login & Auth** | OAuth Check Session | `GET` | `/api/oauth/check-session` | No (`permitAll`, checks Bearer) | `OAuthController` |
+| **Login & Auth** | OAuth Session SSE Stream | `GET` | `/api/oauth/events` | No (`permitAll`, checks token) | `OAuthController` |
+| **Login & Auth** | OAuth Introspect Token | `POST` | `/api/oauth/introspect` | No (`permitAll`) | `OAuthController` |
+| **Login & Auth** | OAuth Revoke Token | `POST` | `/api/oauth/revoke` | No (`permitAll`) | `OAuthController` |
+| **Login & Auth** | OAuth User Info | `GET` | `/api/oauth/userinfo` | Yes (JWT) | `OAuthController` |
+| **Password** | Change Password | `POST` | `/api/auth/change-password` | Yes (JWT) | `AuthController` |
+| **Password** | Get Recovery Options | `GET` | `/api/auth/forgot-password/options` | No (`permitAll`) | `AuthController` |
+| **Password** | Send Forgot-Password OTP | `POST` | `/api/auth/forgot-password/send-otp` | No (`permitAll`) | `AuthController` |
+| **Password** | Verify Forgot-Password OTP | `POST` | `/api/auth/forgot-password/verify-otp` | No (`permitAll`) | `AuthController` |
+| **Password** | Reset Password | `POST` | `/api/auth/reset-password` | No (`permitAll`) | `AuthController` |
+| **Notifications** | Register Device Token | `POST` | `/api/users/device-token` | Yes (JWT) | `DeviceTokenController` |
+| **Notifications** | Unregister Device Token | `DELETE` | `/api/users/device-token/{token}` | Yes (JWT) | `DeviceTokenController` |
+| **Notifications** | Incoming Mail Push Webhook | `POST` | `/api/webhooks/incoming-mail` | No (`permitAll`, `X-Webhook-Token`) | `WebhookController` |
+| **Business & Verification** | Init Domain Verification | `POST` | `/api/business/domain/init` | Yes (JWT) | `BusinessController` |
+| **Business & Verification** | Verify Domain | `POST` | `/api/business/domain/verify` | Yes (JWT) | `BusinessController` |
+| **Business & Verification** | Invite Business Member | `POST` | `/api/business/invite-member` | Yes (JWT + `ORG_ADMIN`) | `BusinessController` |
+| **Business & Verification** | Accept Business Invite | `POST` | `/api/business/accept-invite` | Yes (JWT per `SecurityConfig`) | `BusinessController` |
+| **Business & Verification** | Onboard Business Profile | `POST` | `/api/business/onboard` | Yes (JWT) | `BusinessController` |
+| **Business & Verification** | Initiate Primary Verification | `POST` | `/api/verification/initiate/{emailId}` | Yes (JWT) | `VerificationController` |
+| **Business & Verification** | Check Verification Status | `GET` | `/api/verification/status/{referenceId}` | No (`permitAll`) | `VerificationController` |
+| **Business & Verification** | Verify PAN & Promote Primary | `POST` | `/api/verification/verify-pan/{emailId}` | Yes (JWT) | `VerificationController` |
+| **Business & Verification** | Verify GST & Promote Primary | `POST` | `/api/verification/verify-gst/{emailId}` | Yes (JWT) | `VerificationController` |
+| **Business & Verification** | Verification Webhook | `POST` | `/api/verification/webhook` | No (`permitAll`) | `VerificationController` |
+| **Business & Verification** | Fetch GSTINs (Authenticated) | `GET` | `/api/verification/fetch-gstins` | Yes (JWT) | `VerificationController` |
+| **2FA** | Initiate 2FA Setup | `POST` | `/api/users/2fa/setup` | Yes (JWT) | `TwoFactorController` |
+| **2FA** | Verify & Enable 2FA | `POST` | `/api/users/2fa/verify` | Yes (JWT) | `TwoFactorController` |
+| **2FA** | Disable 2FA | `POST` | `/api/users/2fa/disable` | Yes (JWT) | `TwoFactorController` |
+| **2FA** | Re-Enable Existing 2FA | `POST` | `/api/users/2fa/enable` | Yes (JWT) | `TwoFactorController` |
+| **2FA** | List Authenticator Accounts | `GET` | `/api/users/2fa/accounts` | Yes (JWT) | `TwoFactorController` |
+| **2FA** | Add Authenticator Account | `POST` | `/api/users/2fa/accounts` | Yes (JWT) | `TwoFactorController` |
+| **2FA** | Delete Authenticator Account | `DELETE` | `/api/users/2fa/accounts/{id}` | Yes (JWT) | `TwoFactorController` |
+| **Account Mgmt** | Get Current User Profile | `GET` | `/api/users/me` | Yes (JWT) | `UserController` |
+| **Account Mgmt** | Approve Child Account | `PATCH` | `/api/users/{id}/approve` | Yes (JWT) | `UserController` |
+| **Account Mgmt** | Get User Settings | `GET` | `/api/users/settings` | Yes (JWT) | `UserController` |
+| **Account Mgmt** | Update User Settings | `PATCH` | `/api/users/settings` | Yes (JWT) | `UserController` |
+| **Account Mgmt** | Get Activity Logs | `GET` | `/api/users/activity-logs` | Yes (JWT) | `UserController` |
+| **Account Mgmt** | Get Recovery Info | `GET` | `/api/users/recovery` | Yes (JWT) | `UserController` |
+| **Account Mgmt** | Update Recovery Info | `PATCH` | `/api/users/recovery` | Yes (JWT) | `UserController` |
+| **Account Mgmt** | Send Recovery Contact OTP | `POST` | `/api/users/recovery/send-otp` | Yes (JWT) | `UserController` |
+| **Account Mgmt** | Verify Recovery Contact OTP | `POST` | `/api/users/recovery/verify-otp` | Yes (JWT) | `UserController` |
+| **Account Mgmt** | Update Profile | `PATCH` | `/api/users/profile` | Yes (JWT) | `UserController` |
+| **Account Mgmt** | Autocomplete Recipients | `GET` | `/api/users/autocomplete-recipients` | Yes (JWT) | `UserController` |
+| **Account Mgmt** | Lookup Recipient User | `GET` | `/api/users/lookup-user` | Yes (JWT) | `UserController` |
+| **Account Mgmt** | Upload User Profile Picture | `POST` | `/api/users/profile-picture` | Yes (JWT) | `ProfilePictureController` |
+| **Account Mgmt** | Delete User Profile Picture | `DELETE` | `/api/users/profile-picture` | Yes (JWT) | `ProfilePictureController` |
+| **Account Mgmt** | Get Profile Picture | `GET` | `/api/users/profile-picture/{usernameOrEmail}` | No (`permitAll`) | `ProfilePictureController` |
+| **Account Mgmt** | Create Sub-ID Account | `POST` | `/api/subid/create` | Yes (JWT) | `SubIdController` |
+| **Account Mgmt** | List Sub-ID Accounts | `GET` | `/api/subid/list` | Yes (JWT) | `SubIdController` |
+| **Account Mgmt** | Update Sub-ID Permissions | `PUT` | `/api/subid/{subId}/permissions` | Yes (JWT) | `SubIdController` |
+| **Account Mgmt** | Update Sub-ID Branch | `PUT` | `/api/subid/{subId}/branch` | Yes (JWT) | `SubIdController` |
+| **Account Mgmt** | Get / Update Language | `GET` / `PUT` | `/api/settings/language` | Yes (JWT) | `SettingsController` |
+| **Account Mgmt** | Get / Update Composing Prefs | `GET` / `PUT` | `/api/settings/composing` | Yes (JWT) | `SettingsController` |
+| **Account Mgmt** | Get / Update Text Style | `GET` / `PUT` | `/api/settings/text-style` | Yes (JWT) | `SettingsController` |
+| **Account Mgmt** | Get / Update / Reset Wallpaper | `GET` / `PUT` / `POST` | `/api/settings/wallpaper`, `/reset` | Yes (JWT) | `SettingsController` |
+| **Admin Status** | Get Banned Users | `GET` | `/api/admin/users/banned` | Yes (JWT) | `AdminController` |
+| **Admin Status** | Toggle User Active Status | `PUT` | `/api/admin/users/{id}/status` | Yes (JWT) | `AdminController` |
+| **Admin Status** | Force Logout User | `POST` | `/api/admin/users/{id}/logout` | Yes (JWT) | `AdminController` |
+| **Admin Status** | Get / Decide Abuse Case | `GET` / `PUT` | `/api/admin/cases/{id}`, `/decide` | Yes (JWT) | `AdminController` |
+| **Admin Status** | Force Global Logout / By Email | `POST` | `/api/admin/system/force-logout-all`, `-by-email` | Yes (JWT) | `AdminController` |
+
+---
+
+## 1. Registration & Sign Up APIs
+
+### 1.1 User / Account Registration (Individual, Business, Child)
+- **Meaning & Purpose:** Registers a new BNX Mail user account (`PERSONAL`, `CHILD`, or `BUSINESS`), creates the mailbox, optionally links a parent account or business organization, and returns a temporary token (`tempToken`).
+- **Endpoint:** `/api/auth/register`
+- **HTTP Method:** `POST`
+- **Authentication:** Not Required (`permitAll()` in `SecurityConfig`).
+- **Request Headers:** `Content-Type: application/json`
+- **Request Parameters:** None
+- **Request Body (`RegisterRequest`, `@Valid`):**
+  - Required (`@NotBlank`): `username`, `password`, `mode`
+  - Optional: `phoneNumber`, `firstName`, `lastName`, `dob` (`LocalDate`), `parentEmail`, `businessName`, `businessType`, `registrationNumber`, `ownerFirstName`, `ownerLastName`, `domain`, `businessFlow`, `businessSize`, `industry`, `gstin`, `isPrimary` (`Boolean`), `parentUserId` (`Long`), `companySize`, `businessWebsite`, `businessAddress`
+
+```json
+{
+  "username": "ashwin123",
+  "password": "********",
+  "mode": "PERSONAL",
+  "firstName": "Ashwin",
+  "lastName": "Kumar",
+  "phoneNumber": "+919876543210",
+  "dob": "1998-05-15"
+}
+```
+
+- **Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "User registered successfully",
+  "data": {
+    "userId": 101,
+    "username": "ashwin123",
+    "accountType": "PERSONAL",
+    "organizationId": null,
+    "tempToken": "<jwt-temp-token>",
+    "message": "User registered successfully"
+  },
+  "timestamp": 1734268158000
+}
+```
+- **Error Responses:**
+  - `400 Bad Request`: Bean validation failure (`Validation failed: ...`), `MailException`, or for `PERSONAL`/`CHILD` handles: `"Email handle must be exactly 10 characters long."` / `"Email handle must contain exactly 7 letters and 3 numbers."`
+  - `503 Service Unavailable`: `"Registration is currently paused by the administrator."`
+  - `500 Internal Server Error`: Unhandled server error.
+- **Database Interaction:**
+  - **Controller:** `AuthController.register`
+  - **Services:** `UserService`, `MailboxService`, `JwtUtil`, `MobileAccountLimitService` (optional)
+  - **Repositories:** `SystemSettingRepository`, `UserRepository`, `MailAccountRepository`, `DomainRepository`, `BusinessProfileRepository`
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 1.2 Generate Username Suggestions
+- **Meaning & Purpose:** Generates available email handle suggestions based on name, date of birth, and account mode.
+- **Endpoint:** `/api/auth/username-suggestions`
+- **HTTP Method:** `GET`
+- **Authentication:** Not Required (`permitAll()`).
+- **Request Headers:** None
+- **Request Parameters (Query):**
+  - `firstName` (`String`, required)
+  - `lastName` (`String`, required)
+  - `dob` (`String`, required)
+  - `mode` (`String`, optional, default `""`)
+- **Request Body:** None
+- **Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Suggestions generated successfully",
+  "data": ["ashwink123", "kashwin456"],
+  "timestamp": 1734268158000
+}
+```
+- **Error Responses:** `400 Bad Request` / `500 Internal Server Error` via `GlobalExceptionHandler`.
+- **Database Interaction:**
+  - **Controller:** `AuthController.getUsernameSuggestions`
+  - **Services:** `UserService`
+  - **Repositories:** `UserRepository`
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 1.3 Check Mobile Number Availability
+- **Meaning & Purpose:** Checks whether a mobile number can be used to create another account under mobile account limits.
+- **Endpoint:** `/api/auth/mobile-availability`
+- **HTTP Method:** `GET`
+- **Authentication:** Required (`anyRequest().authenticated()` in `SecurityConfig`; not in `permitAll()`).
+- **Request Headers:** `Authorization: Bearer <accessToken>`
+- **Request Parameters (Query):** `mobile` (`String`, required)
+- **Request Body:** None
+- **Success Response (`200 OK`):** `ApiResponse<MobileAccountLimitService.MobileAvailability>` with `message` set to `availability.message()`.
+- **Error Responses:**
+  - `401 Unauthorized`: Missing/invalid JWT.
+  - `500 Internal Server Error`: `NullPointerException` if `MobileAccountLimitService` bean is not present.
+- **Database Interaction:**
+  - **Controller:** `AuthController.checkMobileAvailability`
+  - **Services:** `MobileAccountLimitService`
+  - **Repositories:** `UserRepository`, `BusinessProfileRepository`
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 1.4 Send Parent OTP (Child Account Registration)
+- **Meaning & Purpose:** Sends an OTP to the parent email address to authorize child account registration.
+- **Endpoint:** `/api/auth/child/send-parent-otp`
+- **HTTP Method:** `POST`
+- **Authentication:** Not Required (`permitAll()`).
+- **Request Headers:** `Content-Type: application/json`
+- **Request Parameters:** None
+- **Request Body (`Map<String, String>`):**
+```json
+{
+  "parentEmail": "parent@bnxmail.com"
+}
+```
+- **Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "OTP sent to parent email",
+  "data": null,
+  "timestamp": 1734268158000
+}
+```
+- **Error Responses:**
+  - `400 Bad Request`: `"Parent email is required"` or `MailException`.
+- **Database Interaction:**
+  - **Controller:** `AuthController.sendParentOtp`
+  - **Services:** `AuthService`
+  - **Repositories:** `UserRepository`, `PasswordResetTokenRepository`
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 1.5 Verify Parent OTP (Child Account Registration)
+- **Meaning & Purpose:** Verifies the OTP sent to the parent email during child registration.
+- **Endpoint:** `/api/auth/child/verify-parent-otp`
+- **HTTP Method:** `POST`
+- **Authentication:** Not Required (`permitAll()`).
+- **Request Headers:** `Content-Type: application/json`
+- **Request Parameters:** None
+- **Request Body (`Map<String, String>`):**
+```json
+{
+  "parentEmail": "parent@bnxmail.com",
+  "otp": "123456"
+}
+```
+- **Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "OTP verified successfully",
+  "data": null,
+  "timestamp": 1734268158000
+}
+```
+- **Error Responses:**
+  - `400 Bad Request`: `"Parent email and OTP are required"` or `MailException`.
+- **Database Interaction:**
+  - **Controller:** `AuthController.verifyParentOtp`
+  - **Services:** `AuthService`
+  - **Repositories:** `UserRepository`, `PasswordResetTokenRepository`
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 1.6 Send Mobile OTP
+- **Meaning & Purpose:** Sends a mobile verification OTP with rate-limiting (`OtpRateLimitService`).
+- **Endpoint:** `/api/auth/send-mobile-otp`
+- **HTTP Method:** `POST`
+- **Authentication:** Not Required (`permitAll()`).
+- **Request Headers:** `Content-Type: application/json`
+- **Request Parameters:** None
+- **Request Body (`Map<String, Object>`, optional):** Reads any of `mobile`, `mobileNumber`, `phone`, `phoneNumber`, or `contact`.
+```json
+{
+  "mobileNumber": "+919876543210"
+}
+```
+- **Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "OTP sent to mobile number",
+  "data": null,
+  "timestamp": 1734268158000
+}
+```
+- **Error Responses:**
+  - `400 Bad Request`: `"Mobile number is required"`, or `MailException` (`errorCode`: `OTP_COOLDOWN` or `OTP_DAILY_LIMIT_EXCEEDED`).
+- **Database Interaction:**
+  - **Controller:** `AuthController.sendMobileOtp`
+  - **Services:** `AuthService`, `OtpRateLimitService`
+  - **Repositories:** `PasswordResetTokenRepository`
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 1.7 Verify Mobile OTP
+- **Meaning & Purpose:** Verifies a mobile OTP code.
+- **Endpoint:** `/api/auth/verify-mobile-otp`
+- **HTTP Method:** `POST`
+- **Authentication:** Not Required (`permitAll()`).
+- **Request Headers:** `Content-Type: application/json`
+- **Request Parameters:** None
+- **Request Body (`Map<String, Object>`, optional):** Mobile from `mobile` / `mobileNumber` / `phone` / `phoneNumber` / `contact`; OTP from `otp` / `code` / `verificationCode`.
+```json
+{
+  "mobileNumber": "+919876543210",
+  "otp": "123456"
+}
+```
+- **Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Mobile OTP verified successfully",
+  "data": null,
+  "timestamp": 1734268158000
+}
+```
+- **Error Responses:**
+  - `400 Bad Request`: `"Mobile number and OTP are required"` or `MailException`.
+- **Database Interaction:**
+  - **Controller:** `AuthController.verifyMobileOtp`
+  - **Services:** `AuthService`, `OtpRateLimitService`
+  - **Repositories:** `PasswordResetTokenRepository`
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+## 2. Login & Authentication APIs
+
+### 2.1 User Login (Email/Username & Password)
+- **Meaning & Purpose:** Authenticates a user with email/username and password. Returns JWT access & refresh tokens, or a `2FA_REQUIRED` challenge with `tempToken` if 2FA is enabled.
+- **Endpoint:** `/api/auth/login`
+- **HTTP Method:** `POST`
+- **Authentication:** Not Required (`permitAll()`).
+- **Request Headers:**
+  - `Content-Type: application/json`
+  - Optional: `X-Forwarded-For`, `User-Agent`
+- **Request Parameters:** None
+- **Request Body (`LoginRequest`, `@Valid`):**
+```json
+{
+  "email": "user@bnxmail.com",
+  "password": "********"
+}
+```
+- **Success Response (`200 OK`):**
+  - *Standard Login:*
+```json
+{
+  "success": true,
+  "message": "Login successful",
+  "data": {
+    "userId": 101,
+    "username": "ashwin123",
+    "firstName": "Ashwin",
+    "lastName": "Kumar",
+    "email": "user@bnxmail.com",
+    "role": "ROLE_USER",
+    "accountType": "PERSONAL",
+    "isPrimary": true,
+    "app_name": "BNX Mail",
+    "accessToken": "<jwt-access-token>",
+    "refreshToken": "<jwt-refresh-token>",
+    "accessTokenExpiresIn": 3600000,
+    "refreshTokenExpiresIn": 2592000000,
+    "profilePicture": null,
+    "profilePictureUrl": "/api/users/profile-picture/ashwin123",
+    "mailboxes": [
+      {
+        "emailId": 1,
+        "email": "user@bnxmail.com",
+        "isPrimary": true
+      }
+    ],
+    "isAutoUpgraded": false,
+    "onboarded": true,
+    "loginAt": "2026-12-15T18:49:18"
+  },
+  "timestamp": 1734268158000
+}
+```
+  - *When 2FA is enabled:*
+```json
+{
+  "success": true,
+  "message": "Two-factor authentication required",
+  "data": {
+    "status": "2FA_REQUIRED",
+    "tempToken": "<jwt-temp-token>"
+  },
+  "timestamp": 1734268158000
+}
+```
+- **Error Responses:**
+  - `400 Bad Request`: Validation error or `MailException` (invalid credentials).
+  - `403 Forbidden`: Suspended account (`data: {"status": "ACCOUNT_SUSPENDED", "bannedEmail": "..."}`).
+  - `503 Service Unavailable`: `"Platform is currently in maintenance mode. Please try again later."`
+  - `500 Internal Server Error`: `"Internal server error during login"` (password encryption failure for 2FA).
+- **Database Interaction:**
+  - **Controller:** `AuthController.login`
+  - **Services:** `AuthService`, `UserService`, `SessionService`, `JwtUtil`
+  - **Repositories:** `UserRepository`, `MailAccountRepository`, `RefreshTokenRepository`, `UserSessionRepository`, `SystemSettingRepository`
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 2.2 Verify 2FA Login
+- **Meaning & Purpose:** Completes login by verifying a TOTP code or recovery code against a `tempToken`.
+- **Endpoint:** `/api/auth/login/2fa`
+- **HTTP Method:** `POST`
+- **Authentication:** Not Required (`permitAll()`).
+- **Request Headers:** `Content-Type: application/json`, optional `X-Forwarded-For`, `User-Agent`
+- **Request Body (`Map<String, String>`):**
+```json
+{
+  "tempToken": "<jwt-temp-token>",
+  "code": "123456"
+}
+```
+- **Success Response (`200 OK`):** `ApiResponse<LoginResponseData>` (`"Login successful"`).
+- **Error Responses:**
+  - `400 Bad Request`: `"Temporary token and verification code are required"` or `"Invalid 2FA code or recovery code"`.
+  - `401 Unauthorized`: `"Invalid or expired 2FA session"` or `"Invalid 2FA challenge token"`.
+  - `403 Forbidden`: `"Account suspended"`.
+  - `404 Not Found`: `"User not found"`.
+- **Database Interaction:**
+  - **Controller:** `AuthController.verifyLogin2fa`
+  - **Services:** `TwoFactorService`, `AuthService`, `UserService`, `SessionService`, `JwtUtil`
+  - **Repositories:** `UserRepository`, `UserRecoveryCodeRepository`, `RefreshTokenRepository`, `UserSessionRepository`
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 2.3 Send / Verify 2FA Login Recovery OTP
+- **Meaning & Purpose:** Sends a recovery OTP to the user's recovery email when locked out of 2FA, and verifies it to complete login.
+- **Endpoints:**
+  - `POST /api/auth/login/2fa/send-otp`
+  - `POST /api/auth/login/2fa/verify-otp`
+- **Authentication:** Not Required (`permitAll()`).
+- **Request Bodies (`Map<String, String>`):**
+  - `send-otp`: `{ "tempToken": "<jwt-temp-token>" }`
+  - `verify-otp`: `{ "tempToken": "<jwt-temp-token>", "otp": "123456" }`
+- **Success Responses (`200 OK`):**
+  - `send-otp`: `ApiResponse<Map<String, String>>` (`data: null`, `"Recovery code sent to your email"`).
+  - `verify-otp`: `ApiResponse<LoginResponseData>` (`"Login successful via recovery"`).
+- **Error Responses:**
+  - `400 Bad Request`: Missing token/OTP or verification failure.
+  - `401 Unauthorized`: `"Invalid or expired 2FA session"`.
+  - `403 Forbidden`: `"Account suspended or unavailable"` (`verify-otp`).
+- **Database Interaction:** `AuthController`, `AuthService`, `UserService`, `SessionService`, `JwtUtil`, `PasswordResetTokenRepository`, `UserRepository`.
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 2.4 B2Auth Push Challenge Flow
+- **Meaning & Purpose:** Initiates, polls, and approves/denies a number-matching B2Auth push login challenge.
+- **Endpoints:**
+  - `POST /api/auth/login/b2auth-challenge`
+  - `GET /api/auth/login/b2auth-status/{challengeId}`
+  - `POST /api/auth/login/b2auth-approve`
+- **Authentication:** Not Required (`permitAll()`).
+- **Request Bodies / Params:**
+  - `b2auth-challenge` body (`Map<String, Object>`): `{ "userId": 101, "deviceId": "dev-1", "deviceType": "LAPTOP" }` (`PHONE` or `LAPTOP`).
+  - `b2auth-status` path param: `challengeId` (`String`).
+  - `b2auth-approve` body (`Map<String, Object>`): `{ "challengeId": "<id>", "approved": true, "selectedNumber": 42 }`.
+- **Success Response (`200 OK`):** `ApiResponse<B2AuthPushChallengeService.PushChallenge>`.
+- **Error Responses:** `400 Bad Request` (`MailException` on unknown/expired challenge or number mismatch).
+- **Database Interaction:** `AuthController`, `B2AuthPushChallengeService` (in-memory challenge store).
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 2.5 Refresh Access Token
+- **Meaning & Purpose:** Issues a new access token and rotates/validates the refresh token.
+- **Endpoint:** `/api/auth/refresh`
+- **HTTP Method:** `POST`
+- **Authentication:** Not Required (`permitAll()`).
+- **Request Body (`TokenRefreshRequest`, `@Valid`):**
+```json
+{
+  "refreshToken": "<jwt-refresh-token>"
+}
+```
+- **Success Response (`200 OK`):** `ApiResponse<LoginResponseData>` (`"Token refreshed successfully"`).
+- **Error Responses:**
+  - `401 Unauthorized`: `errorCode: "REFRESH_TOKEN_INVALID"` (invalid/expired/revoked refresh token or missing session).
+  - `403 Forbidden`: `errorCode: "ACCOUNT_SUSPENDED_OR_MISMATCH"`.
+  - `500 Internal Server Error`: `errorCode: "REFRESH_TEMPORARY_ERROR"`.
+- **Database Interaction:** `AuthController.refresh`, `AuthService`, `JwtUtil`, `RefreshTokenRepository`, `UserRepository`.
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 2.6 Logout
+- **Meaning & Purpose:** Revokes the user's refresh token / active session.
+- **Endpoint:** `/api/auth/logout`
+- **HTTP Method:** `POST`
+- **Authentication:** Required (JWT via `SecurityConfig`, not in `permitAll()`).
+- **Request Headers:** `Authorization: Bearer <accessToken>` (optional in method signature, enforced by `JwtFilter`)
+- **Request Body (`TokenRefreshRequest`, `@Valid`):**
+```json
+{
+  "refreshToken": "<jwt-refresh-token>"
+}
+```
+- **Success Response (`200 OK`):** `ApiResponse<Void>` (`"Logged out successfully"`).
+- **Error Responses:** `401 Unauthorized` if JWT invalid; `400 Bad Request` on invalid body.
+- **Database Interaction:** `AuthController.logout`, `AuthService`, `RefreshTokenRepository`, `UserSessionRepository`.
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 2.7 Active Session Management (Internal & External)
+- **Endpoints:**
+  - `GET /api/auth/sessions` — Lists active `UserSession` records (`SessionResponse`: `id`, `ipAddress`, `userAgent`, `location`, `createdAt`, `expiresAt`, `isCurrentSession`).
+  - `DELETE /api/auth/sessions/{sessionId}` — Revokes a specific session.
+  - `GET /api/auth/sessions/external` — Lists active `ExternalAppSession` records (`ExternalSessionResponse`).
+  - `DELETE /api/auth/sessions/external/{sessionId}` — Revokes an external OAuth app session.
+- **Authentication:** Required (`Authorization: Bearer <accessToken>`).
+- **Success Response (`200 OK`):** `ApiResponse<List<SessionResponse>>`, `ApiResponse<Void>`, `ApiResponse<List<ExternalSessionResponse>>`.
+- **Error Responses:** `400 Bad Request` (`MailException`), `401 Unauthorized`, `403 Forbidden` (`MailSecurityException`).
+- **Database Interaction:** `AuthController`, `AuthService`, `UserSessionRepository`, `ExternalAppSessionRepository`.
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 2.8 System Status & Ban Appeal
+- **`GET /api/auth/system-status`** (`permitAll`): Returns `{ "maintenanceMode": boolean, "registrationPaused": boolean }`.
+- **`POST /api/auth/appeal`** (`permitAll`): Body `{"email": "...", "message": "..."}`. Submits an `Appeal` for a suspended account (`400` if fields missing).
+
+---
+
+### 2.9 OAuth2 / External App Authentication APIs (`OAuthController`)
+- **`GET /api/oauth/client/{clientId}`** (`permitAll`): Returns OAuth client config (`404` if unknown).
+- **`POST /api/oauth/authorize`** (Authenticated, `Authorization: Bearer <accessToken>`): Body `OAuthAuthorizeRequest` (`clientId`, `redirectUri`, `state`, `expectedUserId`, `expectedEmail`). Returns `{ "code": "...", "state": "..." }`. Errors: `401` (`SESSION_REVOKED`, `SESSION_INVALIDATED`), `403` (`ACCOUNT_TYPE_REQUIRED`), `409` (`ACCOUNT_MISMATCH`), `400`.
+- **`POST /api/oauth/token`** (`permitAll`): Body `OAuthTokenRequest` (`grantType="authorization_code"`, `code`, `clientId`, `clientSecret`). Returns `{ "access_token", "token_type": "Bearer", "expires_in", "user" }`. Errors: `400`, `403` (`ACCOUNT_TYPE_REQUIRED`).
+- **`GET /api/oauth/check-session`** (`permitAll`, requires `Authorization: Bearer <token>`): Returns `{ "active": true, "email", "sessionId", "clientId", "appName" }` or `401` (`SESSION_REVOKED`).
+- **`GET /api/oauth/events`** (`permitAll`, query `token` or `Authorization` header): Returns `text/event-stream` `SseEmitter` (`401` / `503`).
+- **`POST /api/oauth/introspect`** (`permitAll`): Body `{"token": "..."}`. Returns raw map `{ "active": true/false, ... }` (not wrapped in `ApiResponse`).
+- **`POST /api/oauth/revoke`** (`permitAll`): Body `{"token": "...", "sessionId": 1}`. Returns `ApiResponse<Void>`.
+- **`GET /api/oauth/userinfo`** (Authenticated, `Authorization: Bearer <token>`): Returns `ApiResponse<Map<String, Object>>` user profile or `401`.
+
+---
+
+## 3. Password Management APIs
+
+### 3.1 Change Password
+- **Meaning & Purpose:** Changes the authenticated user's password after verifying `oldPassword`.
+- **Endpoint:** `/api/auth/change-password`
+- **HTTP Method:** `POST`
+- **Authentication:** Required (`Authorization: Bearer <accessToken>`).
+- **Request Body (`ChangePasswordRequest`, `@Valid`):**
+```json
+{
+  "oldPassword": "********",
+  "newPassword": "********"
+}
+```
+- **Success Response (`200 OK`):** `ApiResponse<Void>` (`"Password changed successfully"`).
+- **Error Responses:** `400 Bad Request` (validation error or `MailException`), `401 Unauthorized`.
+- **Database Interaction:** `AuthController.changePassword`, `AuthService`, `UserRepository`, `MailAccountRepository`.
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 3.2 Get Forgot-Password Recovery Options
+- **Meaning & Purpose:** Retrieves masked/available recovery email and phone number for a user identifier.
+- **Endpoint:** `/api/auth/forgot-password/options`
+- **HTTP Method:** `GET`
+- **Authentication:** Not Required (`permitAll()`).
+- **Request Parameters (Query):** `identifier` (`String`, required)
+- **Success Response (`200 OK`):** `ApiResponse<RecoveryOptionsResponse>` (`recoveryEmail`, `phoneNumber`).
+- **Error Responses:** `400 Bad Request` (`MailException`).
+- **Database Interaction:** `AuthController.getRecoveryOptions`, `AuthService`, `UserRepository`.
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 3.3 Send Password Reset OTP
+- **Meaning & Purpose:** Sends a password reset OTP via `EMAIL` or `PHONE`.
+- **Endpoint:** `/api/auth/forgot-password/send-otp`
+- **HTTP Method:** `POST`
+- **Authentication:** Not Required (`permitAll()`).
+- **Request Body (`SendOtpRequest`, `@Valid`):**
+```json
+{
+  "identifier": "user@bnxmail.com",
+  "method": "EMAIL"
+}
+```
+- **Success Response (`200 OK`):** `ApiResponse<Void>` (`"OTP sent successfully"`).
+- **Error Responses:** `400 Bad Request` (validation or `MailException`).
+- **Database Interaction:** `AuthController.sendRecoveryOtp`, `AuthService`, `UserRepository`, `PasswordResetTokenRepository`.
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 3.4 Verify Password Reset OTP
+- **Meaning & Purpose:** Validates the password reset OTP before resetting the password.
+- **Endpoint:** `/api/auth/forgot-password/verify-otp`
+- **HTTP Method:** `POST`
+- **Authentication:** Not Required (`permitAll()`).
+- **Request Body (`VerifyOtpRequest`, `@Valid`):**
+```json
+{
+  "identifier": "user@bnxmail.com",
+  "otp": "123456"
+}
+```
+- **Success Response (`200 OK`):** `ApiResponse<Void>` (`"OTP verified successfully"`).
+- **Error Responses:** `400 Bad Request` (validation or `MailException`).
+- **Database Interaction:** `AuthController.verifyRecoveryOtp`, `AuthService`, `PasswordResetTokenRepository`.
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 3.5 Reset Password
+- **Meaning & Purpose:** Resets the user's password using a verified `identifier` and `otp`.
+- **Endpoint:** `/api/auth/reset-password`
+- **HTTP Method:** `POST`
+- **Authentication:** Not Required (`permitAll()`).
+- **Request Body (`ResetPasswordRequest`, `@Valid`):**
+```json
+{
+  "identifier": "user@bnxmail.com",
+  "otp": "123456",
+  "newPassword": "********"
+}
+```
+- **Success Response (`200 OK`):** `ApiResponse<Void>` (`"Password reset successfully"`).
+- **Error Responses:** `400 Bad Request` (validation or `MailException`).
+- **Database Interaction:** `AuthController.resetPassword`, `AuthService`, `UserRepository`, `PasswordResetTokenRepository`, `MailAccountRepository`.
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+## 4. Mobile Notification APIs
+
+### 4.1 Register Device Token (FCM Push Notifications)
+- **Meaning & Purpose:** Registers or reassigns an FCM device token (`ios`, `android`, or `web`) to the authenticated user.
+- **Endpoint:** `/api/users/device-token`
+- **HTTP Method:** `POST`
+- **Authentication:** Required (`Authorization: Bearer <accessToken>`).
+- **Request Body (`DeviceTokenRequest`, `@Valid`):**
+```json
+{
+  "deviceToken": "<fcm-registration-token>",
+  "deviceType": "android"
+}
+```
+- **Success Response (`200 OK`):** `ApiResponse<String>` (`data: null`, `message`: `"Device token registered successfully."`, `"Device token already registered."`, or `"Device token updated to new user successfully."`).
+- **Error Responses:** `400 Bad Request` (validation or caught exception), `401 Unauthorized`.
+- **Database Interaction:** `DeviceTokenController.registerDeviceToken`, `UserDeviceRepository` (no separate service).
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 4.2 Unregister Device Token
+- **Meaning & Purpose:** Removes a device's FCM token when logging out or disabling notifications on that device.
+- **Endpoint:** `/api/users/device-token/{token}`
+- **HTTP Method:** `DELETE`
+- **Authentication:** Required (`Authorization: Bearer <accessToken>`).
+- **Request Parameters (Path):** `token` (`String`, required)
+- **Success Response (`200 OK`):** `ApiResponse<String>` (`data: null`, `message`: `"Device token unregistered successfully."` or `"Device token not found (already unregistered)."`).
+- **Error Responses:**
+  - `403 Forbidden`: `"Token does not belong to the authenticated user."`
+  - `400 Bad Request` / `401 Unauthorized`.
+- **Database Interaction:** `DeviceTokenController.unregisterDeviceToken`, `UserDeviceRepository`.
+- **Frontend Integration:** Not verifiable in this workspace (frontend repository not present).
+
+---
+
+### 4.3 Incoming Mail Push Notification Webhook
+- **Meaning & Purpose:** Internal/MTA webhook that triggers `PushNotificationService.sendNewEmailNotification(...)` via Firebase Cloud Messaging (`FirebaseConfig`).
+- **Endpoint:** `/api/webhooks/incoming-mail`
+- **HTTP Method:** `POST`
+- **Authentication:** Public route (`permitAll`), protected by `X-Webhook-Token` header matching `app.webhook.secret`.
+- **Request Headers:** `X-Webhook-Token: <webhook-secret>`
+- **Request Body (`IncomingMailWebhookRequest`):**
+```json
+{
+  "toEmail": "recipient@bnxmail.com",
+  "fromEmail": "sender@example.com",
+  "subject": "New invoice"
+}
+```
+- **Success Response (`200 OK`):** `ApiResponse<Void>` (`"Webhook processed successfully."`).
+- **Error Responses:** `400 Bad Request` (`"Missing 'toEmail' in request."`), `401 Unauthorized` (`"Unauthorized: Invalid or missing webhook token."`).
+- **Database Interaction:** `WebhookController.handleIncomingMail`, `PushNotificationService`, `UserDeviceRepository`.
+- **Frontend Integration:** Backend/MTA internal webhook (not called by frontend).
+
+*Note on Notification Preferences:* Notification toggle flags (`inboxNotifications`, `sentNotifications`, `starredNotifications`, `snoozedNotifications`, `soundEnabled`, `vibrationEnabled`, `quietHoursEnabled`, `quietHoursStart`, `quietHoursEnd`) are managed via `GET /api/users/settings` and `PATCH /api/users/settings` (see Section 7).
+
+---
+
+## 5. Business ID & Primary Verification APIs
+
+### 5.1 Fetch GSTINs by PAN (Public & Authenticated)
+- **Endpoints:**
+  - `GET /api/auth/fetch-gstins?pan=<PAN>` (`permitAll`)
+  - `GET /api/verification/fetch-gstins?pan=<PAN>` (Authenticated, `Authorization: Bearer <accessToken>`)
+- **Success Response (`200 OK`):** `ApiResponse<List<GstinData>>` (`gstin`, `status`, `state`, `legal_name`, `constitution_of_business`, `center_jurisdiction`, `state_jurisdiction`).
+- **Error Responses:** `400 Bad Request`, `401 Unauthorized` (on `/api/verification/fetch-gstins`).
+
+### 5.2 Verify Business (Public Registration Check)
+- **Endpoint:** `/api/auth/verify-business`
+- **HTTP Method:** `POST`
+- **Authentication:** Not Required (`permitAll()`).
+- **Request Body (`VerifyBusinessRequest`):**
+```json
+{
+  "type": "GSTIN",
+  "pan": "ABCDE1234F",
+  "gstin": "29ABCDE1234F1Z5"
+}
+```
+- **Success Response (`200 OK`):** `ApiResponse<MastersIndiaGstResponse>` (`"GSTIN verified successfully"` / `"Business verified successfully"`).
+- **Error Responses:** `400 Bad Request` (missing/duplicate/invalid GSTIN or PAN).
+
+### 5.3 Business Domain Initialization & Verification
+- **Endpoints:**
+  - `POST /api/business/domain/init` — Body `{"organizationId": 1}`. Returns `organizationId`, `domain`, `verificationToken`, `dnsRecords` (`TXT`, `MX`).
+  - `POST /api/business/domain/verify` — Body `{"organizationId": 1}`. Returns `organizationId`, `domain`, `verified: true`, `message`.
+- **Authentication:** Required (`Authorization: Bearer <accessToken>`).
+- **Error Responses:** `400 Bad Request` (`MailException`), `401 Unauthorized`.
+
+### 5.4 Invite Member & Accept Invite
+- **`POST /api/business/invite-member`** (Authenticated, requires `ORG_ADMIN` role): Body `InviteMemberRequest` (`emailName`, `firstName`, `lastName`, `role`). Returns `inviteEmail`, `inviteToken`, `expiresAt`.
+- **`POST /api/business/accept-invite`** (Authenticated per `SecurityConfig`): Body `AcceptInviteRequest` (`inviteToken`, `username`, `password`). Returns `userId`, `username`, `email`, `organizationId`, `message`.
+
+### 5.5 Onboard Business Profile
+- **Endpoint:** `/api/business/onboard`
+- **HTTP Method:** `POST`
+- **Authentication:** Required (`Authorization: Bearer <accessToken>`).
+- **Request Body (`BusinessOnboardingRequest`):** `businessType`, `industry`, `companySize`, `businessWebsite`, `businessAddress`, `timeZone`, `language`, `profilePhoto`, `companyLogo`, `acceptTerms`.
+- **Success Response (`200 OK`):** `ApiResponse` with `data: { "onboarded": true, "businessName": "...", "businessType": "..." }`.
+
+### 5.6 Primary Email Verification & Promotion (`VerificationController`)
+- **`POST /api/verification/initiate/{emailId}`** (Authenticated): Initiates verification session; returns `{"redirectUrl": "..."}`.
+- **`GET /api/verification/status/{referenceId}`** (`permitAll`): Returns `{"status": "..."}`.
+- **`POST /api/verification/verify-pan/{emailId}`** (Authenticated): Body `CashfreePanRequest` (`pan`, `name`, `gstin`). Promotes email to primary on success.
+- **`POST /api/verification/verify-gst/{emailId}`** (Authenticated): Body `{"gstin": "..."}`. Promotes email to primary on success.
+- **`POST /api/verification/webhook`** (`permitAll`): Body `Map<String, Object>`. Returns plain `"OK"` (`200`) or `"FAILED"` (`500`).
+
+---
+
+## 6. Two-Factor Authentication APIs
+
+All endpoints under `/api/users/2fa` require JWT authentication (`Authorization: Bearer <accessToken>`).
+
+- **`POST /api/users/2fa/setup?refresh=false`**: Generates/returns TOTP secret, `qrCodeUrl`, and `otpauthUri`.
+- **`POST /api/users/2fa/verify`**: Body `{"code": "123456", "secret": "OPTIONAL"}` (also accepts `"otp"`). Enables 2FA and returns `{"recoveryCodes": [...], "twoFactorEnabled": true}`.
+- **`POST /api/users/2fa/disable`**: Body `{"password": "********"}` or `{"code": "123456"}`. Disables 2FA (`400` if invalid).
+- **`POST /api/users/2fa/enable`**: Re-enables previously configured 2FA (`400` if no `twoFactorSecret` exists).
+- **`GET /api/users/2fa/accounts`**: Lists saved authenticator accounts (`id`, `accountName`, `createdAt`).
+- **`POST /api/users/2fa/accounts`**: Body `{"name": "Work", "secret": "BASE32SECRET"}`. Adds an authenticator account.
+- **`DELETE /api/users/2fa/accounts/{id}`**: Deletes an authenticator account (`403` if owned by another user).
+
+---
+
+## 7. Account Management APIs
+
+### 7.1 User Profile, Child Approval, Settings, Recovery, Activity (`UserController`)
+All require `Authorization: Bearer <accessToken>`:
+- **`GET /api/users/me`**: Returns full profile, `mailboxes`, `accountType`, `isPrimary`, `isSubId`, `branchId`, `branchName`, `twoFactorEnabled`, `storageUsed`, `storageLimit`, `organization`.
+- **`PATCH /api/users/{id}/approve`**: Approves a child account (`userId`, `username`, `approved`, `approvedAt`).
+- **`GET /api/users/settings`** & **`PATCH /api/users/settings`**: Reads/updates `UserSettingsDTO` (notification toggles, quiet hours, theme, font, composing flags, reading pane, `twoFactorEnabled`, `biometricsEnabled`, `casboxAccepted`, etc.).
+- **`GET /api/users/activity-logs`**: Returns login/settings/profile activity logs (`activity`, `details`, `timestamp`, `ipAddress`, `deviceName`).
+- **`GET /api/users/recovery`** & **`PATCH /api/users/recovery`**: Gets/updates `recoveryEmail` and `phoneNumber`.
+- **`POST /api/users/recovery/send-otp`** & **`POST /api/users/recovery/verify-otp`**: Sends/verifies OTP for recovery email or mobile (`target`, `contact`, `otp`).
+- **`PATCH /api/users/profile`**: Updates `UserProfileDTO` (`firstName`, `lastName`, `nickname`, `displayName`, `gender`, `dob`, `phoneNumber`, `recoveryEmail`, `homeAddress`, `workAddress`, `occupation`, `bio`).
+- **`GET /api/users/autocomplete-recipients`** & **`GET /api/users/lookup-user`**: Recipient search and lookup.
+
+### 7.2 Profile Pictures (`ProfilePictureController`)
+- **`POST /api/users/profile-picture`** (Authenticated, `multipart/form-data` param `file`): Uploads user avatar (max 5 MB).
+- **`DELETE /api/users/profile-picture`** (Authenticated): Deletes user avatar.
+- **`GET /api/users/profile-picture/{usernameOrEmail}`** (`permitAll`): Serves avatar image resource.
+
+### 7.3 Sub-ID / Child Business Accounts (`SubIdController`)
+All require `Authorization: Bearer <accessToken>`:
+- **`POST /api/subid/create`**: Body `SubIdRequest` (`prefix`, `password`, `accountType`, optional `firstName`, `lastName`, `branchId`, `branchName`, `permissions`).
+- **`GET /api/subid/list`**: Lists Sub-ID accounts under the authenticated parent.
+- **`PUT /api/subid/{subId}/permissions`**: Body `List<Integer>`. Updates Sub-ID permissions (`403` if not parent).
+- **`PUT /api/subid/{subId}/branch`**: Body `{"branchId": 1, "branchName": "HQ"}`. Updates branch (`403` if not parent).
+
+### 7.4 Settings Preferences (`SettingsController`)
+All require `Authorization: Bearer <accessToken>` and return raw JSON (not wrapped in `ApiResponse`):
+- **`GET /api/settings/language`** / **`PUT /api/settings/language`** (`{"language": "en|ta|hi|te|ml|kn"}`)
+- **`GET /api/settings/composing`** / **`PUT /api/settings/composing`** (`spellingCheckEnabled`, `grammarCheckEnabled`, `autoCorrectEnabled`, `smartComposeEnabled`)
+- **`GET /api/settings/text-style`** / **`PUT /api/settings/text-style`** (`fontFamily`, `fontSize`, `textColor`)
+- **`GET /api/settings/wallpaper`** / **`PUT /api/settings/wallpaper`** / **`POST|PUT /api/settings/wallpaper/reset`**
+
+### 7.5 Account Status & Admin Moderation (`AdminController`)
+All require JWT authentication (note: `@PreAuthorize("hasRole('ADMIN')")` is commented out in `AdminController`):
+- **`GET /api/admin/users/banned?page=0&size=20`**: Paginated list of banned users.
+- **`PUT /api/admin/users/{id}/status`**: Toggles user active/suspended status.
+- **`POST /api/admin/users/{id}/logout`**: Destroys all sessions for user `{id}`.
+- **`GET /api/admin/cases/{id}`** & **`PUT /api/admin/cases/{id}/decide`** (`{"decision": "UNBAN" | "BAN"}`): Reviews and decides abuse cases.
+- **`POST /api/admin/system/force-logout-all`** & **`POST /api/admin/system/force-logout-by-email`** (`{"email": "..."}`): Forces logout across platform or by email.
+
+---
+
+## 8. API Authentication & Security
+
+- **Stateless JWT (`JwtFilter` + `JwtUtil`):** Protected endpoints require `Authorization: Bearer <token>`. Tokens are signed with `HS256` (default access TTL: 1 hour; refresh TTL: 30 days).
+- **Session & Ban Enforcement:** On every authenticated request, `JwtFilter` verifies that the user is active (`403 Account suspended` if inactive), platform is not in maintenance mode (`503`), external OAuth sessions have not been revoked (`401 SESSION_REVOKED`), and at least one non-revoked refresh token exists for normal sessions (`401 SESSION_INVALIDATED`).
+- **CORS:** `CorsFilter` (`HIGHEST_PRECEDENCE`) allows configured `bnxmail.com`, `b2auth.com`, `localhost`, and `127.0.0.1` origins with `allowCredentials=true`.
+
+---
+
+## 9. API Error Codes
+
+| HTTP Status | Source | `errorCode` / Payload | Meaning |
+| :--- | :--- | :--- | :--- |
+| `400` | `GlobalExceptionHandler` / Controllers | `INVALID_MULTIPART_REQUEST`, `OTP_COOLDOWN`, `OTP_DAILY_LIMIT_EXCEEDED`, or `MailException` | Validation failure, bad request, or business rule violation |
+| `401` | `JwtFilter` / `OAuthController` | `TOKEN_EXPIRED`, `TOKEN_INVALID`, `SESSION_REVOKED`, `SESSION_INVALIDATED`, `REFRESH_TOKEN_INVALID` | Missing, expired, invalid, or revoked token/session |
+| `403` | `JwtFilter` / `GlobalExceptionHandler` / Controllers | `ACCOUNT_SUSPENDED_OR_MISMATCH`, `ACCOUNT_TYPE_REQUIRED` | Suspended account, ownership mismatch, or forbidden action |
+| `404` | `OAuthController` / `AuthController` | `ApiResponse.error(...)` | Unknown OAuth client or user not found |
+| `409` | `OAuthController` | `ACCOUNT_MISMATCH` | Selected OAuth account does not match active session |
+| `413` | `GlobalExceptionHandler` | `FILE_TOO_LARGE` | Upload exceeds max attachment size |
+| `500` | `GlobalExceptionHandler` / Controllers | `REFRESH_TEMPORARY_ERROR` or generic error | Unhandled server, transaction, or data access error |
+| `503` | `JwtFilter` / `AuthController` / `GlobalExceptionHandler` | `IMAP_CONNECTION_LIMIT`, `maintenance_mode` | Maintenance mode, paused registration, or IMAP pool limit |
+
+---
+
+## 10. API Integration Flow
+
+1. **Registration Flow:** `GET /api/auth/username-suggestions` → (optional) `POST /api/auth/send-mobile-otp` & `verify-mobile-otp` or `POST /api/auth/child/send-parent-otp` & `verify-parent-otp` or `POST /api/auth/verify-business` → `POST /api/auth/register`.
+2. **Login & 2FA Flow:** `POST /api/auth/login` → if `2FA_REQUIRED`, either `POST /api/auth/login/2fa` (TOTP/recovery code) or `POST /api/auth/login/2fa/send-otp` + `verify-otp` → receive `accessToken` & `refreshToken`.
+3. **Token Lifecycle:** Use `accessToken` in `Authorization: Bearer <token>` → on `401 TOKEN_EXPIRED`, call `POST /api/auth/refresh` → on sign-out, call `POST /api/auth/logout`.
+4. **Push Notifications:** After login, call `POST /api/users/device-token` with FCM token → on logout, call `DELETE /api/users/device-token/{token}`.
+
+---
+
+## 11. Missing or Incomplete APIs
+
+- **Frontend Codebase Not Present:** Frontend service/component integration and any frontend-only or unintegrated backend endpoints cannot be verified from `BNX-MAIL-BE` alone.
+- **Notification History & Read/Unread Notification Status:** No dedicated notification history or notification read/unread endpoints exist in the backend (only FCM device token registration/unregistration, `UserSettingsDTO` notification toggles, and the incoming-mail webhook).
+- **Incomplete / Notable Backend Gaps:**
+  - `AdminController` has `@PreAuthorize("hasRole('ADMIN')")` commented out, leaving `/api/admin/**` accessible to any authenticated user unless enforced elsewhere.
+  - `POST /api/business/accept-invite` is commented as a public endpoint in `BusinessController`, but `/api/business/**` is not in `SecurityConfig` `permitAll()`, so it currently requires JWT authentication.
+  - `UserSettingsDTO` includes `storageUsed` and `wallpaper`, which are not populated in `UserService.getSettings`/`updateSettings` (wallpaper is served separately via `/api/settings/wallpaper`).

@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/token_service.dart';
+import '../../../../core/widgets/bnx_auth_widgets.dart';
 import '../../../../data/repositories/user_repository.dart';
 import '../../../../data/account_provider.dart';
 import '../../../../data/email_provider.dart';
@@ -446,103 +447,68 @@ class _BusinessOnboardingScreenState
   // ── Build UI ───────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final isDesktop = screenWidth >= 640;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            padding: EdgeInsets.symmetric(
-              horizontal: isDesktop ? 24 : 16,
-              vertical: isDesktop ? 36 : 20,
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 580),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: const Color(0xFFE2E8F0).withValues(alpha: 0.8),
-                    width: 1,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF0F172A).withValues(alpha: 0.08),
-                      blurRadius: 36,
-                      offset: const Offset(0, 16),
-                      spreadRadius: -4,
-                    ),
-                    BoxShadow(
-                      color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                padding: EdgeInsets.symmetric(
-                  horizontal: isDesktop ? 40 : 18,
-                  vertical: isDesktop ? 38 : 24,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Header Title
-                    const Text(
-                      'Welcome to Bnx Mail for Business',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 23,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
-                        letterSpacing: -0.4,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    // Header Subtitle
-                    const Text(
-                      "Let's get your organization set up.",
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w400,
-                        color: Color(0xFF64748B),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-
-                    // Progress Bar (2 segments)
-                    _buildProgressBar(),
-                    const SizedBox(height: 28),
-
-                    // Step Title
-                    Text(
-                      _currentStep == 1
-                          ? 'Step 1: Business Profile'
-                          : 'Step 2: Branding & Preferences',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Step Form Content
-                    if (_currentStep == 1)
-                      _buildStep1Content(isDesktop)
-                    else
-                      _buildStep2Content(isDesktop),
-                  ],
-                ),
-              ),
+    return BnxAuthScaffold(
+      maxWidth: 580,
+      cardPadding: EdgeInsets.symmetric(
+        horizontal: isDesktop ? 40 : 18,
+        vertical: isDesktop ? 38 : 24,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Center(child: BnxMailLogo(size: 48)),
+          const SizedBox(height: 16),
+          // Header Title
+          const Text(
+            'Welcome to Bnx Mail for Business',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+              letterSpacing: -0.4,
             ),
           ),
-        ),
+          const SizedBox(height: 6),
+          // Header Subtitle
+          const Text(
+            "Let's get your organization set up.",
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+              color: Color(0xFF64748B),
+            ),
+          ),
+          const SizedBox(height: 24),
+
+          // Progress Bar (2 segments)
+          _buildProgressBar(),
+          const SizedBox(height: 28),
+
+          // Step Title
+          Text(
+            _currentStep == 1
+                ? 'Step 1: Business Profile'
+                : 'Step 2: Branding & Preferences',
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // Step Form Content
+          if (_currentStep == 1)
+            _buildStep1Content(isDesktop)
+          else
+            _buildStep2Content(isDesktop),
+        ],
       ),
     );
   }
@@ -569,7 +535,7 @@ class _BusinessOnboardingScreenState
               height: 6,
               width: filledWidth,
               decoration: BoxDecoration(
-                color: const Color(0xFF3B82F6),
+                gradient: BnxAuthPalette.primaryGradient,
                 borderRadius: BorderRadius.circular(100),
               ),
             ),

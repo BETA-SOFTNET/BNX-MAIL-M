@@ -10,6 +10,7 @@ import '../../features/ai/presentation/analytics_screen.dart';
 import '../../features/inbox/presentation/compose_screen.dart';
 import '../../features/inbox/presentation/draft_detail_screen.dart';
 import '../../features/auth/presentation/pages/login_screen.dart';
+import '../../features/auth/presentation/pages/forgot_password_screen.dart';
 import '../../features/auth/presentation/pages/register_account_type_screen.dart';
 import '../../features/auth/presentation/pages/business_onboarding_screen.dart';
 import '../widgets/email_body.dart';
@@ -37,6 +38,17 @@ final goRouter = GoRouter(
           prefillEmail = extra['prefillEmail']?.toString();
         }
         return LoginScreen(initialEmail: prefillEmail);
+      },
+    ),
+    GoRoute(
+      path: '/forgot-password',
+      builder: (context, state) {
+        final extra = state.extra;
+        String? initialIdentifier;
+        if (extra is Map) {
+          initialIdentifier = extra['identifier']?.toString();
+        }
+        return ForgotPasswordScreen(initialIdentifier: initialIdentifier);
       },
     ),
     GoRoute(
