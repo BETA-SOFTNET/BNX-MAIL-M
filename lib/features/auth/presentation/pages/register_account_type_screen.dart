@@ -42,79 +42,96 @@ class _RegisterAccountTypeScreenState
   @override
   void initState() {
     super.initState();
-    _selectedCountry = _countryOptions.first;
-    if (widget.initialStep != null) {
-      if (widget.initialStep == 'selection') {
+    _selectedCountry = _countryOptions.firstWhere(
+      (c) => c.code == '+1' && c.name == 'United States',
+      orElse: () => _countryOptions.first,
+    );
+    _applyInitialStep(widget.initialStep);
+  }
+
+  @override
+  void didUpdateWidget(covariant RegisterAccountTypeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialStep != oldWidget.initialStep) {
+      setState(() {
+        _applyInitialStep(widget.initialStep);
+      });
+    }
+  }
+
+  void _applyInitialStep(String? initialStep) {
+    if (initialStep != null) {
+      if (initialStep == 'selection') {
         _step = 1;
         _selectedType = 'personal';
         _currentPersonalStep = 'selection';
-      } else if (widget.initialStep == 'profile') {
+      } else if (initialStep == 'profile') {
         _step = 2;
         _selectedType = 'personal';
         _personalStep = 1;
         _currentPersonalStep = 'profile';
-      } else if (widget.initialStep == 'mail') {
+      } else if (initialStep == 'mail') {
         _step = 2;
         _selectedType = 'personal';
         _personalStep = 2;
         _currentPersonalStep = 'mail';
-      } else if (widget.initialStep == 'mobile-verify') {
+      } else if (initialStep == 'mobile-verify') {
         _step = 2;
         _selectedType = 'personal';
         _personalStep = 3;
         _currentPersonalStep = 'mobile-verify';
-      } else if (widget.initialStep == 'password') {
+      } else if (initialStep == 'password') {
         _step = 2;
         _selectedType = 'personal';
         _personalStep = 3;
         _currentPersonalStep = 'password';
-      } else if (widget.initialStep == 'child' || widget.initialStep == 'child-details') {
+      } else if (initialStep == 'child' || initialStep == 'child-details') {
         _step = 2;
         _selectedType = 'child';
         _childStep = 1;
         _currentChildStep = 'details';
-      } else if (widget.initialStep == 'child-parent-email') {
+      } else if (initialStep == 'child-parent-email') {
         _step = 2;
         _selectedType = 'child';
         _childStep = 2;
         _currentChildStep = 'parent-email';
-      } else if (widget.initialStep == 'child-parent-otp') {
+      } else if (initialStep == 'child-parent-otp') {
         _step = 2;
         _selectedType = 'child';
         _childStep = 2;
         _currentChildStep = 'parent-otp';
-      } else if (widget.initialStep == 'child-mail') {
+      } else if (initialStep == 'child-mail') {
         _step = 2;
         _selectedType = 'child';
         _childStep = 3;
         _currentChildStep = 'mail';
-      } else if (widget.initialStep == 'child-password') {
+      } else if (initialStep == 'child-password') {
         _step = 2;
         _selectedType = 'child';
         _childStep = 4;
         _currentChildStep = 'password';
-      } else if (widget.initialStep == 'business' || widget.initialStep == 'business-details') {
+      } else if (initialStep == 'business' || initialStep == 'business-details') {
         _step = 2;
         _selectedType = 'business';
         _businessFlow = 'secondary';
         _currentBusinessStep = 'details';
-      } else if (widget.initialStep == 'business-sole') {
+      } else if (initialStep == 'business-sole') {
         _step = 2;
         _selectedType = 'business';
         _businessFlow = 'primary';
         _businessPrimaryType = 'sole_proprietorship';
         _currentBusinessStep = 'sole_proprietorship';
-      } else if (widget.initialStep == 'business-org') {
+      } else if (initialStep == 'business-org') {
         _step = 2;
         _selectedType = 'business';
         _businessFlow = 'primary';
         _businessPrimaryType = 'organization';
         _currentBusinessStep = 'organization';
-      } else if (widget.initialStep == 'business-mail') {
+      } else if (initialStep == 'business-mail') {
         _step = 2;
         _selectedType = 'business';
         _currentBusinessStep = 'mail';
-      } else if (widget.initialStep == 'business-password') {
+      } else if (initialStep == 'business-password') {
         _step = 2;
         _selectedType = 'business';
         _currentBusinessStep = 'password';
@@ -154,6 +171,7 @@ class _RegisterAccountTypeScreenState
   String? _childPasswordError;
   String? _childRetypePasswordError;
   String? _parentEmailError;
+  String? _childBannerError;
 
   bool _isRegistering = false;
   bool _isLoadingSuggestions = false;
@@ -668,13 +686,24 @@ class _RegisterAccountTypeScreenState
     } else if (s.contains('-')) {
       final parts = s.split('-');
       if (parts.length == 3) {
-        final y = int.tryParse(parts[0]);
-        final m = int.tryParse(parts[1]);
-        final d = int.tryParse(parts[2]);
-        if (d != null && m != null && y != null && m >= 1 && m <= 12 && d >= 1 && d <= 31 && y >= 1900) {
-          try {
-            return DateTime(y, m, d);
-          } catch (_) {}
+        if (parts[0].length == 4) {
+          final y = int.tryParse(parts[0]);
+          final m = int.tryParse(parts[1]);
+          final d = int.tryParse(parts[2]);
+          if (d != null && m != null && y != null && m >= 1 && m <= 12 && d >= 1 && d <= 31 && y >= 1900) {
+            try {
+              return DateTime(y, m, d);
+            } catch (_) {}
+          }
+        } else {
+          final d = int.tryParse(parts[0]);
+          final m = int.tryParse(parts[1]);
+          final y = int.tryParse(parts[2]);
+          if (d != null && m != null && y != null && m >= 1 && m <= 12 && d >= 1 && d <= 31 && y >= 1900) {
+            try {
+              return DateTime(y, m, d);
+            } catch (_) {}
+          }
         }
       }
     }
@@ -1026,13 +1055,6 @@ class _RegisterAccountTypeScreenState
     );
   }
 
-  bool get _canGoBackFromHeader {
-    if (_selectedType == 'child') return true;
-    if (_selectedType == 'personal') return _currentPersonalStep != 'selection';
-    if (_selectedType == 'business') return true;
-    return false;
-  }
-
   void _handleChildBack() {
     if (_currentChildStep == 'password') {
       setState(() => _currentChildStep = 'mobile-verify');
@@ -1054,22 +1076,6 @@ class _RegisterAccountTypeScreenState
         _currentPersonalStep = 'selection';
         _step = 1;
       });
-    }
-  }
-
-  void _handlePersonalBack() {
-    if (_currentPersonalStep == 'password') {
-      setState(() => _currentPersonalStep = 'mobile-verify');
-    } else if (_currentPersonalStep == 'mobile-verify') {
-      if (_phoneOtpSent) {
-        setState(() => _phoneOtpSent = false);
-      } else {
-        setState(() => _currentPersonalStep = 'mail');
-      }
-    } else if (_currentPersonalStep == 'mail') {
-      setState(() => _currentPersonalStep = 'profile');
-    } else if (_currentPersonalStep == 'profile') {
-      setState(() => _currentPersonalStep = 'selection');
     }
   }
 
@@ -1099,25 +1105,11 @@ class _RegisterAccountTypeScreenState
         _businessFlow = 'primary';
       });
     } else if (_currentBusinessStep == 'details') {
-      if (_businessFlow == 'primary') {
-        setState(() => _businessFlow = 'secondary');
-      } else {
-        setState(() {
-          _selectedType = 'personal';
-          _currentPersonalStep = 'selection';
-          _step = 1;
-        });
-      }
-    }
-  }
-
-  void _handleTopBack() {
-    if (_selectedType == 'child') {
-      _handleChildBack();
-    } else if (_selectedType == 'personal') {
-      _handlePersonalBack();
-    } else if (_selectedType == 'business') {
-      _handleBusinessBack();
+      setState(() {
+        _selectedType = 'personal';
+        _currentPersonalStep = 'selection';
+        _step = 1;
+      });
     }
   }
 
@@ -1135,35 +1127,8 @@ class _RegisterAccountTypeScreenState
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Exact BNX Mail Dove-over-Envelope Logo + optional Back Button
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 50),
-            child: SizedBox(
-              width: double.infinity,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  if (_canGoBackFromHeader)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: IconButton(
-                        tooltip: 'Back',
-                        icon: const Icon(
-                          Icons.arrow_back_ios_rounded,
-                          color: Color(0xFF0F172A),
-                          size: 18,
-                        ),
-                        onPressed: _handleTopBack,
-                      ),
-                    ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 40),
-                    child: BnxMailLogo(size: 50),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          // Exact BNX Mail Dove-over-Envelope Logo
+          const Center(child: BnxMailLogo(size: 50)),
           const SizedBox(height: 16),
           // Title
           const Text(
@@ -1246,6 +1211,8 @@ class _RegisterAccountTypeScreenState
     String? primaryLabel,
     VoidCallback? onPrimary,
     bool isLoading = false,
+    String? loadingLabel,
+    bool showArrow = false,
   }) {
     return SizedBox(
       width: double.infinity,
@@ -1266,7 +1233,7 @@ class _RegisterAccountTypeScreenState
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF475569),
+                color: Color(0xFF0F172A),
               ),
             ),
           ),
@@ -1276,7 +1243,7 @@ class _RegisterAccountTypeScreenState
                 gradient: isLoading
                     ? BnxAuthPalette.softDisabledGradient
                     : BnxAuthPalette.primaryGradient,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 boxShadow: isLoading
                     ? []
                     : [
@@ -1290,41 +1257,65 @@ class _RegisterAccountTypeScreenState
               ),
               child: Material(
                 color: Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   onTap: isLoading ? null : onPrimary,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 13,
+                      horizontal: 22,
+                      vertical: 12,
                     ),
                     child: isLoading
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              if (loadingLabel != null) ...[
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    loadingLabel,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           )
                         : Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                primaryLabel,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
+                              Flexible(
+                                child: Text(
+                                  primaryLabel,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
                                 ),
                               ),
-                              const SizedBox(width: 6),
-                              const Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 16,
-                                color: Colors.white,
-                              ),
+                              if (showArrow) ...[
+                                const SizedBox(width: 6),
+                                const Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 16,
+                                  color: Colors.white,
+                                ),
+                              ],
                             ],
                           ),
                   ),
@@ -1472,6 +1463,26 @@ class _RegisterAccountTypeScreenState
           ),
         ),
         const SizedBox(height: 24),
+        if (_childBannerError != null) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: BnxAuthPalette.errorBg,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: BnxAuthPalette.errorBorder),
+            ),
+            child: Text(
+              _childBannerError!,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFFB91C1C),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+        ],
         if (!isMobile)
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1545,7 +1556,7 @@ class _RegisterAccountTypeScreenState
         _buildSimpleInput(
           label: 'Date of Birth',
           controller: _dobController,
-          hintText: 'dd/mm/yyyy',
+          hintText: 'dd-mm-yyyy',
           errorText: _dobError,
           keyboardType: TextInputType.datetime,
           inputFormatters: [DobSlashInputFormatter()],
@@ -1619,10 +1630,10 @@ class _RegisterAccountTypeScreenState
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                   decoration: BoxDecoration(
-                    color: isSelected ? const Color(0xFFE0E7FF) : const Color(0xFFEEF2FF),
+                    color: isSelected ? const Color(0xFFE0E7FF) : const Color(0xFFF3F4F6),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: isSelected ? const Color(0xFF4F46E5) : const Color(0xFFE0E7FF),
+                      color: isSelected ? const Color(0xFF4F46E5) : Colors.transparent,
                     ),
                   ),
                   child: Text(
@@ -1766,6 +1777,16 @@ class _RegisterAccountTypeScreenState
     );
   }
 
+  Future<void> _openCountryPickerDialog() async {
+    final selected = await showDialog<CountryOption>(
+      context: context,
+      builder: (ctx) => _CountryPickerDialog(selectedCountry: _selectedCountry),
+    );
+    if (selected != null && mounted) {
+      setState(() => _selectedCountry = selected);
+    }
+  }
+
   Widget _buildPersonalMobileVerifyStep(bool isMobile) {
     if (!_phoneOtpSent) {
       // Step 4A: Phone Number entry
@@ -1816,48 +1837,11 @@ class _RegisterAccountTypeScreenState
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
             child: Row(
               children: [
-                PopupMenuButton<CountryOption>(
-                  tooltip: 'Select Country',
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: Color(0xFFE2E8F0)),
-                  ),
-                  color: Colors.white,
-                  elevation: 6,
-                  offset: const Offset(0, 40),
-                  onSelected: (val) {
-                    setState(() => _selectedCountry = val);
-                  },
-                  itemBuilder: (context) {
-                    return _countryOptions.map((c) {
-                      final isSelected = c.name == _selectedCountry.name;
-                      return PopupMenuItem<CountryOption>(
-                        value: c,
-                        height: 40,
-                        child: Row(
-                          children: [
-                            Text(c.flag, style: const TextStyle(fontSize: 16)),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                '${c.name} (${c.code})',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                                  color: isSelected ? const Color(0xFF4F46E5) : const Color(0xFF0F172A),
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (isSelected)
-                              const Icon(Icons.check, size: 16, color: Color(0xFF4F46E5)),
-                          ],
-                        ),
-                      );
-                    }).toList();
-                  },
+                InkWell(
+                  onTap: _openCountryPickerDialog,
+                  borderRadius: BorderRadius.circular(8),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -2098,6 +2082,26 @@ class _RegisterAccountTypeScreenState
           ),
         ),
         const SizedBox(height: 24),
+        if (_childBannerError != null) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: BnxAuthPalette.errorBg,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: BnxAuthPalette.errorBorder),
+            ),
+            child: Text(
+              _childBannerError!,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFFB91C1C),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+        ],
         if (!isMobile)
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2171,7 +2175,7 @@ class _RegisterAccountTypeScreenState
         _buildSimpleInput(
           label: "Child's Date of Birth",
           controller: _childDobController,
-          hintText: 'dd/mm/yyyy',
+          hintText: 'dd-mm-yyyy',
           errorText: _childDobError,
           keyboardType: TextInputType.datetime,
           inputFormatters: [DobSlashInputFormatter()],
@@ -2184,8 +2188,11 @@ class _RegisterAccountTypeScreenState
             onPressed: _pickChildDob,
           ),
           onChanged: (v) {
-            if (_childDobError != null) {
-              setState(() => _childDobError = null);
+            if (_childDobError != null || _childBannerError != null) {
+              setState(() {
+                _childDobError = null;
+                _childBannerError = null;
+              });
             }
           },
         ),
@@ -2429,10 +2436,11 @@ class _RegisterAccountTypeScreenState
     );
     if (picked != null) {
       final formatted =
-          "${picked.day.toString().padLeft(2, '0')}/${picked.month.toString().padLeft(2, '0')}/${picked.year}";
+          "${picked.day.toString().padLeft(2, '0')}-${picked.month.toString().padLeft(2, '0')}-${picked.year}";
       setState(() {
         _childDobController.text = formatted;
         _childDobError = null;
+        _childBannerError = null;
       });
     }
   }
@@ -2445,6 +2453,7 @@ class _RegisterAccountTypeScreenState
     setState(() {
       _childFirstNameError = validatePersonName(fName, 'First Name');
       _childLastNameError = validatePersonName(lName, 'Last Name');
+      _childBannerError = null;
 
       if (dob.isEmpty) {
         _childDobError = 'Date of Birth is required';
@@ -2452,17 +2461,25 @@ class _RegisterAccountTypeScreenState
         final dobErr = validateDob(dob);
         if (dobErr != null) {
           _childDobError = dobErr;
-        } else if (calculateAge(dob) >= 18) {
-          _childDobError = 'Child account is only for users under 18';
         } else {
-          _childDobError = null;
+          final age = calculateAge(dob);
+          if (age < 5) {
+            _childDobError = null;
+            _childBannerError =
+                'Child must be at least 5 years old to create an account.';
+          } else if (age >= 18) {
+            _childDobError = 'Child account is only for users under 18';
+          } else {
+            _childDobError = null;
+          }
         }
       }
     });
 
     if (_childFirstNameError == null &&
         _childLastNameError == null &&
-        _childDobError == null) {
+        _childDobError == null &&
+        _childBannerError == null) {
       setState(() {
         _currentChildStep = 'parent-email';
         _childStep = 2;
@@ -2629,10 +2646,10 @@ class _RegisterAccountTypeScreenState
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                   decoration: BoxDecoration(
-                    color: isSelected ? const Color(0xFFE0E7FF) : const Color(0xFFEEF2FF),
+                    color: isSelected ? const Color(0xFFE0E7FF) : const Color(0xFFF3F4F6),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: isSelected ? const Color(0xFF4F46E5) : const Color(0xFFE0E7FF),
+                      color: isSelected ? const Color(0xFF4F46E5) : Colors.transparent,
                     ),
                   ),
                   child: Text(
@@ -2890,7 +2907,7 @@ class _RegisterAccountTypeScreenState
     );
     if (picked != null) {
       final formatted =
-          "${picked.day.toString().padLeft(2, '0')}/${picked.month.toString().padLeft(2, '0')}/${picked.year}";
+          "${picked.day.toString().padLeft(2, '0')}-${picked.month.toString().padLeft(2, '0')}-${picked.year}";
       setState(() {
         _dobController.text = formatted;
         _dobError = null;
@@ -3254,16 +3271,18 @@ class _RegisterAccountTypeScreenState
               ),
             ),
             const SizedBox(width: 8),
-            GestureDetector(
-              onTap: () {
-                setState(() => _showPassword = !_showPassword);
-              },
-              child: const Text(
-                'Show password',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Color(0xFF334155),
-                  fontWeight: FontWeight.w500,
+            Flexible(
+              child: GestureDetector(
+                onTap: () {
+                  setState(() => _showPassword = !_showPassword);
+                },
+                child: const Text(
+                  'Show password',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF334155),
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ),
@@ -3274,6 +3293,7 @@ class _RegisterAccountTypeScreenState
         _buildStepFooter(
           onBack: () {
             setState(() {
+              _phoneOtpSent = false;
               if (_selectedType == 'child') {
                 _currentChildStep = 'mobile-verify';
               } else if (_selectedType == 'business') {
@@ -3286,6 +3306,7 @@ class _RegisterAccountTypeScreenState
           primaryLabel: 'Create Account',
           onPrimary: _registerAndCreateAccount,
           isLoading: _isRegistering,
+          showArrow: true,
         ),
       ],
     );
@@ -3411,7 +3432,7 @@ class _RegisterAccountTypeScreenState
         ),
       );
 
-      context.go('/login');
+      context.go('/login', extra: {'prefillEmail': '$uName@bnxmail.com'});
     } catch (e) {
       if (!mounted) return;
       setState(() => _isRegistering = false);
@@ -6389,7 +6410,7 @@ class DobSlashInputFormatter extends TextInputFormatter {
 
     for (int i = 0; i < digitsOnly.length && i < 8; i++) {
       if (i == 2 || i == 4) {
-        buffer.write('/');
+        buffer.write('-');
       }
       buffer.write(digitsOnly[i]);
     }
@@ -6409,16 +6430,193 @@ class CountryOption {
   const CountryOption({required this.flag, required this.code, required this.name});
 }
 
+class _CountryPickerDialog extends StatefulWidget {
+  final CountryOption selectedCountry;
+
+  const _CountryPickerDialog({required this.selectedCountry});
+
+  @override
+  State<_CountryPickerDialog> createState() => _CountryPickerDialogState();
+}
+
+class _CountryPickerDialogState extends State<_CountryPickerDialog> {
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _searchController.text.trim().toLowerCase();
+    final filtered = _countryOptions.where((c) {
+      if (query.isEmpty) return true;
+      return c.name.toLowerCase().contains(query) ||
+          c.code.toLowerCase().contains(query);
+    }).toList();
+
+    final maxDialogHeight =
+        (MediaQuery.sizeOf(context).height * 0.6).clamp(220.0, 380.0);
+
+    return Dialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Color(0xFFE2E8F0)),
+      ),
+      child: SizedBox(
+        width: 340,
+        height: maxDialogHeight,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (_) => setState(() {}),
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    color: Color(0xFF0F172A),
+                  ),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    hintText: 'search',
+                    hintStyle: TextStyle(
+                      fontSize: 13.5,
+                      color: Color(0xFF94A3B8),
+                    ),
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      size: 18,
+                      color: Color(0xFF64748B),
+                    ),
+                    border: InputBorder.none,
+                    contentPadding: EdgeInsets.symmetric(vertical: 10),
+                  ),
+                ),
+              ),
+            ),
+            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+            Expanded(
+              child: filtered.isEmpty
+                  ? const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Text(
+                          'No countries found',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: filtered.length,
+                      itemBuilder: (_, index) {
+                        final c = filtered[index];
+                        final isSelected = c.name == widget.selectedCountry.name &&
+                            c.code == widget.selectedCountry.code;
+                        return InkWell(
+                          onTap: () => Navigator.pop(context, c),
+                          child: Container(
+                            color: isSelected
+                                ? const Color(0xFFF1F5F9)
+                                : Colors.transparent,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                Text(
+                                  c.flag,
+                                  style: const TextStyle(fontSize: 16),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    '${c.name} ${c.code}',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                      color: const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 const List<CountryOption> _countryOptions = [
-  CountryOption(flag: '🇺🇸', code: '+1', name: 'United States'),
-  CountryOption(flag: '🇮🇳', code: '+91', name: 'India'),
-  CountryOption(flag: '🇬🇧', code: '+44', name: 'United Kingdom'),
-  CountryOption(flag: '🇨🇦', code: '+1', name: 'Canada'),
+  CountryOption(flag: '🇦🇫', code: '+93', name: 'Afghanistan'),
   CountryOption(flag: '🇦🇺', code: '+61', name: 'Australia'),
-  CountryOption(flag: '🇩🇪', code: '+49', name: 'Germany'),
+  CountryOption(flag: '🇦🇹', code: '+43', name: 'Austria'),
+  CountryOption(flag: '🇧🇩', code: '+880', name: 'Bangladesh'),
+  CountryOption(flag: '🇧🇪', code: '+32', name: 'Belgium'),
+  CountryOption(flag: '🇧🇷', code: '+55', name: 'Brazil'),
+  CountryOption(flag: '🇨🇦', code: '+1', name: 'Canada'),
+  CountryOption(flag: '🇨🇳', code: '+86', name: 'China'),
+  CountryOption(flag: '🇩🇰', code: '+45', name: 'Denmark'),
+  CountryOption(flag: '🇪🇬', code: '+20', name: 'Egypt'),
+  CountryOption(flag: '🇫🇮', code: '+358', name: 'Finland'),
   CountryOption(flag: '🇫🇷', code: '+33', name: 'France'),
+  CountryOption(flag: '🇩🇪', code: '+49', name: 'Germany'),
+  CountryOption(flag: '🇮🇳', code: '+91', name: 'India'),
+  CountryOption(flag: '🇮🇩', code: '+62', name: 'Indonesia'),
+  CountryOption(flag: '🇮🇪', code: '+353', name: 'Ireland'),
+  CountryOption(flag: '🇮🇱', code: '+972', name: 'Israel'),
+  CountryOption(flag: '🇮🇹', code: '+39', name: 'Italy'),
+  CountryOption(flag: '🇯🇵', code: '+81', name: 'Japan'),
+  CountryOption(flag: '🇰🇪', code: '+254', name: 'Kenya'),
+  CountryOption(flag: '🇲🇾', code: '+60', name: 'Malaysia'),
+  CountryOption(flag: '🇲🇽', code: '+52', name: 'Mexico'),
+  CountryOption(flag: '🇳🇱', code: '+31', name: 'Netherlands'),
+  CountryOption(flag: '🇳🇿', code: '+64', name: 'New Zealand'),
+  CountryOption(flag: '🇳🇬', code: '+234', name: 'Nigeria'),
+  CountryOption(flag: '🇳🇴', code: '+47', name: 'Norway'),
+  CountryOption(flag: '🇵🇰', code: '+92', name: 'Pakistan'),
+  CountryOption(flag: '🇵🇭', code: '+63', name: 'Philippines'),
+  CountryOption(flag: '🇵🇱', code: '+48', name: 'Poland'),
+  CountryOption(flag: '🇵🇹', code: '+351', name: 'Portugal'),
+  CountryOption(flag: '🇶🇦', code: '+974', name: 'Qatar'),
+  CountryOption(flag: '🇷🇺', code: '+7', name: 'Russia'),
+  CountryOption(flag: '🇸🇦', code: '+966', name: 'Saudi Arabia'),
   CountryOption(flag: '🇸🇬', code: '+65', name: 'Singapore'),
+  CountryOption(flag: '🇿🇦', code: '+27', name: 'South Africa'),
+  CountryOption(flag: '🇰🇷', code: '+82', name: 'South Korea'),
+  CountryOption(flag: '🇪🇸', code: '+34', name: 'Spain'),
+  CountryOption(flag: '🇱🇰', code: '+94', name: 'Sri Lanka'),
+  CountryOption(flag: '🇸🇪', code: '+46', name: 'Sweden'),
+  CountryOption(flag: '🇨🇭', code: '+41', name: 'Switzerland'),
+  CountryOption(flag: '🇹🇭', code: '+66', name: 'Thailand'),
+  CountryOption(flag: '🇹🇷', code: '+90', name: 'Turkey'),
+  CountryOption(flag: '🇺🇦', code: '+380', name: 'Ukraine'),
   CountryOption(flag: '🇦🇪', code: '+971', name: 'United Arab Emirates'),
+  CountryOption(flag: '🇬🇧', code: '+44', name: 'United Kingdom'),
+  CountryOption(flag: '🇺🇸', code: '+1', name: 'United States'),
+  CountryOption(flag: '🇻🇳', code: '+84', name: 'Vietnam'),
 ];
 
 class _ChoiceCard extends StatefulWidget {

@@ -217,7 +217,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   void _openRegister(BuildContext context) {
     final router = GoRouter.maybeOf(context);
     if (router != null) {
-      router.go('/register');
+      router.go('/signup/selection');
     }
   }
 

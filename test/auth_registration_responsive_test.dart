@@ -208,4 +208,89 @@ void main() {
     expect(find.byType(BnxFloatingToast), findsOneWidget);
     expect(find.byType(BnxAuthGradientButton), findsOneWidget);
   });
+
+  testWidgets('Registration page navigation and searchable country picker work cleanly without overflow', (tester) async {
+    await pumpAndVerifyNoOverflow(
+      tester,
+      const RegisterAccountTypeScreen(initialStep: 'selection'),
+      size: const Size(1200, 800),
+      platform: TargetPlatform.windows,
+    );
+
+    // Selection -> Personal Details -> Back -> Selection
+    await tester.tap(find.text('For myself'));
+    await tester.pumpAndSettle();
+    expect(find.text('Personal Details'), findsOneWidget);
+    expect(find.text('dd-mm-yyyy'), findsOneWidget);
+
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Who is this account for?'), findsOneWidget);
+
+    // Selection -> Child Details -> Back -> Selection
+    await tester.tap(find.text('For my child'));
+    await tester.pumpAndSettle();
+    expect(find.text('Child Details'), findsOneWidget);
+
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Who is this account for?'), findsOneWidget);
+
+    // Selection -> Business Details -> Back -> Selection
+    await tester.tap(find.text('For business'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter business details'), findsOneWidget);
+
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Who is this account for?'), findsOneWidget);
+
+    // Mobile Verify searchable country picker
+    await pumpAndVerifyNoOverflow(
+      tester,
+      const RegisterAccountTypeScreen(initialStep: 'mobile-verify'),
+      size: const Size(360, 740),
+      platform: TargetPlatform.android,
+    );
+
+    await tester.tap(find.byIcon(Icons.arrow_drop_down));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.search_rounded), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).last, 'Ukraine');
+    await tester.pumpAndSettle();
+    expect(find.text('Ukraine +380'), findsOneWidget);
+
+    await tester.tap(find.text('Ukraine +380'));
+    await tester.pumpAndSettle();
+    expect(find.text('+380'), findsOneWidget);
+  });
+
+  testWidgets('Child Details enforces minimum age 5 rule with banner and allows valid age 5-17', (tester) async {
+    await pumpAndVerifyNoOverflow(
+      tester,
+      const RegisterAccountTypeScreen(initialStep: 'child-details'),
+      size: const Size(1200, 800),
+      platform: TargetPlatform.windows,
+    );
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'ravi');
+    await tester.enterText(fields.at(1), 'ravi');
+    await tester.enterText(fields.at(2), '11-12-2026');
+    await tester.tap(find.text('Next Step'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Child must be at least 5 years old to create an account.'),
+      findsOneWidget,
+    );
+    expect(find.text('Child Details'), findsOneWidget);
+
+    await tester.enterText(fields.at(2), '01-01-2015');
+    await tester.tap(find.text('Next Step'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Parent Verification'), findsOneWidget);
+  });
 }
