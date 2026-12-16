@@ -1185,15 +1185,18 @@ class DashboardShell extends ConsumerWidget {
                       shape: BoxShape.circle,
                     ),
                     alignment: Alignment.center,
-                    child: Image.asset(
-                      'assets/bit_tool_logo.png',
-                      width: isSuperCompact ? 18 : 20,
-                      height: isSuperCompact ? 18 : 20,
-                      fit: BoxFit.contain,
-                      errorBuilder: (context, error, stackTrace) => const Icon(
-                        Icons.tune_rounded,
-                        color: Color(0xFF195BAC),
-                        size: 18,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.asset(
+                        'assets/final_bit_tool.png',
+                        width: isSuperCompact ? 18 : 20,
+                        height: isSuperCompact ? 18 : 20,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stackTrace) => const Icon(
+                          Icons.tune_rounded,
+                          color: Color(0xFF195BAC),
+                          size: 18,
+                        ),
                       ),
                     ),
                   ),
@@ -1598,14 +1601,14 @@ class DashboardShell extends ConsumerWidget {
             ),
             _buildBetaAppItem(
               name: 'Bit-Tool',
-              imageAsset: 'assets/bit_tool_logo.png',
+              imageAsset: 'assets/final_bit_tool.png',
               fallbackIcon: Icons.tune_rounded,
               color: const Color(0xFF2563EB),
               isDark: isDark,
             ),
             _buildBetaAppItem(
               name: 'B2Auth',
-              customIcon: _buildB2AuthIcon(isDark),
+              imageAsset: 'assets/final_b2auth.png',
               fallbackIcon: Icons.shield_outlined,
               color: isDark ? Colors.white70 : const Color(0xFF1E293B),
               isDark: isDark,
@@ -1683,7 +1686,7 @@ class DashboardShell extends ConsumerWidget {
             ),
             _buildBetaAppItem(
               name: 'Bit-Tool',
-              imageAsset: 'assets/bit_tool_logo.png',
+              imageAsset: 'assets/final_bit_tool.png',
               fallbackIcon: Icons.tune_rounded,
               color: const Color(0xFF2563EB),
               isDark: isDark,
@@ -1691,7 +1694,7 @@ class DashboardShell extends ConsumerWidget {
             ),
             _buildBetaAppItem(
               name: 'B2Auth',
-              customIcon: _buildB2AuthIcon(isDark),
+              imageAsset: 'assets/final_b2auth.png',
               fallbackIcon: Icons.shield_outlined,
               color: isDark ? Colors.white70 : const Color(0xFF1E293B),
               isDark: isDark,
@@ -1793,24 +1796,6 @@ class DashboardShell extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 16),
-      ],
-    );
-  }
-
-  Widget _buildB2AuthIcon(bool isDark) {
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Icon(
-          Icons.shield_outlined,
-          size: 32,
-          color: isDark ? Colors.white70 : const Color(0xFF1E293B),
-        ),
-        Icon(
-          Icons.fingerprint_rounded,
-          size: 16,
-          color: isDark ? Colors.white70 : const Color(0xFF1E293B),
-        ),
       ],
     );
   }

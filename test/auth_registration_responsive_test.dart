@@ -293,4 +293,50 @@ void main() {
 
     expect(find.text('Parent Verification'), findsOneWidget);
   });
+
+  testWidgets('Business Primary -> Sole Proprietorship and Organization navigation works cleanly', (tester) async {
+    await pumpAndVerifyNoOverflow(
+      tester,
+      const RegisterAccountTypeScreen(initialStep: 'business-details'),
+      size: const Size(1200, 800),
+      platform: TargetPlatform.windows,
+    );
+
+    // Switch to Primary tab
+    await tester.tap(find.text('Primary'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sole Proprietorship'), findsOneWidget);
+    expect(find.text('Organization'), findsOneWidget);
+
+    // Sole Proprietorship -> Back
+    await tester.tap(find.text('Sole Proprietorship'));
+    await tester.pumpAndSettle();
+    expect(find.text('Business Verification'), findsOneWidget);
+    expect(find.text('Fetch GSTINs'), findsOneWidget);
+    expect(find.text('Verify Identity'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Back'));
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sole Proprietorship'), findsOneWidget);
+
+    // Organization -> Back
+    await tester.ensureVisible(find.text('Organization'));
+    await tester.tap(find.text('Organization'));
+    await tester.pumpAndSettle();
+    expect(find.text('CIN Number'), findsOneWidget);
+    expect(find.text('PAN Number'), findsOneWidget);
+    expect(find.text('Verify Identity'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Back'));
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Organization'), findsOneWidget);
+
+    // Back from Business details -> Selection
+    await tester.ensureVisible(find.text('Back'));
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Who is this account for?'), findsOneWidget);
+  });
 }

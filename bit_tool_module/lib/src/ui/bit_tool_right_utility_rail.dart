@@ -684,8 +684,10 @@ class _BitToolRightUtilityRailState
             ),
             _buildBaseAppTile(
               name: 'Bit-Tool',
-              iconWidget:
-                  _buildLogoImage('bit_tool_logo.png', width: 28, height: 28),
+              iconWidget: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: _buildLogoImage('final_bit_tool.png', width: 28, height: 28),
+              ),
               onTap: () => _toggleTool('calculator'),
             ),
             _buildBaseAppTile(
@@ -721,8 +723,10 @@ class _BitToolRightUtilityRailState
             ),
             _buildBaseAppTile(
               name: 'Bit-Tool',
-              iconWidget:
-                  _buildLogoImage('bit_tool_logo.png', width: 28, height: 28),
+              iconWidget: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: _buildLogoImage('final_bit_tool.png', width: 28, height: 28),
+              ),
               onTap: () => _toggleTool('calculator'),
             ),
           ];
@@ -1065,21 +1069,7 @@ class _BitToolRightUtilityRailState
   }
 
   Widget _buildB2AuthIcon() {
-    return const Stack(
-      alignment: Alignment.center,
-      children: [
-        Icon(
-          Icons.shield_outlined,
-          size: 30,
-          color: Color(0xFF1E293B),
-        ),
-        Icon(
-          Icons.fingerprint_rounded,
-          size: 14,
-          color: Color(0xFF1E293B),
-        ),
-      ],
-    );
+    return _buildLogoImage('final_b2auth.png', width: 28, height: 28);
   }
 
   Widget _buildRecentToolTile(String tool, {bool showCard = true}) {
@@ -1102,7 +1092,10 @@ class _BitToolRightUtilityRailState
     if (tool == 'bit_tool') {
       return _buildBaseAppTile(
         name: 'Bit-Tool',
-        iconWidget: _buildLogoImage('bit_tool_logo.png', width: 32, height: 32),
+        iconWidget: ClipRRect(
+          borderRadius: BorderRadius.circular(7),
+          child: _buildLogoImage('final_bit_tool.png', width: 32, height: 32),
+        ),
         onTap: () => _toggleTool('calculator'),
         showCard: showCard,
       );
@@ -1110,7 +1103,7 @@ class _BitToolRightUtilityRailState
     if (tool == 'b2auth') {
       return _buildBaseAppTile(
         name: 'B2Auth',
-        iconWidget: _buildB2AuthIcon(),
+        iconWidget: _buildLogoImage('final_b2auth.png', width: 32, height: 32),
         onTap: () => _launchWebUrl('https://b2auth.com'),
         showCard: showCard,
       );

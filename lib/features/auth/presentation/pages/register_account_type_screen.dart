@@ -1213,7 +1213,10 @@ class _RegisterAccountTypeScreenState
     bool isLoading = false,
     String? loadingLabel,
     bool showArrow = false,
+    bool primaryEnabled = true,
+    Color backColor = const Color(0xFF0F172A),
   }) {
+    final showActiveGradient = !isLoading && primaryEnabled;
     return SizedBox(
       width: double.infinity,
       child: Wrap(
@@ -1226,34 +1229,34 @@ class _RegisterAccountTypeScreenState
             onPressed: isLoading ? null : onBack,
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              foregroundColor: const Color(0xFF475569),
+              foregroundColor: backColor,
             ),
-            child: const Text(
+            child: Text(
               'Back',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF0F172A),
+                color: backColor,
               ),
             ),
           ),
           if (primaryLabel != null && onPrimary != null)
             DecoratedBox(
               decoration: BoxDecoration(
-                gradient: isLoading
-                    ? BnxAuthPalette.softDisabledGradient
-                    : BnxAuthPalette.primaryGradient,
+                gradient: showActiveGradient
+                    ? BnxAuthPalette.primaryGradient
+                    : BnxAuthPalette.softDisabledGradient,
                 borderRadius: BorderRadius.circular(10),
-                boxShadow: isLoading
-                    ? []
-                    : [
+                boxShadow: showActiveGradient
+                    ? [
                         BoxShadow(
                           color: BnxAuthPalette.gradientStart
                               .withValues(alpha: 0.22),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
                         ),
-                      ],
+                      ]
+                    : [],
               ),
               child: Material(
                 color: Colors.transparent,
@@ -3772,6 +3775,7 @@ class _RegisterAccountTypeScreenState
 
           _buildStepFooter(
             onBack: _handleBusinessBack,
+            backColor: const Color(0xFF4F46E5),
             primaryLabel: 'Next',
             onPrimary: _validateAndProceedBusinessSecondary,
           ),
@@ -3818,7 +3822,10 @@ class _RegisterAccountTypeScreenState
           ),
           const SizedBox(height: 28),
 
-          _buildStepFooter(onBack: _handleBusinessBack),
+          _buildStepFooter(
+            onBack: _handleBusinessBack,
+            backColor: const Color(0xFF4F46E5),
+          ),
         ],
       ],
     );
@@ -3833,9 +3840,11 @@ class _RegisterAccountTypeScreenState
       maxLength: 10,
       textCapitalization: TextCapitalization.characters,
       onChanged: (v) {
-        if (_panError != null) {
-          setState(() => _panError = null);
-        }
+        setState(() {
+          if (_panError != null) {
+            _panError = null;
+          }
+        });
       },
     );
 
@@ -3957,9 +3966,11 @@ class _RegisterAccountTypeScreenState
                   inputFormatters: _nameFormatters,
                   textCapitalization: TextCapitalization.words,
                   onChanged: (v) {
-                    if (_businessOwnerFirstNameError != null) {
-                      setState(() => _businessOwnerFirstNameError = null);
-                    }
+                    setState(() {
+                      if (_businessOwnerFirstNameError != null) {
+                        _businessOwnerFirstNameError = null;
+                      }
+                    });
                   },
                 ),
               ),
@@ -3974,9 +3985,11 @@ class _RegisterAccountTypeScreenState
                   inputFormatters: _nameFormatters,
                   textCapitalization: TextCapitalization.words,
                   onChanged: (v) {
-                    if (_businessOwnerLastNameError != null) {
-                      setState(() => _businessOwnerLastNameError = null);
-                    }
+                    setState(() {
+                      if (_businessOwnerLastNameError != null) {
+                        _businessOwnerLastNameError = null;
+                      }
+                    });
                   },
                 ),
               ),
@@ -4025,16 +4038,23 @@ class _RegisterAccountTypeScreenState
           inputFormatters: _businessNameFormatters,
           textCapitalization: TextCapitalization.words,
           onChanged: (v) {
-            if (_businessNameError != null) {
-              setState(() => _businessNameError = null);
-            }
+            setState(() {
+              if (_businessNameError != null) {
+                _businessNameError = null;
+              }
+            });
           },
         ),
         const SizedBox(height: 28),
 
         _buildStepFooter(
           onBack: _handleBusinessBack,
+          backColor: const Color(0xFF4F46E5),
           primaryLabel: 'Verify Identity',
+          primaryEnabled: _panController.text.trim().isNotEmpty &&
+              _businessOwnerFirstNameController.text.trim().isNotEmpty &&
+              _businessOwnerLastNameController.text.trim().isNotEmpty &&
+              _businessNameController.text.trim().isNotEmpty,
           onPrimary: _validateAndProceedSoleProprietorship,
         ),
       ],
@@ -4077,9 +4097,11 @@ class _RegisterAccountTypeScreenState
           maxLength: 21,
           textCapitalization: TextCapitalization.characters,
           onChanged: (v) {
-            if (_cinError != null) {
-              setState(() => _cinError = null);
-            }
+            setState(() {
+              if (_cinError != null) {
+                _cinError = null;
+              }
+            });
           },
         ),
         const SizedBox(height: 14),
@@ -4103,9 +4125,11 @@ class _RegisterAccountTypeScreenState
                   inputFormatters: _nameFormatters,
                   textCapitalization: TextCapitalization.words,
                   onChanged: (v) {
-                    if (_businessOwnerFirstNameError != null) {
-                      setState(() => _businessOwnerFirstNameError = null);
-                    }
+                    setState(() {
+                      if (_businessOwnerFirstNameError != null) {
+                        _businessOwnerFirstNameError = null;
+                      }
+                    });
                   },
                 ),
               ),
@@ -4120,9 +4144,11 @@ class _RegisterAccountTypeScreenState
                   inputFormatters: _nameFormatters,
                   textCapitalization: TextCapitalization.words,
                   onChanged: (v) {
-                    if (_businessOwnerLastNameError != null) {
-                      setState(() => _businessOwnerLastNameError = null);
-                    }
+                    setState(() {
+                      if (_businessOwnerLastNameError != null) {
+                        _businessOwnerLastNameError = null;
+                      }
+                    });
                   },
                 ),
               ),
@@ -4171,16 +4197,24 @@ class _RegisterAccountTypeScreenState
           inputFormatters: _businessNameFormatters,
           textCapitalization: TextCapitalization.words,
           onChanged: (v) {
-            if (_businessNameError != null) {
-              setState(() => _businessNameError = null);
-            }
+            setState(() {
+              if (_businessNameError != null) {
+                _businessNameError = null;
+              }
+            });
           },
         ),
         const SizedBox(height: 28),
 
         _buildStepFooter(
           onBack: _handleBusinessBack,
+          backColor: const Color(0xFF4F46E5),
           primaryLabel: 'Verify Identity',
+          primaryEnabled: _cinController.text.trim().isNotEmpty &&
+              _panController.text.trim().isNotEmpty &&
+              _businessOwnerFirstNameController.text.trim().isNotEmpty &&
+              _businessOwnerLastNameController.text.trim().isNotEmpty &&
+              _businessNameController.text.trim().isNotEmpty,
           onPrimary: _validateAndProceedOrganization,
         ),
       ],

@@ -1525,13 +1525,16 @@ class _SidebarState extends ConsumerState<Sidebar> {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       padding: const EdgeInsets.all(5),
-                      child: Image.asset(
-                        'assets/bit_tool_logo.png',
-                        fit: BoxFit.contain,
-                        errorBuilder: (c, e, s) => const Icon(
-                          Icons.tune_rounded,
-                          color: Color(0xFF195bac),
-                          size: 16,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(5),
+                        child: Image.asset(
+                          'assets/final_bit_tool.png',
+                          fit: BoxFit.contain,
+                          errorBuilder: (c, e, s) => const Icon(
+                            Icons.tune_rounded,
+                            color: Color(0xFF195bac),
+                            size: 16,
+                          ),
                         ),
                       ),
                     ),
@@ -1641,13 +1644,16 @@ class _SidebarState extends ConsumerState<Sidebar> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     padding: const EdgeInsets.all(5),
-                    child: Image.asset(
-                      'assets/bit_tool_logo.png',
-                      fit: BoxFit.contain,
-                      errorBuilder: (c, e, s) => const Icon(
-                        Icons.tune_rounded,
-                        color: Color(0xFF195bac),
-                        size: 16,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(5),
+                      child: Image.asset(
+                        'assets/final_bit_tool.png',
+                        fit: BoxFit.contain,
+                        errorBuilder: (c, e, s) => const Icon(
+                          Icons.tune_rounded,
+                          color: Color(0xFF195bac),
+                          size: 16,
+                        ),
                       ),
                     ),
                   ),
