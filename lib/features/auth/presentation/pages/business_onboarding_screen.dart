@@ -345,6 +345,22 @@ class _BusinessOnboardingScreenState
 
       await UserRepository.updateProfile(profilePayload, email: email);
 
+      // 1b. Call POST /api/business/onboard
+      try {
+        await UserRepository.onboardBusinessProfile(
+          businessType: _selectedBusinessType ?? 'Sole Proprietorship',
+          industry: _industryController.text.trim(),
+          companySize: _selectedCompanySize ?? '1-10',
+          businessWebsite: _websiteController.text.trim(),
+          businessAddress: _addressController.text.trim(),
+          timeZone: _selectedTimeZone,
+          language: _selectedLanguage,
+          acceptTerms: _acceptedTerms,
+        );
+      } catch (e) {
+        print('[BUSINESS ONBOARD API EXCEPTION] $e');
+      }
+
       // 2. Update Settings fields
       await UserRepository.updateSettings({
         'timeZone': _selectedTimeZone,

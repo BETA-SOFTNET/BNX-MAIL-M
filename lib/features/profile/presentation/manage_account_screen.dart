@@ -164,7 +164,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     }
   }
 
-  /// 5. Initiate Email Verification (GET /api/verification/initiate/{emailId})
+  /// 5. Initiate Email Verification (POST /api/verification/initiate/{emailId})
   Future<void> _initiateEmailVerification(
     dynamic emailId,
     String emailStr,
@@ -172,12 +172,18 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     if (_isVerifyingEmail) return;
     setState(() => _isVerifyingEmail = true);
     try {
-      final success = await UserRepository.initiateEmailVerification(emailId);
+      final res = await UserRepository.initiateEmailVerificationDetails(emailId);
+      final success = res != null && (res['success'] == true || res['error'] == null);
+      final data = res?['data'] as Map<String, dynamic>? ?? res;
+      final referenceId = data?['referenceId']?.toString();
+      if (referenceId != null && referenceId.isNotEmpty) {
+        await UserRepository.checkVerificationStatus(referenceId);
+      }
       if (mounted) {
         if (success) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Verification link sent to $emailStr. Please check your inbox.'),
+              content: Text('Verification initiated for $emailStr.'),
               backgroundColor: const Color(0xFF1E8E3E),
               behavior: SnackBarBehavior.floating,
             ),
@@ -205,6 +211,141 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     } finally {
       if (mounted) setState(() => _isVerifyingEmail = false);
     }
+  }
+
+  void _openPrimaryVerificationDialog(
+    dynamic emailId,
+    String emailStr,
+    bool isDark,
+  ) {
+    final panCtrl = TextEditingController();
+    final nameCtrl = TextEditingController();
+    final gstinCtrl = TextEditingController();
+    final refCtrl = TextEditingController();
+    bool isBusy = false;
+    String? statusMsg;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDlgState) {
+          return AlertDialog(
+            backgroundColor: isDark ? const Color(0xFF23262B) : Colors.white,
+            title: Text(
+              'Business Verification ($emailStr)',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: panCtrl,
+                    decoration: const InputDecoration(labelText: 'PAN Number'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(labelText: 'Legal / Owner Name'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: gstinCtrl,
+                    decoration: const InputDecoration(labelText: 'GSTIN (optional for PAN)'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: refCtrl,
+                    decoration: const InputDecoration(labelText: 'Reference ID (for status check)'),
+                  ),
+                  if (statusMsg != null) ...[
+                    const SizedBox(height: 10),
+                    Text(statusMsg!, style: const TextStyle(fontSize: 12, color: Color(0xFF1A73E8))),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isBusy
+                    ? null
+                    : () async {
+                        if (panCtrl.text.trim().isEmpty) return;
+                        setDlgState(() => isBusy = true);
+                        final gstins = await UserRepository.fetchAuthenticatedGstins(panCtrl.text);
+                        if (gstins.isNotEmpty) {
+                          gstinCtrl.text = gstins.first;
+                        }
+                        setDlgState(() {
+                          isBusy = false;
+                          statusMsg = gstins.isNotEmpty
+                              ? 'Fetched GSTIN: ${gstins.first}'
+                              : 'No GSTINs found for PAN.';
+                        });
+                      },
+                child: const Text('Fetch GSTINs'),
+              ),
+              TextButton(
+                onPressed: isBusy
+                    ? null
+                    : () async {
+                        if (refCtrl.text.trim().isEmpty) return;
+                        setDlgState(() => isBusy = true);
+                        final res = await UserRepository.checkVerificationStatus(refCtrl.text.trim());
+                        setDlgState(() {
+                          isBusy = false;
+                          statusMsg = 'Status: ${res?['data']?['status'] ?? res?['status'] ?? 'Checked'}';
+                        });
+                      },
+                child: const Text('Check Status'),
+              ),
+              TextButton(
+                onPressed: isBusy
+                    ? null
+                    : () async {
+                        setDlgState(() => isBusy = true);
+                        try {
+                          if (gstinCtrl.text.trim().isNotEmpty && panCtrl.text.trim().isEmpty) {
+                            await UserRepository.verifyGstAndPromotePrimary(
+                              emailId: emailId,
+                              gstin: gstinCtrl.text,
+                            );
+                          } else {
+                            await UserRepository.verifyPanAndPromotePrimary(
+                              emailId: emailId,
+                              pan: panCtrl.text,
+                              name: nameCtrl.text,
+                              gstin: gstinCtrl.text,
+                            );
+                          }
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Verification submitted & primary promotion requested.'),
+                              backgroundColor: Color(0xFF1E8E3E),
+                            ),
+                          );
+                        } catch (e) {
+                          setDlgState(() {
+                            isBusy = false;
+                            statusMsg = 'Error: $e';
+                          });
+                        }
+                      },
+                child: const Text('Verify & Promote'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   /// Open Change Password Dialog (POST /api/auth/change-password)
@@ -2531,6 +2672,27 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                                     ),
                                   OutlinedButton(
                                     onPressed: emailId != null
+                                        ? () => _openPrimaryVerificationDialog(
+                                              emailId,
+                                              emailStr,
+                                              isDark,
+                                            )
+                                        : null,
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: const Color(0xFF4F46E5),
+                                      side: const BorderSide(color: Color(0xFF4F46E5)),
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Verify PAN/GST',
+                                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                                    ),
+                                  ),
+                                  OutlinedButton(
+                                    onPressed: emailId != null
                                         ? () => _switchPrimaryEmail(emailId)
                                         : null,
                                     style: OutlinedButton.styleFrom(
@@ -4534,8 +4696,301 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             );
           }(),
         ),
+        const SizedBox(height: 24),
+        _buildBusinessDomainAndInvitesCard(account, isDark),
         const SizedBox(height: 40),
       ],
+    );
+  }
+
+  Widget _buildBusinessDomainAndInvitesCard(AccountModel account, bool isDark) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF24272B) : Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isDark ? const Color(0xFF3C4043) : const Color(0xFFE8EAED),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Business Domain & Team Invites',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: isDark ? Colors.white : const Color(0xFF202124),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Initialize/verify your organization domain or invite team members.',
+            style: TextStyle(
+              fontSize: 13,
+              color: isDark ? Colors.white60 : const Color(0xFF5F6368),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => _openDomainVerificationDialog(isDark),
+                icon: const Icon(Icons.dns_outlined, size: 17),
+                label: const Text('Domain Verification'),
+              ),
+              FilledButton.icon(
+                onPressed: () => _openInviteMemberDialog(isDark),
+                icon: const Icon(Icons.person_add_alt_1_outlined, size: 17),
+                label: const Text('Invite Member'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF1A73E8),
+                  foregroundColor: Colors.white,
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _openAcceptInviteDialog(isDark),
+                icon: const Icon(Icons.mark_email_read_outlined, size: 17),
+                label: const Text('Accept Invite'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openDomainVerificationDialog(bool isDark) {
+    final orgIdCtrl = TextEditingController(text: '1');
+    String? resultText;
+    bool isBusy = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDlgState) => AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF23262B) : Colors.white,
+          title: const Text('Business Domain Verification'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: orgIdCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Organization ID'),
+              ),
+              if (resultText != null) ...[
+                const SizedBox(height: 12),
+                Text(resultText!, style: const TextStyle(fontSize: 12)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: isBusy
+                  ? null
+                  : () async {
+                      final orgId = int.tryParse(orgIdCtrl.text.trim()) ?? 1;
+                      setDlgState(() => isBusy = true);
+                      try {
+                        final res = await UserRepository.initBusinessDomain(orgId);
+                        setDlgState(() {
+                          isBusy = false;
+                          resultText = 'Init OK: ${res['data'] ?? res['message']}';
+                        });
+                      } catch (e) {
+                        setDlgState(() {
+                          isBusy = false;
+                          resultText = 'Init Error: $e';
+                        });
+                      }
+                    },
+              child: const Text('Init Domain'),
+            ),
+            TextButton(
+              onPressed: isBusy
+                  ? null
+                  : () async {
+                      final orgId = int.tryParse(orgIdCtrl.text.trim()) ?? 1;
+                      setDlgState(() => isBusy = true);
+                      try {
+                        final res = await UserRepository.verifyBusinessDomain(orgId);
+                        setDlgState(() {
+                          isBusy = false;
+                          resultText = 'Verify OK: ${res['data'] ?? res['message']}';
+                        });
+                      } catch (e) {
+                        setDlgState(() {
+                          isBusy = false;
+                          resultText = 'Verify Error: $e';
+                        });
+                      }
+                    },
+              child: const Text('Verify Domain'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openInviteMemberDialog(bool isDark) {
+    final emailNameCtrl = TextEditingController();
+    final firstNameCtrl = TextEditingController();
+    final lastNameCtrl = TextEditingController();
+    final roleCtrl = TextEditingController(text: 'ROLE_USER');
+    bool isBusy = false;
+    String? msg;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDlgState) => AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF23262B) : Colors.white,
+          title: const Text('Invite Business Member'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: emailNameCtrl,
+                  decoration: const InputDecoration(labelText: 'Email Handle'),
+                ),
+                TextField(
+                  controller: firstNameCtrl,
+                  decoration: const InputDecoration(labelText: 'First Name'),
+                ),
+                TextField(
+                  controller: lastNameCtrl,
+                  decoration: const InputDecoration(labelText: 'Last Name'),
+                ),
+                TextField(
+                  controller: roleCtrl,
+                  decoration: const InputDecoration(labelText: 'Role (ROLE_USER / ORG_ADMIN)'),
+                ),
+                if (msg != null) ...[
+                  const SizedBox(height: 8),
+                  Text(msg!, style: const TextStyle(fontSize: 12)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isBusy
+                  ? null
+                  : () async {
+                      setDlgState(() => isBusy = true);
+                      try {
+                        final res = await UserRepository.inviteBusinessMember(
+                          emailName: emailNameCtrl.text,
+                          firstName: firstNameCtrl.text,
+                          lastName: lastNameCtrl.text,
+                          role: roleCtrl.text.trim().isEmpty
+                              ? 'ROLE_USER'
+                              : roleCtrl.text.trim(),
+                        );
+                        setDlgState(() {
+                          isBusy = false;
+                          msg = 'Invited: ${res['data']?['inviteEmail'] ?? res['message']}';
+                        });
+                      } catch (e) {
+                        setDlgState(() {
+                          isBusy = false;
+                          msg = 'Error: $e';
+                        });
+                      }
+                    },
+              child: const Text('Send Invite'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openAcceptInviteDialog(bool isDark) {
+    final tokenCtrl = TextEditingController();
+    final usernameCtrl = TextEditingController();
+    final passwordCtrl = TextEditingController();
+    bool isBusy = false;
+    String? msg;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDlgState) => AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF23262B) : Colors.white,
+          title: const Text('Accept Business Invite'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: tokenCtrl,
+                  decoration: const InputDecoration(labelText: 'Invite Token'),
+                ),
+                TextField(
+                  controller: usernameCtrl,
+                  decoration: const InputDecoration(labelText: 'Username'),
+                ),
+                TextField(
+                  controller: passwordCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'Password'),
+                ),
+                if (msg != null) ...[
+                  const SizedBox(height: 8),
+                  Text(msg!, style: const TextStyle(fontSize: 12)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isBusy
+                  ? null
+                  : () async {
+                      setDlgState(() => isBusy = true);
+                      try {
+                        final res = await UserRepository.acceptBusinessInvite(
+                          inviteToken: tokenCtrl.text,
+                          username: usernameCtrl.text,
+                          password: passwordCtrl.text,
+                        );
+                        setDlgState(() {
+                          isBusy = false;
+                          msg = 'Accepted: ${res['data']?['email'] ?? res['message']}';
+                        });
+                      } catch (e) {
+                        setDlgState(() {
+                          isBusy = false;
+                          msg = 'Error: $e';
+                        });
+                      }
+                    },
+              child: const Text('Accept'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

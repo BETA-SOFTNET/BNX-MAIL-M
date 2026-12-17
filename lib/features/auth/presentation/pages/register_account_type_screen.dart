@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../notifiers/auth_notifier.dart';
+import '../../../../core/network/token_service.dart';
 import '../../../../core/widgets/bnx_auth_widgets.dart';
 import '../../../../data/repositories/auth_repository.dart';
 import '../../../../data/account_provider.dart';
@@ -18,7 +19,8 @@ class RegisterAccountTypeScreen extends ConsumerStatefulWidget {
 }
 
 class _RegisterAccountTypeScreenState
-    extends ConsumerState<RegisterAccountTypeScreen> {
+    extends ConsumerState<RegisterAccountTypeScreen>
+    with SingleTickerProviderStateMixin {
   int _step = 1; // 1, 2, or 3
   int _personalStep = 1; // 1, 2, or 3 (for personal details split flow)
   int _childStep = 1; // 1 to 4 (for child multi-step flow)
@@ -38,10 +40,36 @@ class _RegisterAccountTypeScreenState
   String get _selectedCountryCode => _selectedCountry.code;
   final _otpController = TextEditingController();
   String? _otpError;
+  late final AnimationController _otpTimerController;
+
+  void _startOtpCountdown() {
+    _otpTimerController
+      ..stop()
+      ..value = 1.0
+      ..reverse(from: 1.0);
+  }
+
+  void _stopOtpCountdown() {
+    _otpTimerController.stop();
+  }
+
+  String _formatOtpSeconds(int seconds) {
+    final mins = (seconds ~/ 60).toString().padLeft(2, '0');
+    final secs = (seconds % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
 
   @override
   void initState() {
     super.initState();
+    _otpTimerController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 60),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.dismissed && mounted) {
+          setState(() {});
+        }
+      });
     _selectedCountry = _countryOptions.firstWhere(
       (c) => c.code == '+1' && c.name == 'United States',
       orElse: () => _countryOptions.first,
@@ -157,7 +185,6 @@ class _RegisterAccountTypeScreenState
   String? _phoneError;
   String? _businessSecondaryFirstNameError;
   String? _businessSecondaryLastNameError;
-  String? _businessIdError;
   String? _businessOwnerFirstNameError;
   String? _businessOwnerLastNameError;
   String? _panError;
@@ -206,7 +233,6 @@ class _RegisterAccountTypeScreenState
   final _businessNameController = TextEditingController();
   final _businessSecondaryFirstNameController = TextEditingController();
   final _businessSecondaryLastNameController = TextEditingController();
-  final _businessIdController = TextEditingController();
   final _businessOwnerFirstNameController = TextEditingController();
   final _businessOwnerLastNameController = TextEditingController();
   final _panController = TextEditingController();
@@ -264,7 +290,6 @@ class _RegisterAccountTypeScreenState
     _businessNameController.dispose();
     _businessSecondaryFirstNameController.dispose();
     _businessSecondaryLastNameController.dispose();
-    _businessIdController.dispose();
     _businessOwnerFirstNameController.dispose();
     _businessOwnerLastNameController.dispose();
     _panController.dispose();
@@ -285,6 +310,7 @@ class _RegisterAccountTypeScreenState
     _childRetypePasswordController.dispose();
     _parentEmailController.dispose();
     _parentOtpController.dispose();
+    _otpTimerController.dispose();
     _securityAnswerController.dispose();
     _emailHandleController.dispose();
     _otpController.dispose();
@@ -1681,7 +1707,9 @@ class _RegisterAccountTypeScreenState
                   controller: _usernameController,
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
-                    LengthLimitingTextInputFormatter(15),
+                    LengthLimitingTextInputFormatter(
+                      _isPrimaryOrganization ? 30 : 20,
+                    ),
                     TextInputFormatter.withFunction(
                       (oldValue, newValue) => newValue.copyWith(
                         text: newValue.text.toLowerCase(),
@@ -1689,7 +1717,7 @@ class _RegisterAccountTypeScreenState
                       ),
                     ),
                   ],
-                  maxLength: 15,
+                  maxLength: _isPrimaryOrganization ? 30 : 20,
                   buildCounter:
                       (
                         context, {
@@ -1703,10 +1731,12 @@ class _RegisterAccountTypeScreenState
                     }
                   },
                   style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     border: InputBorder.none,
-                    hintText: '6-15 characters (e.g. johndoe123)',
-                    hintStyle: TextStyle(fontSize: 14, color: Color(0xFF94A3B8)),
+                    hintText: _isPrimaryOrganization
+                        ? 'e.g. betasoftnet'
+                        : 'e.g. rahulkm123',
+                    hintStyle: const TextStyle(fontSize: 14, color: Color(0xFF94A3B8)),
                     isDense: true,
                     contentPadding: EdgeInsets.symmetric(vertical: 10),
                   ),
@@ -1743,14 +1773,16 @@ class _RegisterAccountTypeScreenState
                   _usernameError!,
                   style: const TextStyle(fontSize: 12, color: Color(0xFFEF4444)),
                 )
-              : const Row(
+              : Row(
                   children: [
-                    Icon(Icons.info_outline, size: 13, color: Color(0xFF64748B)),
-                    SizedBox(width: 4),
+                    const Icon(Icons.info_outline, size: 13, color: Color(0xFF64748B)),
+                    const SizedBox(width: 4),
                     Expanded(
                       child: Text(
-                        '6–15 characters (letters & numbers only)',
-                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                        _isPrimaryOrganization
+                            ? 'Derived from Company PAN name (e.g. betasoftnet)'
+                            : 'Minimum 7 letters and 3 numbers (e.g. rahulkm123)',
+                        style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                       ),
                     ),
                   ],
@@ -2022,41 +2054,78 @@ class _RegisterAccountTypeScreenState
                     ],
                   ),
                 ),
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 4,
-                  children: [
-                    InkWell(
-                      onTap: _resendMobileOtp,
-                      child: const Text(
-                        'Resend OTP',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF4F46E5),
+                AnimatedBuilder(
+                  animation: _otpTimerController,
+                  builder: (context, _) {
+                    final remainingSeconds = (_otpTimerController.value * 60).ceil();
+                    final isCounting = remainingSeconds > 0 && _otpTimerController.isAnimating;
+                    return Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        if (isCounting) ...[
+                          SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              value: _otpTimerController.value,
+                              strokeWidth: 2,
+                              backgroundColor: const Color(0xFFE2E8F0),
+                              valueColor: const AlwaysStoppedAnimation<Color>(
+                                Color(0xFF4F46E5),
+                              ),
+                            ),
+                          ),
+                          Text(
+                            'Resend in ${_formatOtpSeconds(remainingSeconds)}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF64748B),
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ] else
+                          InkWell(
+                            onTap: _isSendingMobileOtp ? null : _resendMobileOtp,
+                            child: Text(
+                              _isSendingMobileOtp ? 'Sending...' : 'Resend OTP',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF4F46E5),
+                              ),
+                            ),
+                          ),
+                        const Text('  ·  ', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                        InkWell(
+                          onTap: () {
+                            _stopOtpCountdown();
+                            setState(() => _phoneOtpSent = false);
+                          },
+                          child: const Text(
+                            'Change number',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF4F46E5),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                    const Text('  ·  ', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-                    InkWell(
-                      onTap: () => setState(() => _phoneOtpSent = false),
-                      child: const Text(
-                        'Change number',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF4F46E5),
-                        ),
-                      ),
-                    ),
-                  ],
+                      ],
+                    );
+                  },
                 ),
               ],
             ),
           ),
           const SizedBox(height: 32),
           _buildStepFooter(
-            onBack: () => setState(() => _phoneOtpSent = false),
+            onBack: () {
+              _stopOtpCountdown();
+              setState(() => _phoneOtpSent = false);
+            },
             primaryLabel: 'Verify OTP',
             onPrimary: _verifyMobileOtp,
             isLoading: _isVerifyingMobileOtp,
@@ -2697,7 +2766,9 @@ class _RegisterAccountTypeScreenState
                   controller: _childUsernameController,
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
-                    LengthLimitingTextInputFormatter(15),
+                    LengthLimitingTextInputFormatter(
+                      _isPrimaryOrganization ? 30 : 20,
+                    ),
                     TextInputFormatter.withFunction(
                       (oldValue, newValue) => newValue.copyWith(
                         text: newValue.text.toLowerCase(),
@@ -2705,7 +2776,7 @@ class _RegisterAccountTypeScreenState
                       ),
                     ),
                   ],
-                  maxLength: 15,
+                  maxLength: _isPrimaryOrganization ? 30 : 20,
                   buildCounter:
                       (
                         context, {
@@ -2719,10 +2790,12 @@ class _RegisterAccountTypeScreenState
                     }
                   },
                   style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     border: InputBorder.none,
-                    hintText: '6-15 characters (e.g. johndoe123)',
-                    hintStyle: TextStyle(fontSize: 14, color: Color(0xFF94A3B8)),
+                    hintText: _isPrimaryOrganization
+                        ? 'e.g. betasoftnet'
+                        : 'e.g. rahulkm123',
+                    hintStyle: const TextStyle(fontSize: 14, color: Color(0xFF94A3B8)),
                     isDense: true,
                     contentPadding: EdgeInsets.symmetric(vertical: 10),
                   ),
@@ -2765,7 +2838,7 @@ class _RegisterAccountTypeScreenState
                     SizedBox(width: 4),
                     Expanded(
                       child: Text(
-                        '6–15 characters (letters & numbers only)',
+                        'Minimum 7 letters and 3 numbers (e.g. rahulkm123)',
                         style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                       ),
                     ),
@@ -2786,19 +2859,7 @@ class _RegisterAccountTypeScreenState
     final uName = _childUsernameController.text.trim().toLowerCase();
     _childUsernameController.text = uName;
     setState(() {
-      if (uName.isEmpty) {
-        _childUsernameError = 'Username is required';
-      } else if (uName.length < 6) {
-        _childUsernameError = 'Username must be at least 6 characters';
-      } else if (uName.length > 15) {
-        _childUsernameError = 'Username cannot exceed 15 characters';
-      } else if (!RegExp(r'^[a-z]').hasMatch(uName)) {
-        _childUsernameError = 'Username must start with a lowercase letter';
-      } else if (!RegExp(r'^[a-z0-9]+$').hasMatch(uName)) {
-        _childUsernameError = 'Only lowercase letters and numbers are allowed';
-      } else {
-        _childUsernameError = null;
-      }
+      _childUsernameError = _validateHandleAgainstRules(uName, isPrimaryOrg: false);
     });
     if (_childUsernameError == null) {
       _usernameController.text = uName;
@@ -2918,10 +2979,100 @@ class _RegisterAccountTypeScreenState
     }
   }
 
-  List<String> _getDisplaySuggestions() {
-    if (_usernameSuggestions.isNotEmpty) {
-      return _usernameSuggestions;
+  static const Set<String> _reservedSystemHandles = {
+    'beta',
+    'admin',
+    'sales',
+    'support',
+    'test',
+    'test1',
+    'test2',
+    'test3',
+    'balajiravi',
+    'mrb',
+  };
+
+  bool get _isPrimaryOrganization =>
+      _selectedType == 'business' &&
+      _businessFlow == 'primary' &&
+      _businessPrimaryType == 'organization';
+
+  String _deriveOrganizationHandle(String rawName) {
+    var cleaned = rawName.toLowerCase().trim();
+    cleaned = cleaned.replaceAll(
+      RegExp(
+        r'\b(private\s+limited|pvt\.?\s*ltd\.?|limited|ltd\.?|llp|inc\.?|corp\.?|corporation|company|co\.?|opc)\b',
+        caseSensitive: false,
+      ),
+      ' ',
+    );
+    cleaned = cleaned.replaceAll(RegExp(r'[^a-z0-9]'), '');
+    if (cleaned.isEmpty || _reservedSystemHandles.contains(cleaned)) {
+      return 'companyorg';
     }
+    if (cleaned.length < 6) {
+      cleaned = '${cleaned}org';
+    }
+    return cleaned;
+  }
+
+  String? _validateHandleAgainstRules(
+    String uName, {
+    required bool isPrimaryOrg,
+  }) {
+    if (uName.isEmpty) {
+      return 'Username is required';
+    }
+    if (_reservedSystemHandles.contains(uName)) {
+      return 'This email handle is reserved and cannot be used';
+    }
+    if (!RegExp(r'^[a-z]').hasMatch(uName)) {
+      return 'Username must start with a lowercase letter';
+    }
+    if (!RegExp(r'^[a-z0-9]+$').hasMatch(uName)) {
+      return 'Only lowercase letters and numbers are allowed';
+    }
+    if (isPrimaryOrg) {
+      if (uName.length < 6) {
+        return 'Organization handle must be at least 6 characters';
+      }
+      if (uName.length > 30) {
+        return 'Organization handle cannot exceed 30 characters';
+      }
+      return null;
+    }
+    // Standard Rule (All IDs except Primary Organization): min 7 letters & 3 numbers
+    final letterCount = RegExp(r'[a-z]').allMatches(uName).length;
+    final digitCount = RegExp(r'[0-9]').allMatches(uName).length;
+    if (letterCount < 7 || digitCount < 3) {
+      return 'Must contain at least 7 letters and 3 numbers (e.g. rahulkm123)';
+    }
+    if (uName.length > 20) {
+      return 'Username cannot exceed 20 characters';
+    }
+    return null;
+  }
+
+  List<String> _getDisplaySuggestions() {
+    if (_isPrimaryOrganization) {
+      final orgHandle = _deriveOrganizationHandle(_businessNameController.text);
+      return [
+        orgHandle,
+        '${orgHandle}hq',
+        '${orgHandle}mail',
+      ].where((s) => !_reservedSystemHandles.contains(s)).toList();
+    }
+
+    if (_usernameSuggestions.isNotEmpty) {
+      final validApi = _usernameSuggestions.where((s) {
+        final clean = s.trim().toLowerCase();
+        return _validateHandleAgainstRules(clean, isPrimaryOrg: false) == null;
+      }).toList();
+      if (validApi.isNotEmpty) {
+        return validApi;
+      }
+    }
+
     if (_selectedType == 'business') {
       final fName = (_businessFlow == 'primary'
               ? _businessOwnerFirstNameController.text
@@ -2929,32 +3080,52 @@ class _RegisterAccountTypeScreenState
           .trim()
           .toLowerCase()
           .replaceAll(RegExp(r'[^a-z]'), '');
+      final lName = (_businessFlow == 'primary'
+              ? _businessOwnerLastNameController.text
+              : _businessSecondaryLastNameController.text)
+          .trim()
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z]'), '');
       final bName = _businessNameController.text
           .trim()
           .toLowerCase()
           .replaceAll(RegExp(r'[^a-z]'), '');
-      final base1 = bName.isNotEmpty ? (bName.length > 7 ? bName.substring(0, 7) : bName) : 'corp';
-      final base2 = fName.isNotEmpty ? (fName.length > 5 ? fName.substring(0, 5) : fName) : 'biz';
+
+      var letters1 = (bName + fName).replaceAll(RegExp(r'[^a-z]'), '');
+      if (letters1.length < 7) {
+        letters1 = '${letters1}company';
+      }
+      letters1 = letters1.substring(0, letters1.length > 9 ? 9 : letters1.length);
+
+      var letters2 = (fName + lName + bName).replaceAll(RegExp(r'[^a-z]'), '');
+      if (letters2.length < 7) {
+        letters2 = '${letters2}business';
+      }
+      letters2 = letters2.substring(0, letters2.length > 9 ? 9 : letters2.length);
+
       return [
-        '${base1}123',
-        '${base2}001',
-        '${base1}team',
+        '${letters1}123',
+        '${letters2}001',
+        '${letters1}007',
       ];
     }
+
     final fName = _firstNameController.text.trim().toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
     final lName = _lastNameController.text.trim().toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
-    final baseFirst = fName.isNotEmpty ? fName : 'ravi';
-    final baseLast = lName.isNotEmpty ? lName : 'rave';
+    final baseFirst = fName.isNotEmpty ? fName : 'rahul';
+    final baseLast = lName.isNotEmpty ? lName : 'kumar';
 
-    final p1 = baseFirst.length >= 4 ? baseFirst.substring(0, 4) : baseFirst.padRight(4, 'a');
-    final p2 = baseLast.length >= 3 ? baseLast.substring(0, 3) : baseLast.padRight(3, 'b');
+    var combined = '$baseFirst$baseLast';
+    if (combined.length < 7) {
+      combined = combined.padRight(7, 'x');
+    }
+    final letters = combined.substring(0, combined.length > 9 ? 9 : combined.length);
 
-    // Exactly 7 letters + 3 digits = 10 chars (per BNX Handle Rule)
-    final s1 = '$p1${p2}001';
-    final s2 = '$p1${p2}002';
-    final s3 = '$p1${p2}123';
-
-    return [s1, s2, s3];
+    return [
+      '${letters}123',
+      '${letters}001',
+      '${letters}002',
+    ];
   }
 
   void _validateAndProceedProfile() async {
@@ -3032,19 +3203,10 @@ class _RegisterAccountTypeScreenState
     final uName = _usernameController.text.trim().toLowerCase();
     _usernameController.text = uName;
     setState(() {
-      if (uName.isEmpty) {
-        _usernameError = 'Username is required';
-      } else if (uName.length < 6) {
-        _usernameError = 'Username must be at least 6 characters';
-      } else if (uName.length > 15) {
-        _usernameError = 'Username cannot exceed 15 characters';
-      } else if (!RegExp(r'^[a-z]').hasMatch(uName)) {
-        _usernameError = 'Username must start with a lowercase letter';
-      } else if (!RegExp(r'^[a-z0-9]+$').hasMatch(uName)) {
-        _usernameError = 'Only lowercase letters and numbers are allowed';
-      } else {
-        _usernameError = null;
-      }
+      _usernameError = _validateHandleAgainstRules(
+        uName,
+        isPrimaryOrg: _isPrimaryOrganization,
+      );
     });
     if (_usernameError == null) {
       setState(() {
@@ -3079,12 +3241,31 @@ class _RegisterAccountTypeScreenState
     });
 
     try {
+      final token = await TokenService.getAccessToken();
+      if (token != null && token.isNotEmpty) {
+        try {
+          final availRes = await AuthRepository.checkMobileAvailability(fullPhone);
+          final data = availRes['data'] as Map<String, dynamic>? ?? availRes;
+          if (data['available'] == false) {
+            if (!mounted) return;
+            setState(() {
+              _isSendingMobileOtp = false;
+              _personalPhoneError =
+                  availRes['message']?.toString() ?? 'Mobile number limit reached';
+            });
+            return;
+          }
+        } catch (_) {
+          // Proceed to OTP if availability check is unavailable
+        }
+      }
       await AuthRepository.sendMobileOtp(fullPhone);
       if (!mounted) return;
       setState(() {
         _isSendingMobileOtp = false;
         _phoneOtpSent = true;
       });
+      _startOtpCountdown();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('OTP sent to $fullPhone'),
@@ -3119,9 +3300,28 @@ class _RegisterAccountTypeScreenState
     setState(() => _isSendingMobileOtp = true);
 
     try {
+      final token = await TokenService.getAccessToken();
+      if (token != null && token.isNotEmpty) {
+        try {
+          final availRes = await AuthRepository.checkMobileAvailability(fullPhone);
+          final data = availRes['data'] as Map<String, dynamic>? ?? availRes;
+          if (data['available'] == false) {
+            if (!mounted) return;
+            setState(() {
+              _isSendingMobileOtp = false;
+              _personalPhoneError =
+                  availRes['message']?.toString() ?? 'Mobile number limit reached';
+            });
+            return;
+          }
+        } catch (_) {
+          // Proceed to OTP if availability check is unavailable
+        }
+      }
       await AuthRepository.sendMobileOtp(fullPhone);
       if (!mounted) return;
       setState(() => _isSendingMobileOtp = false);
+      _startOtpCountdown();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('OTP resent to $fullPhone'),
@@ -3137,6 +3337,7 @@ class _RegisterAccountTypeScreenState
           .replaceAll('ApiException(400): ', '')
           .replaceAll('ApiException(500): ', '');
       setState(() => _isSendingMobileOtp = false);
+      _startOtpCountdown();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(errMsg),
@@ -3365,10 +3566,8 @@ class _RegisterAccountTypeScreenState
 
     final bName = isBusiness ? _businessNameController.text.trim() : null;
     final bFlow = isBusiness ? _businessFlow : null;
-    final regNum = isBusiness
-        ? (_businessFlow == 'secondary'
-            ? _businessIdController.text.trim()
-            : (_businessPrimaryType == 'organization' ? _cinController.text.trim() : null))
+    final regNum = isBusiness && _businessFlow == 'primary' && _businessPrimaryType == 'organization'
+        ? _cinController.text.trim()
         : null;
     final gstin = isBusiness ? _panController.text.trim() : null;
     final cin = isBusiness && _businessPrimaryType == 'organization' ? _cinController.text.trim() : null;
@@ -3755,19 +3954,6 @@ class _RegisterAccountTypeScreenState
             onChanged: (v) {
               if (_businessNameError != null) {
                 setState(() => _businessNameError = null);
-              }
-            },
-          ),
-          const SizedBox(height: 14),
-
-          _buildSimpleInput(
-            label: '',
-            controller: _businessIdController,
-            hintText: 'Business ID Number',
-            errorText: _businessIdError,
-            onChanged: (v) {
-              if (_businessIdError != null) {
-                setState(() => _businessIdError = null);
               }
             },
           ),
@@ -4236,6 +4422,14 @@ class _RegisterAccountTypeScreenState
       if (!mounted) return;
       setState(() => _isFetchingGstins = false);
       if (gstins.isNotEmpty) {
+        try {
+          await AuthRepository.verifyBusiness(
+            type: 'GSTIN',
+            pan: pan,
+            gstin: gstins.first,
+          );
+        } catch (_) {}
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Found ${gstins.length} GSTIN(s): ${gstins.first}'),
@@ -4269,19 +4463,16 @@ class _RegisterAccountTypeScreenState
     final fName = _businessSecondaryFirstNameController.text.trim();
     final lName = _businessSecondaryLastNameController.text.trim();
     final bName = _businessNameController.text.trim();
-    final bId = _businessIdController.text.trim();
 
     setState(() {
       _businessSecondaryFirstNameError = validatePersonName(fName, 'First Name');
       _businessSecondaryLastNameError = validatePersonName(lName, 'Last Name');
       _businessNameError = validateBusinessName(bName);
-      _businessIdError = bId.isEmpty ? 'Business ID Number is required' : null;
     });
 
     if (_businessSecondaryFirstNameError == null &&
         _businessSecondaryLastNameError == null &&
-        _businessNameError == null &&
-        _businessIdError == null) {
+        _businessNameError == null) {
       setState(() {
         _currentBusinessStep = 'mail';
         if (_usernameController.text.trim().isEmpty) {

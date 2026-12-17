@@ -337,7 +337,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       if (effectiveFolder == 'All Inboxes' ||
           effectiveFolder == 'All inboxes') {
         final allInboxesState = ref.watch(allInboxesProvider);
-        if (allInboxesState.emails.isEmpty && !allInboxesState.isLoading) {
+        if (!allInboxesState.hasLoadedOnce && !allInboxesState.isLoading) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) {
               ref.read(allInboxesProvider.notifier).loadAllInboxes();

@@ -158,6 +158,12 @@ class AppUiNotifier extends StateNotifier<AppUiState> {
         }
       }
       resetSidebarLabels(accountLabels);
+
+      // Sync system label visibility from GET /api/labels/system-settings
+      final apiSystemLabels = await LabelRepository.fetchSystemLabelSettings();
+      if (apiSystemLabels.isNotEmpty) {
+        setSidebarLabels(apiSystemLabels);
+      }
     } catch (_) {}
   }
 

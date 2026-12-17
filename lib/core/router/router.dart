@@ -18,6 +18,7 @@ import '../../features/dashboard/presentation/connect_settings_screen.dart';
 import '../../features/profile/presentation/manage_account_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/labels/presentation/manage_labels_screen.dart';
+import '../../features/backup/presentation/mail_backup_screen.dart';
 import '../../standalone_macos_storage/standalone_macos_storage.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
@@ -297,6 +298,13 @@ final goRouter = GoRouter(
           pageBuilder: (context, state) => NoTransitionPage(
             key: state.pageKey,
             child: const ManageLabelsScreen(),
+          ),
+        ),
+        GoRoute(
+          path: '/backup',
+          pageBuilder: (context, state) => NoTransitionPage(
+            key: state.pageKey,
+            child: const MailBackupScreen(),
           ),
         ),
       ],

@@ -4400,6 +4400,8 @@ enum CasboxFilterOption {
   last1Month,
 }
 
+final casboxHasSyncedOnceProvider = StateProvider<bool>((ref) => false);
+
 class _CasboxInteractiveWidget extends ConsumerStatefulWidget {
   final bool isDark;
   final bool isMobile;
@@ -4653,7 +4655,8 @@ class _CasboxInteractiveWidgetState
 
   Future<void> _loadInitialData() async {
     final hasData = ref.read(casboxMessagesProvider).isNotEmpty;
-    if (hasData) {
+    final hasSyncedOnce = ref.read(casboxHasSyncedOnceProvider);
+    if (hasData || hasSyncedOnce) {
       if (mounted) setState(() => _isLoading = false);
     } else {
       if (mounted) setState(() => _isLoading = true);
@@ -4663,6 +4666,7 @@ class _CasboxInteractiveWidgetState
     await ref
         .read(casboxMessagesProvider.notifier)
         .fetchMessages(mailboxEmails);
+    ref.read(casboxHasSyncedOnceProvider.notifier).state = true;
     if (mounted) setState(() => _isLoading = false);
 
     // Load secondary Casbox metadata in background without blocking message list

@@ -4,6 +4,7 @@ import '../../../core/network/token_service.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/widgets/create_label_dialog.dart';
 import '../../../data/app_state_provider.dart';
+import '../../../data/repositories/label_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../models/label_model.dart';
 
@@ -128,6 +129,22 @@ class _ManageLabelsScreenState extends ConsumerState<ManageLabelsScreen> {
         }
       }
     }
+
+    // Fetch live system label settings from GET /api/labels/system-settings
+    final apiSystemSettings = await LabelRepository.fetchSystemLabelSettings();
+    if (apiSystemSettings.isNotEmpty && mounted) {
+      setState(() {
+        for (final key in _systemListVis.keys.toList()) {
+          if (apiSystemSettings.containsKey(key)) {
+            _systemListVis[key] = apiSystemSettings[key]!;
+          }
+        }
+        if (apiSystemSettings.containsKey('Important')) {
+          _categoriesListVis['Important'] = apiSystemSettings['Important']!;
+        }
+      });
+      ref.read(appUiProvider.notifier).setSidebarLabels(apiSystemSettings);
+    }
   }
 
   Future<void> _saveAllSettings() async {
@@ -172,7 +189,11 @@ class _ManageLabelsScreenState extends ConsumerState<ManageLabelsScreen> {
           'customLabelsMessageVis': _customLabelsMessageVis,
         });
 
-        // 3. Best effort sync to backend settings
+        // 3. Sync system label settings to /api/labels/system-settings & settings
+        await LabelRepository.saveSystemLabelSettings({
+          ..._systemListVis,
+          'Important': _categoriesListVis['Important'] ?? true,
+        });
         try {
           await SettingsRepository.updateSettings({
             'sidebarLabels': updatedSidebar,

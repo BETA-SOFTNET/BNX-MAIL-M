@@ -7,12 +7,14 @@ import 'repositories/mail_repository.dart';
 class AllInboxesState {
   final List<EmailModel> emails;
   final bool isLoading;
+  final bool hasLoadedOnce;
   final String? error;
   final Set<String> failedAccounts;
 
   const AllInboxesState({
     this.emails = const [],
     this.isLoading = false,
+    this.hasLoadedOnce = false,
     this.error,
     this.failedAccounts = const {},
   });
@@ -20,11 +22,13 @@ class AllInboxesState {
   AllInboxesState copyWith({
     List<EmailModel>? emails,
     bool? isLoading,
+    bool? hasLoadedOnce,
     String? error,
     Set<String>? failedAccounts,
   }) => AllInboxesState(
     emails: emails ?? this.emails,
     isLoading: isLoading ?? this.isLoading,
+    hasLoadedOnce: hasLoadedOnce ?? this.hasLoadedOnce,
     error: error,
     failedAccounts: failedAccounts ?? this.failedAccounts,
   );
@@ -94,7 +98,7 @@ class AllInboxesNotifier extends StateNotifier<AllInboxesState> {
       }
 
       if (accountsMap.isEmpty) {
-        state = state.copyWith(isLoading: false, emails: []);
+        state = state.copyWith(isLoading: false, hasLoadedOnce: true, emails: []);
         _isFetching = false;
         return;
       }
@@ -152,11 +156,16 @@ class AllInboxesNotifier extends StateNotifier<AllInboxesState> {
       state = state.copyWith(
         emails: mergedList,
         isLoading: false,
+        hasLoadedOnce: true,
         failedAccounts: failedAccounts,
       );
     } catch (e) {
       print('[ALL INBOXES ERROR] Failed to load all inboxes: $e');
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(
+        isLoading: false,
+        hasLoadedOnce: true,
+        error: e.toString(),
+      );
     } finally {
       _isFetching = false;
     }

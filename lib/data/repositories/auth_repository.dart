@@ -324,6 +324,39 @@ class AuthRepository {
     return [];
   }
 
+  // ── Mobile Availability & Business Verification ──────────────────────────
+
+  static Future<Map<String, dynamic>> checkMobileAvailability(String mobile) async {
+    try {
+      final res = await ApiClient.get(
+        '/api/auth/mobile-availability',
+        queryParams: {'mobile': mobile},
+        auth: true,
+      );
+      return Map<String, dynamic>.from(res);
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  static Future<Map<String, dynamic>> verifyBusiness({
+    required String type,
+    required String pan,
+    String? gstin,
+  }) async {
+    final body = <String, dynamic>{
+      'type': type,
+      'pan': pan,
+      if (gstin != null && gstin.isNotEmpty) 'gstin': gstin,
+    };
+    final res = await ApiClient.post(
+      '/api/auth/verify-business',
+      body: body,
+      auth: false,
+    );
+    return Map<String, dynamic>.from(res);
+  }
+
   // ── Business Verification ─────────────────────────────────────────────────
 
   static Future<List<String>> fetchGstins(String pan) async {

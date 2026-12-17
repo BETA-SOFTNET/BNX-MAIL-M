@@ -9,6 +9,7 @@ import '../../data/app_state_provider.dart';
 import '../../data/settings_provider.dart';
 import 'wallpaper_image.dart';
 import '../../data/email_provider.dart';
+import '../../data/all_inboxes_provider.dart';
 import '../../data/account_provider.dart';
 import '../../data/storage_provider.dart';
 import '../../data/repositories/storage_repository.dart';
@@ -65,11 +66,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
       'color': Color(0xFF9B51E0),
     },
     {
-      'icon': Icons.wb_sunny_rounded,
-      'label': 'Weather',
-      'color': Color(0xFFF2C94C),
-    },
-    {
       'icon': Icons.keyboard_rounded,
       'label': 'Keyboard',
       'color': Color(0xFF2F80ED),
@@ -123,8 +119,9 @@ class _SidebarState extends ConsumerState<Sidebar> {
       return isSenderMatch;
     }
 
-    // Helper counts
-    final int primaryCount = emails
+    // Helper counts (prefer live serverFolderCounts when available, fallback to local state)
+    final allInboxesState = ref.watch(allInboxesProvider);
+    final int primaryLocalCount = emails
         .where(
           (e) =>
               e.memberOfFolders.contains('Inbox') &&
@@ -132,7 +129,9 @@ class _SidebarState extends ConsumerState<Sidebar> {
               !isSentEmail(e),
         )
         .length;
-    final int allInboxesCount = emails
+    final int primaryCount =
+        MailRepository.serverFolderCounts['Inbox'] ?? primaryLocalCount;
+    final int allInboxesLocalCount = emails
         .where(
           (e) =>
               !e.isTrash &&
@@ -140,14 +139,23 @@ class _SidebarState extends ConsumerState<Sidebar> {
               !isSentEmail(e),
         )
         .length;
-    final int sentCount = emails.where((e) => isSentEmail(e)).length;
-    final int draftCount = emails
+    final int allInboxesCount = allInboxesState.hasLoadedOnce
+        ? allInboxesState.emails
+            .where((e) => !e.isTrash && !e.isDraft && !e.isArchive && !e.isSpam)
+            .length
+        : allInboxesLocalCount;
+    final int sentLocalCount = emails.where((e) => isSentEmail(e)).length;
+    final int sentCount =
+        MailRepository.serverFolderCounts['Sent'] ?? sentLocalCount;
+    final int draftLocalCount = emails
         .where(
           (e) =>
               (e.isDraft || e.memberOfFolders.contains('Draft')) && !e.isTrash,
         )
         .length;
-    final int archiveCount = emails
+    final int draftCount =
+        MailRepository.serverFolderCounts['Draft'] ?? draftLocalCount;
+    final int archiveLocalCount = emails
         .where(
           (e) =>
               (e.isArchive || e.memberOfFolders.contains('Archive')) &&
@@ -155,6 +163,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
               !e.memberOfFolders.contains('Trash'),
         )
         .length;
+    final int archiveCount =
+        MailRepository.serverFolderCounts['Archive'] ?? archiveLocalCount;
     final int localStarredCount = emails
         .where(
           (e) =>
@@ -164,12 +174,69 @@ class _SidebarState extends ConsumerState<Sidebar> {
         .length;
     final int starredCount =
         MailRepository.serverFolderCounts['Starred'] ?? localStarredCount;
-    final int spamCount = emails
+    final int spamLocalCount = emails
         .where((e) => e.memberOfFolders.contains('Spam') && !e.isTrash)
         .length;
-    final int trashCount = emails
+    final int spamCount =
+        MailRepository.serverFolderCounts['Spam'] ?? spamLocalCount;
+    final int trashLocalCount = emails
         .where((e) => e.memberOfFolders.contains('Trash') || e.isTrash)
         .length;
+    final int trashCount =
+        MailRepository.serverFolderCounts['Trash'] ?? trashLocalCount;
+    final int snoozedLocalCount = emails
+        .where(
+          (e) =>
+              (e.isSnoozed || e.memberOfFolders.contains('Snoozed')) &&
+              !e.isTrash,
+        )
+        .length;
+    final int snoozedCount =
+        MailRepository.serverFolderCounts['Snoozed'] ?? snoozedLocalCount;
+    final int scheduledLocalCount = emails
+        .where(
+          (e) =>
+              (e.isScheduled || e.memberOfFolders.contains('Scheduled')) &&
+              !e.isTrash,
+        )
+        .length;
+    final int scheduledCount =
+        MailRepository.serverFolderCounts['Scheduled'] ?? scheduledLocalCount;
+    final int unreadCount = emails
+        .where(
+          (e) =>
+              !e.isRead &&
+              !e.isTrash &&
+              !e.memberOfFolders.contains('Trash') &&
+              !e.isSpam &&
+              !e.isDraft,
+        )
+        .length;
+    final int allMailCount = emails
+        .where(
+          (e) =>
+              !e.isTrash &&
+              !e.memberOfFolders.contains('Trash') &&
+              !e.isSpam &&
+              !e.memberOfFolders.contains('Spam'),
+        )
+        .length;
+    final int outboxCount = emails
+        .where((e) => e.memberOfFolders.contains('Outbox') && !e.isTrash)
+        .length;
+    int categoryCount(String cat) => emails
+        .where(
+          (e) =>
+              !e.isTrash &&
+              !e.isSpam &&
+              !e.isDraft &&
+              (e.memberOfFolders.any((f) => f.toLowerCase() == cat.toLowerCase()) ||
+                  e.labels.any((l) => l.toLowerCase() == cat.toLowerCase())),
+        )
+        .length;
+    final int promotionsCount = categoryCount('Promotions');
+    final int socialCount = categoryCount('Social');
+    final int updatesCount = categoryCount('Updates');
     final jobKeywords = activeAccount.getKeywords();
     final int jobMailsCount = emails
         .where(
@@ -223,6 +290,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
         icon: Icons.local_offer_outlined,
         title: 'Promotions',
         isSelected: uiState.activeFolder == 'Promotions',
+        badgeText: promotionsCount > 0 ? '$promotionsCount' : null,
         collapsed: isCollapsed,
         onTap: () => navigateToFolder('Promotions', '/'),
       ),
@@ -230,6 +298,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
         icon: Icons.people_outline_rounded,
         title: 'Social',
         isSelected: uiState.activeFolder == 'Social',
+        badgeText: socialCount > 0 ? '$socialCount' : null,
         collapsed: isCollapsed,
         onTap: () => navigateToFolder('Social', '/'),
       ),
@@ -237,6 +306,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
         icon: Icons.info_outline_rounded,
         title: 'Updates',
         isSelected: uiState.activeFolder == 'Updates',
+        badgeText: updatesCount > 0 ? '$updatesCount' : null,
         collapsed: isCollapsed,
         onTap: () => navigateToFolder('Updates', '/'),
       ),
@@ -277,9 +347,9 @@ class _SidebarState extends ConsumerState<Sidebar> {
         ),
     ];
 
-    final int importantCount = emails
-        .where((e) => e.isStarred && !e.isTrash)
-        .length;
+    final int importantCount =
+        MailRepository.serverFolderCounts['Important'] ??
+        emails.where((e) => e.isStarred && !e.isTrash).length;
     final int purchasesCount = emails
         .where(
           (e) =>
@@ -296,6 +366,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
           icon: Icons.access_time_rounded,
           title: 'Snoozed',
           isSelected: uiState.activeFolder == 'Snoozed',
+          badgeText: snoozedCount > 0 ? '$snoozedCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Snoozed', '/'),
         ),
@@ -320,6 +391,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
           icon: Icons.schedule_send_outlined,
           title: 'Scheduled',
           isSelected: uiState.activeFolder == 'Scheduled',
+          badgeText: scheduledCount > 0 ? '$scheduledCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Scheduled', '/'),
         ),
@@ -327,6 +399,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
         icon: Icons.outbox_outlined,
         title: 'Outbox',
         isSelected: uiState.activeFolder == 'Outbox',
+        badgeText: outboxCount > 0 ? '$outboxCount' : null,
         collapsed: isCollapsed,
         onTap: () => navigateToFolder('Outbox', '/'),
       ),
@@ -344,6 +417,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
           icon: Icons.mail_outline_rounded,
           title: 'All Mail',
           isSelected: uiState.activeFolder == 'All Mail',
+          badgeText: allMailCount > 0 ? '$allMailCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('All Mail', '/'),
         ),
@@ -417,6 +491,22 @@ class _SidebarState extends ConsumerState<Sidebar> {
       ),
     ];
 
+    final Map<String, int> folderCounts = {
+      'Inbox': primaryCount,
+      'Starred': starredCount,
+      'Sent': sentCount,
+      'Draft': draftCount,
+      'Trash': trashCount,
+      'Snoozed': snoozedCount,
+      'Scheduled': scheduledCount,
+      'Important': importantCount,
+      'Spam': spamCount,
+      'All Mail': allMailCount,
+      'Archive': archiveCount,
+      'Unread': unreadCount,
+      'All Inboxes': allInboxesCount,
+    };
+
     if (isDesktopOS) {
       return _buildDesktopSidebar(
         context,
@@ -425,6 +515,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
         isCollapsed,
         customLabels,
         allInboxesCount: allInboxesCount,
+        folderCounts: folderCounts,
+        emails: emails,
       );
     }
 
@@ -896,7 +988,13 @@ class _SidebarState extends ConsumerState<Sidebar> {
     bool isCollapsed,
     List<LabelModel> customLabels, {
     int allInboxesCount = 0,
+    Map<String, int> folderCounts = const {},
+    List<EmailModel> emails = const [],
   }) {
+    String? badgeFor(String key) {
+      final c = folderCounts[key] ?? 0;
+      return c > 0 ? '$c' : null;
+    }
     final currentRoute = GoRouterState.of(context).uri.toString();
     final labelsVis = uiState.sidebarLabelVisibility;
     final isColab = currentRoute == '/colab';
@@ -1108,6 +1206,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Inbox' &&
                                     uiState.activeLabel == null,
+                                badgeText: badgeFor('Inbox'),
                                 hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () => navigateToFolder('Inbox', '/home'),
@@ -1119,6 +1218,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Starred' &&
                                     uiState.activeLabel == null,
+                                badgeText: badgeFor('Starred'),
                                 hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () =>
@@ -1131,6 +1231,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Sent' &&
                                     uiState.activeLabel == null,
+                                badgeText: badgeFor('Sent'),
                                 hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () => navigateToFolder('Sent', '/home'),
@@ -1142,6 +1243,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Draft' &&
                                     uiState.activeLabel == null,
+                                badgeText: badgeFor('Draft'),
                                 hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () => navigateToFolder('Draft', '/home'),
@@ -1153,6 +1255,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Trash' &&
                                     uiState.activeLabel == null,
+                                badgeText: badgeFor('Trash'),
                                 hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () => navigateToFolder('Trash', '/home'),
@@ -1164,6 +1267,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Snoozed' &&
                                     uiState.activeLabel == null,
+                                badgeText: badgeFor('Snoozed'),
                                 hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () =>
@@ -1193,6 +1297,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   title: 'Scheduled',
                                   isSelected:
                                       uiState.activeFolder == 'Scheduled',
+                                  badgeText: badgeFor('Scheduled'),
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () =>
@@ -1204,6 +1309,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   title: 'Important',
                                   isSelected:
                                       uiState.activeFolder == 'Important',
+                                  badgeText: badgeFor('Important'),
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () =>
@@ -1215,6 +1321,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   icon: Icons.error_outline_rounded,
                                   title: 'Spam',
                                   isSelected: uiState.activeFolder == 'Spam',
+                                  badgeText: badgeFor('Spam'),
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () =>
@@ -1226,6 +1333,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   title: 'All Mail',
                                   isSelected:
                                       uiState.activeFolder == 'All Mail',
+                                  badgeText: badgeFor('All Mail'),
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () =>
@@ -1236,6 +1344,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   icon: Icons.archive_outlined,
                                   title: 'Archive',
                                   isSelected: uiState.activeFolder == 'Archive',
+                                  badgeText: badgeFor('Archive'),
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () =>
@@ -1246,6 +1355,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   icon: Icons.mark_email_unread_outlined,
                                   title: 'Unread',
                                   isSelected: uiState.activeFolder == 'Unread',
+                                  badgeText: badgeFor('Unread'),
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () =>
@@ -1352,6 +1462,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                       l,
                                       uiState,
                                       isDark,
+                                      emails: emails,
                                     ),
                                   ),
                             ],
@@ -1454,8 +1565,20 @@ class _SidebarState extends ConsumerState<Sidebar> {
     );
   }
 
-  Widget _buildDesktopLabelTile(LabelModel l, AppUiState uiState, bool isDark) {
+  Widget _buildDesktopLabelTile(
+    LabelModel l,
+    AppUiState uiState,
+    bool isDark, {
+    List<EmailModel> emails = const [],
+  }) {
     final isSelected = uiState.activeLabel == l.name;
+    final labelCount = emails
+        .where(
+          (e) =>
+              !e.isTrash &&
+              e.labels.any((x) => x.toLowerCase() == l.name.toLowerCase()),
+        )
+        .length;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       child: InkWell(
@@ -1495,6 +1618,17 @@ class _SidebarState extends ConsumerState<Sidebar> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              if (labelCount > 0)
+                Text(
+                  '$labelCount',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: isSelected
+                        ? const Color(0xFF195BAC)
+                        : (isDark ? Colors.white60 : const Color(0xFF64748B)),
+                  ),
+                ),
             ],
           ),
         ),
@@ -2031,9 +2165,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
       case 'Translate':
         content = SidebarTranslateWidget(isDark: isDark);
         break;
-      case 'Weather':
-        content = SidebarWeatherWidget(isDark: isDark);
-        break;
       case 'Keyboard':
         content = const SizedBox(height: 360, child: KeyboardScreen());
         break;
@@ -2126,15 +2257,33 @@ class SidebarCalendarWidget extends ConsumerStatefulWidget {
 }
 
 class _SidebarCalendarWidgetState extends ConsumerState<SidebarCalendarWidget> {
-  int _selectedDay = 14;
-  final Map<int, List<String>> _events = {
-    14: ['14:00 - Project Review', '16:30 - Antigravity Sync'],
-    15: ['10:00 - UI Design Alignment', '15:00 - Client Call'],
-    16: ['11:30 - Tech Refinement Session'],
-    17: ['13:00 - Team Lunch'],
-    18: ['09:00 - Release Checkpoint'],
-  };
+  int _selectedDay = DateTime.now().day;
   final TextEditingController _eventController = TextEditingController();
+
+  static const List<String> _monthNames = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(bitToolCalendarProvider.notifier).loadForMonth(DateTime.now());
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -2145,12 +2294,25 @@ class _SidebarCalendarWidgetState extends ConsumerState<SidebarCalendarWidget> {
   @override
   Widget build(BuildContext context) {
     final themeColor = widget.isDark ? Colors.amber : const Color(0xFF195BAC);
+    final now = DateTime.now();
+    final calState = ref.watch(bitToolCalendarProvider);
+    final monthLabel = '${_monthNames[now.month - 1]} ${now.year}';
+    final Map<int, List<String>> eventsByDay = {};
+    for (final ev in calState.events) {
+      if (ev.startTime.year == now.year && ev.startTime.month == now.month) {
+        final timeStr =
+            '${ev.startTime.hour.toString().padLeft(2, '0')}:${ev.startTime.minute.toString().padLeft(2, '0')}';
+        eventsByDay.putIfAbsent(ev.startTime.day, () => []).add('$timeStr - ${ev.title}');
+      }
+    }
+    final dayEvents = eventsByDay[_selectedDay] ?? const <String>[];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'July 2026',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+        Text(
+          monthLabel,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
         ),
         const SizedBox(height: 10),
         Row(
@@ -2173,10 +2335,10 @@ class _SidebarCalendarWidgetState extends ConsumerState<SidebarCalendarWidget> {
               .toList(),
         ),
         const SizedBox(height: 6),
-        _buildGrid(),
+        _buildGrid(now, eventsByDay),
         const Divider(height: 20),
         Text(
-          "SCHEDULE FOR JULY $_selectedDay",
+          'SCHEDULE FOR ${_monthNames[now.month - 1].toUpperCase()} $_selectedDay',
           style: const TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.bold,
@@ -2185,29 +2347,36 @@ class _SidebarCalendarWidgetState extends ConsumerState<SidebarCalendarWidget> {
           ),
         ),
         const SizedBox(height: 8),
-        ...?_events[_selectedDay]?.map(
-          (event) => Padding(
-            padding: const EdgeInsets.only(bottom: 6.0),
-            child: Row(
-              children: [
-                Icon(Icons.lens, size: 6, color: themeColor),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(event, style: const TextStyle(fontSize: 12)),
-                ),
-              ],
+        if (calState.isLoading && calState.events.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          )
+        else ...[
+          ...dayEvents.map(
+            (event) => Padding(
+              padding: const EdgeInsets.only(bottom: 6.0),
+              child: Row(
+                children: [
+                  Icon(Icons.lens, size: 6, color: themeColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(event, style: const TextStyle(fontSize: 12)),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        if (_events[_selectedDay] == null || _events[_selectedDay]!.isEmpty)
-          const Text(
-            'No events scheduled.',
-            style: TextStyle(
-              fontSize: 12,
-              color: Colors.grey,
-              fontStyle: FontStyle.italic,
+          if (dayEvents.isEmpty)
+            const Text(
+              'No events scheduled.',
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey,
+                fontStyle: FontStyle.italic,
+              ),
             ),
-          ),
+        ],
         const SizedBox(height: 12),
         Row(
           children: [
@@ -2234,7 +2403,6 @@ class _SidebarCalendarWidgetState extends ConsumerState<SidebarCalendarWidget> {
               onPressed: () async {
                 final txt = _eventController.text.trim();
                 if (txt.isNotEmpty) {
-                  final now = DateTime.now();
                   final start = DateTime(
                     now.year,
                     now.month,
@@ -2252,10 +2420,7 @@ class _SidebarCalendarWidgetState extends ConsumerState<SidebarCalendarWidget> {
                         end: end,
                       );
                   if (mounted) {
-                    setState(() {
-                      _events.putIfAbsent(_selectedDay, () => []).add(txt);
-                      _eventController.clear();
-                    });
+                    _eventController.clear();
                   }
                 }
               },
@@ -2266,15 +2431,16 @@ class _SidebarCalendarWidgetState extends ConsumerState<SidebarCalendarWidget> {
     );
   }
 
-  Widget _buildGrid() {
+  Widget _buildGrid(DateTime now, Map<int, List<String>> eventsByDay) {
     final List<Widget> days = [];
-    // Start Wednesday July 1st (Sun=0, Mon=1, Tue=2, Wed=3 offset)
-    for (int i = 0; i < 3; i++) {
+    final firstDayWeekday = DateTime(now.year, now.month, 1).weekday % 7;
+    final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
+    for (int i = 0; i < firstDayWeekday; i++) {
       days.add(const SizedBox.shrink());
     }
-    for (int d = 1; d <= 31; d++) {
+    for (int d = 1; d <= daysInMonth; d++) {
       final isSelected = d == _selectedDay;
-      final hasEvent = _events[d] != null && _events[d]!.isNotEmpty;
+      final hasEvent = eventsByDay[d] != null && eventsByDay[d]!.isNotEmpty;
       days.add(
         GestureDetector(
           onTap: () => setState(() => _selectedDay = d),
@@ -2326,20 +2492,6 @@ class SidebarContactsWidget extends ConsumerStatefulWidget {
 }
 
 class _SidebarContactsWidgetState extends ConsumerState<SidebarContactsWidget> {
-  final List<Map<String, String>> _contacts = [
-    {'name': 'Sarah Chen', 'email': 'sarah.chen@bnxmail.com', 'initial': 'SC'},
-    {
-      'name': 'Alex Rivera',
-      'email': 'alex.rivera@techcorp.com',
-      'initial': 'AR',
-    },
-    {
-      'name': 'James Wilson',
-      'email': 'james.wilson@design.com',
-      'initial': 'JW',
-    },
-    {'name': 'John Doe', 'email': 'john.doe@bnxmail.com', 'initial': 'JD'},
-  ];
   String _searchQuery = '';
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _lastNameController = TextEditingController();
@@ -2348,6 +2500,16 @@ class _SidebarContactsWidgetState extends ConsumerState<SidebarContactsWidget> {
   final TextEditingController _companyController = TextEditingController();
   final TextEditingController _roleController = TextEditingController();
   bool _showAddForm = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(bitToolContactsProvider.notifier).loadContacts();
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -2363,15 +2525,13 @@ class _SidebarContactsWidgetState extends ConsumerState<SidebarContactsWidget> {
   @override
   Widget build(BuildContext context) {
     final contactsState = ref.watch(bitToolContactsProvider);
-    final sourceContacts = contactsState.contacts.isNotEmpty
-        ? contactsState.contacts.map((c) {
-            final parts = c.fullName.trim().split(RegExp(r'\s+'));
-            final initials = parts.length >= 2
-                ? '${parts.first[0]}${parts.last[0]}'.toUpperCase()
-                : (c.fullName.isNotEmpty ? c.fullName[0].toUpperCase() : '?');
-            return {'name': c.fullName, 'email': c.email, 'initial': initials};
-          }).toList()
-        : _contacts;
+    final sourceContacts = contactsState.contacts.map((c) {
+      final parts = c.fullName.trim().split(RegExp(r'\s+'));
+      final initials = parts.length >= 2
+          ? '${parts.first[0]}${parts.last[0]}'.toUpperCase()
+          : (c.fullName.isNotEmpty ? c.fullName[0].toUpperCase() : '?');
+      return {'name': c.fullName, 'email': c.email, 'initial': initials};
+    }).toList();
     final filtered = sourceContacts
         .where(
           (c) =>

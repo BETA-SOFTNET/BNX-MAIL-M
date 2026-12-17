@@ -130,4 +130,100 @@ class LabelRepository {
       return [];
     }
   }
+
+  static const Map<String, String> _apiToUiSystemLabel = {
+    'INBOX': 'Inbox',
+    'STARRED': 'Starred',
+    'SNOOZED': 'Snoozed',
+    'IMPORTANT': 'Important',
+    'SENT': 'Sent',
+    'SCHEDULED': 'Scheduled',
+    'DRAFTS': 'Drafts',
+    'ALL_MAIL': 'All Mail',
+    'SPAM': 'Spam',
+    'TRASH': 'Trash',
+  };
+
+  static const Map<String, String> _uiToApiSystemLabel = {
+    'Inbox': 'INBOX',
+    'Starred': 'STARRED',
+    'Snoozed': 'SNOOZED',
+    'Important': 'IMPORTANT',
+    'Sent': 'SENT',
+    'Scheduled': 'SCHEDULED',
+    'Drafts': 'DRAFTS',
+    'Draft': 'DRAFTS',
+    'All Mail': 'ALL_MAIL',
+    'Spam': 'SPAM',
+    'Trash': 'TRASH',
+  };
+
+  /// Fetches system label visibility from GET /api/labels/system-settings
+  static Future<Map<String, bool>> fetchSystemLabelSettings() async {
+    try {
+      final res = await ApiClient.get('/api/labels/system-settings');
+      final data = res['data'] as Map<String, dynamic>? ?? res;
+      final settings = data['settings'];
+      if (settings is! List) return {};
+
+      final Map<String, bool> result = {};
+      for (final item in settings) {
+        if (item is! Map) continue;
+        final rawName = item['labelName']?.toString().toUpperCase().trim();
+        if (rawName == null || rawName.isEmpty) continue;
+        final uiName = _apiToUiSystemLabel[rawName];
+        if (uiName != null) {
+          final visible = item['showInLabelList'] == true;
+          result[uiName] = visible;
+          if (uiName == 'Drafts') {
+            result['Draft'] = visible;
+          }
+          if (uiName == 'Spam') {
+            result['Bulk Mail'] = visible;
+          }
+        }
+      }
+      return result;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Persists system label visibility to /api/labels/system-settings
+  static Future<bool> saveSystemLabelSettings(
+    Map<String, bool> uiVisibility,
+  ) async {
+    final List<Map<String, dynamic>> settingsPayload = [];
+    final Set<String> seenApiNames = {};
+
+    for (final entry in _uiToApiSystemLabel.entries) {
+      final apiName = entry.value;
+      if (seenApiNames.contains(apiName)) continue;
+      if (uiVisibility.containsKey(entry.key)) {
+        seenApiNames.add(apiName);
+        settingsPayload.add({
+          'labelName': apiName,
+          'showInLabelList': uiVisibility[entry.key] ?? true,
+        });
+      }
+    }
+
+    final body = {'settings': settingsPayload};
+    try {
+      await ApiClient.put('/api/labels/system-settings', body: body);
+      return true;
+    } catch (_) {
+      try {
+        await ApiClient.patch('/api/labels/system-settings', body: body);
+        return true;
+      } catch (_) {
+        try {
+          await ApiClient.post('/api/labels/system-settings', body: body);
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+    }
+  }
 }
