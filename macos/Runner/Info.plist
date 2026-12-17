@@ -18,10 +18,10 @@
 	<string>6.0</string>
 
 	<key>CFBundleDisplayName</key>
-	<string>Bnx mail</string>
+	<string>BNXmail</string>
 
 	<key>CFBundleName</key>
-	<string>$(PRODUCT_NAME)</string>
+	<string>BNXmail</string>
 
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
