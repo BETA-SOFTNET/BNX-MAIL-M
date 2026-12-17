@@ -1165,7 +1165,7 @@ class DashboardShell extends ConsumerWidget {
             ),
             SizedBox(width: isSuperCompact ? 6 : 12),
 
-            // 6. Bit Tool Round Toggle Button with bit_tool_logo.png
+            // 6. Bit Tool Squircle Toggle Button (translucent rounded square + white icon)
             Tooltip(
               message: 'Toggle Bit Tool Rail',
               child: Material(
@@ -1176,27 +1176,29 @@ class DashboardShell extends ConsumerWidget {
                         .read(desktopRightRailVisibleProvider.notifier)
                         .update((v) => !v);
                   },
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(11),
                   child: Container(
                     width: toolBtnSize,
                     height: toolBtnSize,
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.28),
+                        width: 1.2,
+                      ),
                     ),
                     alignment: Alignment.center,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: Image.asset(
-                        'assets/final_bit_tool.png',
-                        width: isSuperCompact ? 18 : 20,
-                        height: isSuperCompact ? 18 : 20,
-                        fit: BoxFit.contain,
-                        errorBuilder: (context, error, stackTrace) => const Icon(
-                          Icons.tune_rounded,
-                          color: Color(0xFF195BAC),
-                          size: 18,
-                        ),
+                    child: Image.asset(
+                      'assets/final_bit_tool.png',
+                      width: isSuperCompact ? 18 : 20,
+                      height: isSuperCompact ? 18 : 20,
+                      fit: BoxFit.contain,
+                      color: Colors.white,
+                      errorBuilder: (context, error, stackTrace) => const Icon(
+                        Icons.tune_rounded,
+                        color: Colors.white,
+                        size: 18,
                       ),
                     ),
                   ),

@@ -2044,7 +2044,7 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
     final quota = quotaAsync.valueOrNull;
 
     // Storage values with live data and seamless default fallback matching screenshots
-    final int limitBytes = quota != null && quota.storageLimit > 0 ? quota.storageLimit : 5368709120; // 5 GB
+    final int limitBytes = quota != null && quota.storageLimit > 0 ? quota.storageLimit : 1073741824; // 1 GB
     final int bnxUsedBytes = quota != null ? quota.storageUsed : 9269411; // 8.84 MB
     final double bnxPercentage = quota != null ? quota.storagePercentage : 0.17;
     final int availableBytes = math.max(0, limitBytes - bnxUsedBytes);
@@ -2069,7 +2069,7 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
     final appCardBnx = _buildApplicationCard(
       appName: 'Bnx Mail',
       subTitle: 'Mail & Communication',
-      quotaTag: '5 GB',
+      quotaTag: '1 GB',
       usedText: '$bnxUsedStr Used',
       freeText: '$bnxAvailableStr Free',
       percentageText: '$bnxPercentageStr Used',
@@ -3946,7 +3946,7 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
                       ? math.max(0, totalUsed - emailBytes - attachmentBytes - draftBytes)
                       : 209715200;
 
-                  final limit = quota?.storageLimit ?? 5368709120;
+                  final limit = quota?.storageLimit ?? 1073741824;
 
                   final emailUsed = hasQuota ? StorageQuota.formatBytes(emailBytes) : '420 MB';
                   final emailPct = hasQuota

@@ -21,26 +21,16 @@ class StorageQuota {
   int get storageLimitBytes => storageLimit;
   int get storageUsedBytes => storageUsed;
 
+  static const int oneGbBytes = 1073741824;
+
   factory StorageQuota.fromJson(Map<String, dynamic> json) {
-    // storageLimit must come from the API — no hardcoded default.
-    final limitRaw = json['storageLimit'];
-    if (limitRaw == null || limitRaw is! num) {
-      throw const FormatException(
-        'StorageQuota.fromJson: missing or invalid storageLimit in API response',
-      );
-    }
-    final limit = limitRaw.toInt();
+    const int limit = oneGbBytes; // 1 GB storage limit
 
     final used = json['storageUsed'] is num
         ? (json['storageUsed'] as num).toInt()
         : 0;
 
-    double pct;
-    if (json['storagePercentage'] is num) {
-      pct = (json['storagePercentage'] as num).toDouble();
-    } else {
-      pct = limit > 0 ? ((used / limit) * 100) : 0.0;
-    }
+    double pct = limit > 0 ? ((used / limit) * 100) : 0.0;
 
     // Clamp between 0.0 and 100.0, protect against NaN / Infinity / negative.
     if (pct.isNaN || pct.isInfinite || pct < 0.0) {

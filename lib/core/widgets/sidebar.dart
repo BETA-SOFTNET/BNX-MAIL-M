@@ -3084,8 +3084,10 @@ class SidebarStorageCardWidget extends ConsumerWidget {
         : '${quota!.usedFormatted} of ${quota.limitFormatted} used';
     final String percentText = (isLoading || isError)
         ? '--'
-        : quota!.percentageFormatted;
-    final double? ringValue = (isLoading || isError) ? null : quota!.fraction;
+        : (quota!.storagePercentage <= 0
+            ? '0.0%'
+            : '${quota.storagePercentage.toStringAsFixed(1)}%');
+    final double barValue = (isLoading || isError) ? 0.0 : quota!.fraction;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -3094,10 +3096,10 @@ class SidebarStorageCardWidget extends ConsumerWidget {
         onTap: onTap,
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
           decoration: BoxDecoration(
             color: isDark ? BNXColors.darkSurface : Colors.white,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
               width: 1,
@@ -3110,64 +3112,59 @@ class SidebarStorageCardWidget extends ConsumerWidget {
               ),
             ],
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
-                Icons.cloud_outlined,
-                color: Color(0xFF195BAC),
-                size: 24,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
+              Row(
+                children: [
+                  const Icon(
+                    Icons.cloud_rounded,
+                    color: Color(0xFF2563EB),
+                    size: 16,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
                       'Storage',
                       style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? Colors.white : Colors.black87,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? Colors.white : const Color(0xFF0F172A),
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      usageText,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: isDark ? Colors.white60 : Colors.grey.shade600,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    percentText,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF2563EB),
                     ),
-                  ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 7),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: isLoading ? null : barValue,
+                  minHeight: 4,
+                  backgroundColor: isDark
+                      ? Colors.white12
+                      : const Color(0xFFE2E8F0),
+                  color: const Color(0xFF2563EB),
                 ),
               ),
-              SizedBox(
-                width: 32,
-                height: 32,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    CircularProgressIndicator(
-                      value: ringValue,
-                      strokeWidth: 3,
-                      backgroundColor: isDark
-                          ? Colors.white12
-                          : const Color(0xFFE8F0FE),
-                      color: const Color(0xFF195BAC),
-                    ),
-                    Text(
-                      percentText,
-                      style: const TextStyle(
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF195BAC),
-                      ),
-                    ),
-                  ],
+              const SizedBox(height: 7),
+              Text(
+                usageText,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: isDark ? Colors.white60 : const Color(0xFF64748B),
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),

@@ -2088,7 +2088,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            '8.88 MB of 5 GB used',
+            '8.88 MB of 1 GB used',
             style: TextStyle(
               fontSize: 12,
               color: isDark ? Colors.white60 : const Color(0xFF5F6368),
