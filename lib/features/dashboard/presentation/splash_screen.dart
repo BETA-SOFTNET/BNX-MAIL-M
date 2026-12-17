@@ -177,7 +177,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                     ),
                     padding: const EdgeInsets.all(20),
                     child: Image.asset(
-                      'assets/final_logo_bnxmail.png',
+                      'assets/final_bnx_mail.png',
                       fit: BoxFit.contain,
                       errorBuilder: (context, error, stackTrace) {
                         return CustomPaint(painter: _LogoPainter());

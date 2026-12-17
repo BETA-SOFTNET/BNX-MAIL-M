@@ -41,7 +41,7 @@ class BnxMailLogo extends StatelessWidget {
       height: size,
       width: size,
       child: Image.asset(
-        'assets/final_logo_bnxmail.png',
+        'assets/final_bnx_mail.png',
         height: size,
         width: size,
         fit: BoxFit.contain,

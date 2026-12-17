@@ -679,7 +679,7 @@ class _BitToolRightUtilityRailState
             _buildBaseAppTile(
               name: 'BNXmail',
               iconWidget:
-                  _buildLogoImage('final_logo_bnxmail.png', width: 28, height: 28),
+                  _buildLogoImage('final_bnx_mail.png', width: 28, height: 28),
               onTap: () => _launchWebUrl('https://mail.bnxmail.com'),
             ),
             _buildBaseAppTile(
@@ -718,7 +718,7 @@ class _BitToolRightUtilityRailState
             _buildBaseAppTile(
               name: 'BNXmail',
               iconWidget:
-                  _buildLogoImage('final_logo_bnxmail.png', width: 28, height: 28),
+                  _buildLogoImage('final_bnx_mail.png', width: 28, height: 28),
               onTap: () => _launchWebUrl('https://mail.bnxmail.com'),
             ),
             _buildBaseAppTile(
@@ -1038,7 +1038,7 @@ class _BitToolRightUtilityRailState
                             ),
                           ],
                         ),
-                        child: _buildLogoImage('final_logo_bnxmail.png',
+                        child: _buildLogoImage('final_bnx_mail.png',
                             width: 18, height: 18),
                       ),
                     ),
@@ -1084,7 +1084,7 @@ class _BitToolRightUtilityRailState
     if (tool == 'bnxmail') {
       return _buildBaseAppTile(
         name: 'BNXmail',
-        iconWidget: _buildLogoImage('final_logo_bnxmail.png', width: 32, height: 32),
+        iconWidget: _buildLogoImage('final_bnx_mail.png', width: 32, height: 32),
         onTap: () => _launchWebUrl('https://mail.bnxmail.com'),
         showCard: showCard,
       );

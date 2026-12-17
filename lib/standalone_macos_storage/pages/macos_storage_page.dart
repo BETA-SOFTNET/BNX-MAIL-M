@@ -3391,14 +3391,14 @@ class _MacOsStoragePageState extends ConsumerState<MacOsStoragePage> {
     switch (appName) {
       case 'Bnx Mail':
         return Image.asset(
-          'assets/final_logo_bnxmail.png',
+          'assets/final_bnx_mail.png',
           width: size,
           height: size,
           fit: BoxFit.contain,
           color: tintColor,
           colorBlendMode: tintColor != null ? BlendMode.srcIn : null,
           errorBuilder: (context, error, stackTrace) => Image.asset(
-            'lib/standalone_macos_storage/assets/final_logo_bnxmail.png',
+            'lib/standalone_macos_storage/assets/final_bnx_mail.png',
             width: size,
             height: size,
             fit: BoxFit.contain,

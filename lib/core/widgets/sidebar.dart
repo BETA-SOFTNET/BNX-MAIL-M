@@ -574,7 +574,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                               shape: BoxShape.circle,
                             ),
                             child: Image.asset(
-                              'assets/final_logo_bnxmail.png',
+                              'assets/final_bnx_mail.png',
                               fit: BoxFit.contain,
                               errorBuilder: (c, e, s) => const Icon(
                                 Icons.mail,
@@ -787,7 +787,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                               shape: BoxShape.circle,
                             ),
                             child: Image.asset(
-                              'assets/final_logo_bnxmail.png',
+                              'assets/final_bnx_mail.png',
                               fit: BoxFit.contain,
                               errorBuilder: (c, e, s) => const Icon(
                                 Icons.mail,
@@ -812,7 +812,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   shape: BoxShape.circle,
                                 ),
                                 child: Image.asset(
-                                  'assets/final_logo_bnxmail.png',
+                                  'assets/final_bnx_mail.png',
                                   fit: BoxFit.contain,
                                   errorBuilder: (c, e, s) => const Icon(
                                     Icons.mail,
@@ -1045,7 +1045,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Image.asset(
-                            'assets/final_logo_bnxmail.png',
+                            'assets/final_bnx_mail.png',
                             fit: BoxFit.contain,
                             errorBuilder: (c, e, s) => const Icon(
                               Icons.mail_rounded,

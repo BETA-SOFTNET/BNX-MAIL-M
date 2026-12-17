@@ -761,7 +761,7 @@ class DashboardShell extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(9),
               ),
               child: Image.asset(
-                'assets/final_logo_bnxmail.png',
+                'assets/final_bnx_mail.png',
                 fit: BoxFit.contain,
                 errorBuilder: (c, e, s) => Container(
                   decoration: BoxDecoration(
@@ -1596,7 +1596,7 @@ class DashboardShell extends ConsumerWidget {
             ),
             _buildBetaAppItem(
               name: 'BNXmail',
-              imageAsset: 'assets/final_logo_bnxmail.png',
+              imageAsset: 'assets/final_bnx_mail.png',
               fallbackIcon: Icons.mark_email_read_rounded,
               color: const Color(0xFF195BAC),
               isDark: isDark,
@@ -1680,7 +1680,7 @@ class DashboardShell extends ConsumerWidget {
             ),
             _buildBetaAppItem(
               name: 'BNXmail',
-              imageAsset: 'assets/final_logo_bnxmail.png',
+              imageAsset: 'assets/final_bnx_mail.png',
               fallbackIcon: Icons.mark_email_read_rounded,
               color: const Color(0xFF195BAC),
               isDark: isDark,
@@ -1739,7 +1739,7 @@ class DashboardShell extends ConsumerWidget {
                 ),
                 alignment: Alignment.center,
                 child: Image.asset(
-                  'assets/final_logo_bnxmail.png',
+                  'assets/final_bnx_mail.png',
                   width: 22,
                   height: 22,
                   fit: BoxFit.contain,
