@@ -41,14 +41,14 @@ class BnxMailLogo extends StatelessWidget {
       height: size,
       width: size,
       child: Image.asset(
-        'assets/bnx_mail_logo.png',
+        'assets/final_logo_bnxmail.png',
         height: size,
         width: size,
         fit: BoxFit.contain,
         filterQuality: FilterQuality.high,
         errorBuilder: (context, error, stackTrace) {
           return Image.asset(
-            'lib/standalone_macos_storage/assets/bnx_mail_logo.png',
+            'assets/bnx_mail_logo.png',
             height: size,
             width: size,
             fit: BoxFit.contain,

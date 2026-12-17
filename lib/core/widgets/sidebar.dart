@@ -565,16 +565,21 @@ class _SidebarState extends ConsumerState<Sidebar> {
                     children: [
                       Row(
                         children: [
-                          ClipOval(
+                          Container(
+                            width: 38,
+                            height: 38,
+                            padding: const EdgeInsets.all(5),
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                            ),
                             child: Image.asset(
-                              'assets/logo.jpg',
-                              width: 38,
-                              height: 38,
-                              fit: BoxFit.cover,
+                              'assets/final_logo_bnxmail.png',
+                              fit: BoxFit.contain,
                               errorBuilder: (c, e, s) => const Icon(
                                 Icons.mail,
-                                color: Colors.white,
-                                size: 28,
+                                color: Color(0xFF195BAC),
+                                size: 22,
                               ),
                             ),
                           ),
@@ -773,16 +778,21 @@ class _SidebarState extends ConsumerState<Sidebar> {
                     ? Center(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: ClipOval(
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            padding: const EdgeInsets.all(5),
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                            ),
                             child: Image.asset(
-                              'assets/logo.jpg',
-                              width: 36,
-                              height: 36,
-                              fit: BoxFit.cover,
+                              'assets/final_logo_bnxmail.png',
+                              fit: BoxFit.contain,
                               errorBuilder: (c, e, s) => const Icon(
                                 Icons.mail,
-                                color: Colors.white,
-                                size: 28,
+                                color: Color(0xFF195BAC),
+                                size: 22,
                               ),
                             ),
                           ),
@@ -793,16 +803,21 @@ class _SidebarState extends ConsumerState<Sidebar> {
                         children: [
                           Row(
                             children: [
-                              ClipOval(
+                              Container(
+                                width: 38,
+                                height: 38,
+                                padding: const EdgeInsets.all(5),
+                                decoration: const BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                ),
                                 child: Image.asset(
-                                  'assets/logo.jpg',
-                                  width: 38,
-                                  height: 38,
-                                  fit: BoxFit.cover,
+                                  'assets/final_logo_bnxmail.png',
+                                  fit: BoxFit.contain,
                                   errorBuilder: (c, e, s) => const Icon(
                                     Icons.mail,
-                                    color: Colors.white,
-                                    size: 28,
+                                    color: Color(0xFF195BAC),
+                                    size: 22,
                                   ),
                                 ),
                               ),
@@ -1030,7 +1045,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Image.asset(
-                            'assets/bnx_mail_logo.png',
+                            'assets/final_logo_bnxmail.png',
                             fit: BoxFit.contain,
                             errorBuilder: (c, e, s) => const Icon(
                               Icons.mail_rounded,

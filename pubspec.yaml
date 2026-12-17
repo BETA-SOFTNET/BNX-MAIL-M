@@ -39,23 +39,23 @@ dev_dependencies:
   msix: 3.16.7
 
 flutter_launcher_icons:
-  image_path: "assets/bnx_mail_logo.png"
+  image_path: "assets/final_logo_bnxmail.png"
   android: "launcher_icon"
   ios: true
   remove_alpha_ios: true
   macos:
     generate: true
-    image_path: "assets/bnx_mail_logo.png"
+    image_path: "assets/final_logo_bnxmail.png"
   web:
     generate: true
-    image_path: "assets/bnx_mail_logo.png"
+    image_path: "assets/final_logo_bnxmail.png"
   windows:
     generate: true
-    image_path: "assets/bnx_mail_logo.png"
+    image_path: "assets/final_logo_bnxmail.png"
 
 flutter_native_splash:
   color: "#ffffff"
-  image: "assets/bnx_mail_logo.png"
+  image: "assets/final_logo_bnxmail.png"
   android: true
   ios: true
 
@@ -67,6 +67,7 @@ flutter:
     - assets/bit_tool_logo.png
     - assets/final_bit_tool.png
     - assets/final_b2auth.png
+    - assets/final_logo_bnxmail.png
     - assets/bnx_mail_logo.png
     - assets/beta_logo.jpg
     - assets/beta_logo.png
@@ -80,7 +81,7 @@ msix_config:
   publisher_display_name: Bnx Mail
   identity_name: com.bnx.mail
   msix_version: 1.0.0.0
-  logo_path: assets/logo.png
+  logo_path: assets/final_logo_bnxmail.png
   capabilities: internetClient
   install_certificate: false
   output_name: BnxMail
