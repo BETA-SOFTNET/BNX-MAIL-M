@@ -568,14 +568,14 @@ class _SidebarState extends ConsumerState<Sidebar> {
                           Container(
                             width: 38,
                             height: 38,
-                            padding: const EdgeInsets.all(5),
                             decoration: const BoxDecoration(
-                              color: Colors.white,
+                              color: Color(0xFFE1EFFD),
                               shape: BoxShape.circle,
                             ),
+                            clipBehavior: Clip.antiAlias,
                             child: Image.asset(
                               'assets/final_bnx_mail.png',
-                              fit: BoxFit.contain,
+                              fit: BoxFit.cover,
                               errorBuilder: (c, e, s) => const Icon(
                                 Icons.mail,
                                 color: Color(0xFF195BAC),
@@ -781,14 +781,14 @@ class _SidebarState extends ConsumerState<Sidebar> {
                           child: Container(
                             width: 36,
                             height: 36,
-                            padding: const EdgeInsets.all(5),
                             decoration: const BoxDecoration(
-                              color: Colors.white,
+                              color: Color(0xFFE1EFFD),
                               shape: BoxShape.circle,
                             ),
+                            clipBehavior: Clip.antiAlias,
                             child: Image.asset(
                               'assets/final_bnx_mail.png',
-                              fit: BoxFit.contain,
+                              fit: BoxFit.cover,
                               errorBuilder: (c, e, s) => const Icon(
                                 Icons.mail,
                                 color: Color(0xFF195BAC),
@@ -806,14 +806,14 @@ class _SidebarState extends ConsumerState<Sidebar> {
                               Container(
                                 width: 38,
                                 height: 38,
-                                padding: const EdgeInsets.all(5),
                                 decoration: const BoxDecoration(
-                                  color: Colors.white,
+                                  color: Color(0xFFE1EFFD),
                                   shape: BoxShape.circle,
                                 ),
+                                clipBehavior: Clip.antiAlias,
                                 child: Image.asset(
                                   'assets/final_bnx_mail.png',
-                                  fit: BoxFit.contain,
+                                  fit: BoxFit.cover,
                                   errorBuilder: (c, e, s) => const Icon(
                                     Icons.mail,
                                     color: Color(0xFF195BAC),
@@ -1039,14 +1039,14 @@ class _SidebarState extends ConsumerState<Sidebar> {
                         Container(
                           width: 30,
                           height: 30,
-                          padding: const EdgeInsets.all(3),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: const Color(0xFFE1EFFD),
                             borderRadius: BorderRadius.circular(8),
                           ),
+                          clipBehavior: Clip.antiAlias,
                           child: Image.asset(
                             'assets/final_bnx_mail.png',
-                            fit: BoxFit.contain,
+                            fit: BoxFit.cover,
                             errorBuilder: (c, e, s) => const Icon(
                               Icons.mail_rounded,
                               color: Color(0xFF195BAC),

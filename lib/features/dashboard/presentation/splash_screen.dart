@@ -163,7 +163,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                     width: 200,
                     height: 200,
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: const Color(0xFFE1EFFD),
                       borderRadius: BorderRadius.circular(32),
                       boxShadow: [
                         BoxShadow(
@@ -175,7 +175,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                         ),
                       ],
                     ),
-                    padding: const EdgeInsets.all(20),
+                    clipBehavior: Clip.antiAlias,
+                    padding: const EdgeInsets.all(14),
                     child: Image.asset(
                       'assets/final_bnx_mail.png',
                       fit: BoxFit.contain,

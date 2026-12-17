@@ -40,25 +40,32 @@ class BnxMailLogo extends StatelessWidget {
     return SizedBox(
       height: size,
       width: size,
-      child: Image.asset(
-        'assets/final_bnx_mail.png',
-        height: size,
-        width: size,
-        fit: BoxFit.contain,
-        filterQuality: FilterQuality.high,
-        errorBuilder: (context, error, stackTrace) {
-          return Image.asset(
-            'assets/bnx_mail_logo.png',
-            height: size,
-            width: size,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.high,
-            errorBuilder: (context, error, stackTrace) => CustomPaint(
-              size: Size.square(size),
-              painter: _BnxBirdEnvelopePainter(),
-            ),
-          );
-        },
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (bounds) => const RadialGradient(
+          colors: [Colors.white, Colors.white, Colors.transparent],
+          stops: [0.0, 0.62, 1.0],
+        ).createShader(bounds),
+        child: Image.asset(
+          'assets/final_bnx_mail.png',
+          height: size,
+          width: size,
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.high,
+          errorBuilder: (context, error, stackTrace) {
+            return Image.asset(
+              'assets/bnx_mail_logo.png',
+              height: size,
+              width: size,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
+              errorBuilder: (context, error, stackTrace) => CustomPaint(
+                size: Size.square(size),
+                painter: _BnxBirdEnvelopePainter(),
+              ),
+            );
+          },
+        ),
       ),
     );
   }

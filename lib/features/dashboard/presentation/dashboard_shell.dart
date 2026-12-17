@@ -755,14 +755,14 @@ class DashboardShell extends ConsumerWidget {
             Container(
               width: isSuperCompact ? 30 : 34,
               height: isSuperCompact ? 30 : 34,
-              padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: const Color(0xFFE1EFFD),
                 borderRadius: BorderRadius.circular(9),
               ),
+              clipBehavior: Clip.antiAlias,
               child: Image.asset(
                 'assets/final_bnx_mail.png',
-                fit: BoxFit.contain,
+                fit: BoxFit.cover,
                 errorBuilder: (c, e, s) => Container(
                   decoration: BoxDecoration(
                     color: Colors.white,
