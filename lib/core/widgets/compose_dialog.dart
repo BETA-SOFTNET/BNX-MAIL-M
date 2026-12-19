@@ -1369,26 +1369,44 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     ),
   );
 
+  bool get _hasDraftContent =>
+      _toValue.trim().isNotEmpty ||
+      _ccValue.trim().isNotEmpty ||
+      _bccValue.trim().isNotEmpty ||
+      _subCtrl.text.trim().isNotEmpty ||
+      _bodyCtrl.text.trim().isNotEmpty ||
+      _emailFiles.isNotEmpty;
+
+  Future<bool> _saveCurrentDraft({required String successMsg}) async {
+    if (!_hasDraftContent) return false;
+    final oldDraftId = ref.read(appUiProvider).composeDraftId;
+    await ref
+        .read(emailProvider.notifier)
+        .composeEmail(
+          to: _toValue,
+          cc: _ccValue.isNotEmpty ? _ccValue : null,
+          bcc: _bccValue.isNotEmpty ? _bccValue : null,
+          subject: _subCtrl.text,
+          body: _bodyCtrl.formats.isNotEmpty
+              ? _bodyCtrl.toHtml()
+              : _bodyCtrl.text,
+          isHtml: _bodyCtrl.formats.isNotEmpty,
+          isDraft: true,
+          attachments: List.from(_emailFiles),
+        );
+    if (oldDraftId.isNotEmpty) {
+      ref
+          .read(emailProvider.notifier)
+          .permanentlyDeleteEmail(oldDraftId, folder: 'Draft');
+    }
+    _dismiss(msg: successMsg);
+    return true;
+  }
+
   Future<void> _handleCloseCompose() async {
-    if (_toValue.isNotEmpty ||
-        _subCtrl.text.isNotEmpty ||
-        _bodyCtrl.text.isNotEmpty) {
+    if (_hasDraftContent) {
       try {
-        await ref
-            .read(emailProvider.notifier)
-            .composeEmail(
-              to: _toValue,
-              cc: _ccValue.isNotEmpty ? _ccValue : null,
-              bcc: _bccValue.isNotEmpty ? _bccValue : null,
-              subject: _subCtrl.text,
-              body: _bodyCtrl.formats.isNotEmpty
-                  ? _bodyCtrl.toHtml()
-                  : _bodyCtrl.text,
-              isHtml: _bodyCtrl.formats.isNotEmpty,
-              isDraft: true,
-              attachments: List.from(_emailFiles),
-            );
-        _dismiss(msg: 'Draft saved.');
+        await _saveCurrentDraft(successMsg: 'Draft saved.');
       } catch (e) {
         _snack('Failed to save draft: ${e.toString()}');
       }
@@ -1650,9 +1668,14 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                       final double maxChipW = (maxW - 4)
                           .clamp(60.0, maxW)
                           .toDouble();
+                      final bool showInput =
+                          chips.isEmpty ||
+                          focusNode.hasFocus ||
+                          _activeRecipientField == fieldKey ||
+                          ctrl.text.isNotEmpty;
                       final double minInputW = chips.isEmpty
                           ? maxW
-                          : (ctrl.text.isEmpty ? 28.0 : 80.0);
+                          : (ctrl.text.isEmpty ? 12.0 : 60.0);
                       return Wrap(
                         spacing: 6,
                         runSpacing: 6,
@@ -1668,11 +1691,12 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                                 focusNode.requestFocus();
                               },
                             ),
-                          IntrinsicWidth(
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                minWidth: minInputW,
-                                maxWidth: maxW,
+                          if (showInput)
+                            IntrinsicWidth(
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minWidth: minInputW,
+                                  maxWidth: maxW,
                               ),
                               child: TextField(
                                 controller: ctrl,
@@ -2946,22 +2970,12 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
             ),
             onSelected: (v) async {
               if (v == 'draft') {
+                if (!_hasDraftContent) {
+                  _snack('Cannot save an empty draft.');
+                  return;
+                }
                 try {
-                  await ref
-                      .read(emailProvider.notifier)
-                      .composeEmail(
-                        to: _toValue,
-                        cc: _ccValue.isNotEmpty ? _ccValue : null,
-                        bcc: _bccValue.isNotEmpty ? _bccValue : null,
-                        subject: _subCtrl.text,
-                        body: _bodyCtrl.formats.isNotEmpty
-                            ? _bodyCtrl.toHtml()
-                            : _bodyCtrl.text,
-                        isHtml: _bodyCtrl.formats.isNotEmpty,
-                        isDraft: true,
-                        attachments: List.from(_emailFiles),
-                      );
-                  _dismiss(msg: 'Saved as draft.');
+                  await _saveCurrentDraft(successMsg: 'Saved as draft.');
                 } catch (e) {
                   _snack('Failed to save draft: ${e.toString()}');
                 }
@@ -3190,22 +3204,12 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
             ),
             onSelected: (v) async {
               if (v == 'draft') {
+                if (!_hasDraftContent) {
+                  _snack('Cannot save an empty draft.');
+                  return;
+                }
                 try {
-                  await ref
-                      .read(emailProvider.notifier)
-                      .composeEmail(
-                        to: _toValue,
-                        cc: _ccValue.isNotEmpty ? _ccValue : null,
-                        bcc: _bccValue.isNotEmpty ? _bccValue : null,
-                        subject: _subCtrl.text,
-                        body: _bodyCtrl.formats.isNotEmpty
-                            ? _bodyCtrl.toHtml()
-                            : _bodyCtrl.text,
-                        isHtml: _bodyCtrl.formats.isNotEmpty,
-                        isDraft: true,
-                        attachments: List.from(_emailFiles),
-                      );
-                  _dismiss(msg: 'Saved as draft.');
+                  await _saveCurrentDraft(successMsg: 'Saved as draft.');
                 } catch (e) {
                   _snack('Failed to save draft: ${e.toString()}');
                 }

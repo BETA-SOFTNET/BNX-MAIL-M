@@ -1095,9 +1095,10 @@ class EmailNotifier extends StateNotifier<EmailState> {
 
   void restoreEmail(String emailId) {
     _updateLocal(emailId, (e) {
+      final targetFolder = e.isDraft ? 'Draft' : 'Inbox';
       final updatedFolders = Set<String>.from(e.memberOfFolders)
         ..remove('Trash')
-        ..add('Inbox');
+        ..add(targetFolder);
       return e.copyWith(isTrash: false, memberOfFolders: updatedFolders);
     });
     final cleanId = MailRepository.cleanUid(emailId);
@@ -1307,6 +1308,21 @@ class EmailNotifier extends StateNotifier<EmailState> {
     DateTime? scheduledAt,
     List<AttachmentModel> attachments = const [],
   }) async {
+    if (isDraft) {
+      final plainBody = body
+          .replaceAll(RegExp(r'<[^>]*>|&nbsp;'), '')
+          .trim();
+      final isEmptyDraft =
+          to.trim().isEmpty &&
+          (cc == null || cc.trim().isEmpty) &&
+          (bcc == null || bcc.trim().isEmpty) &&
+          subject.trim().isEmpty &&
+          plainBody.isEmpty &&
+          attachments.isEmpty;
+      if (isEmptyDraft) {
+        return;
+      }
+    }
     final isScheduled = scheduledAt != null;
     // 1. Generate local optimistic copy and add to state immediately
     final userName = await TokenService.getUserName() ?? 'Me';

@@ -93,6 +93,21 @@ class _DraftDetailScreenState extends ConsumerState<DraftDetailScreen> {
           tooltip: 'Back',
         ),
         actions: [
+          if (email.isTrash)
+            IconButton(
+              icon: Icon(
+                Icons.restore_from_trash_rounded,
+                color: isDark ? Colors.white70 : Colors.black87,
+              ),
+              tooltip: 'Restore draft',
+              onPressed: () {
+                ref.read(emailProvider.notifier).restoreEmail(email.id);
+                context.pop();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Draft restored to Drafts.')),
+                );
+              },
+            ),
           IconButton(
             icon: Icon(
               Icons.archive_outlined,
@@ -649,13 +664,28 @@ class _DraftDetailScreenState extends ConsumerState<DraftDetailScreen> {
   }
 
   void _openComposeToEdit(EmailModel email) {
+    final cleanTo = email.recipient.trim() == '(No Recipient)'
+        ? ''
+        : email.recipient.trim();
+    final cleanSubject = email.subject.trim() == '(No Subject)'
+        ? ''
+        : email.subject.trim();
+    final cleanBody = email.htmlBody.isNotEmpty
+        ? email.htmlBody
+        : (email.body.trim() == '(No Content)' ? '' : email.body);
+
     ref.read(appUiProvider.notifier).clearComposeDraft();
     ref.read(appUiProvider.notifier).updateComposeDraft(
-          to: email.recipient,
-          subject: email.subject,
-          body: email.body,
+          to: cleanTo,
+          subject: cleanSubject,
+          body: cleanBody,
           draftId: email.id,
         );
-    context.push('/compose');
+    if (Platform.isMacOS) {
+      context.pop();
+      ref.read(appUiProvider.notifier).setComposeStatus(ComposeStatus.normal);
+    } else {
+      context.pushReplacement('/compose');
+    }
   }
 }
