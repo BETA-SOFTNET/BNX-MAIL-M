@@ -26,6 +26,8 @@ class AppUiState {
   final Set<String> activeToolNames;
 
   final String composeTo;
+  final String composeCc;
+  final String composeBcc;
   final String composeSubject;
   final String composeBody;
   final String composeDraftId;
@@ -60,6 +62,8 @@ class AppUiState {
     this.activeLeftUtility,
     this.activeToolNames = const {'Calculator', 'Calendar', 'Contacts'},
     this.composeTo = '',
+    this.composeCc = '',
+    this.composeBcc = '',
     this.composeSubject = '',
     this.composeBody = '',
     this.composeDraftId = '',
@@ -80,6 +84,8 @@ class AppUiState {
     Object? activeLeftUtility = _absent,
     Set<String>? activeToolNames,
     String? composeTo,
+    String? composeCc,
+    String? composeBcc,
     String? composeSubject,
     String? composeBody,
     String? composeDraftId,
@@ -105,6 +111,8 @@ class AppUiState {
           : activeLeftUtility as String?,
       activeToolNames: activeToolNames ?? this.activeToolNames,
       composeTo: composeTo ?? this.composeTo,
+      composeCc: composeCc ?? this.composeCc,
+      composeBcc: composeBcc ?? this.composeBcc,
       composeSubject: composeSubject ?? this.composeSubject,
       composeBody: composeBody ?? this.composeBody,
       composeDraftId: composeDraftId ?? this.composeDraftId,
@@ -282,9 +290,18 @@ class AppUiNotifier extends StateNotifier<AppUiState> {
     state = state.copyWith(composeStatus: status);
   }
 
-  void updateComposeDraft({String? to, String? subject, String? body, String? draftId}) {
+  void updateComposeDraft({
+    String? to,
+    String? cc,
+    String? bcc,
+    String? subject,
+    String? body,
+    String? draftId,
+  }) {
     state = state.copyWith(
       composeTo: to ?? state.composeTo,
+      composeCc: cc ?? state.composeCc,
+      composeBcc: bcc ?? state.composeBcc,
       composeSubject: subject ?? state.composeSubject,
       composeBody: body ?? state.composeBody,
       composeDraftId: draftId ?? state.composeDraftId,
@@ -294,6 +311,8 @@ class AppUiNotifier extends StateNotifier<AppUiState> {
   void clearComposeDraft() {
     state = state.copyWith(
       composeTo: '',
+      composeCc: '',
+      composeBcc: '',
       composeSubject: '',
       composeBody: '',
       composeDraftId: '',

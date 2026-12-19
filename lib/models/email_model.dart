@@ -34,6 +34,8 @@ class EmailModel {
   final String senderName;
   final String senderEmail;
   final String recipient;
+  final String cc;
+  final String bcc;
   final String subject;
   final String body;
   final String htmlBody; // raw HTML for rich rendering
@@ -66,6 +68,8 @@ class EmailModel {
     required this.senderName,
     required this.senderEmail,
     required this.recipient,
+    this.cc = '',
+    this.bcc = '',
     required this.subject,
     required this.body,
     this.htmlBody = '',
@@ -168,40 +172,58 @@ class EmailModel {
       senderName = 'Bnx Mail';
     }
 
-    // ── Recipient ────────────────────────────────────────────────────────
-    final toField = json['to'];
-    String recipient = '';
-    if (toField is List && toField.isNotEmpty) {
-      final first = toField.first;
-      if (first is Map<String, dynamic>) {
-        final rawTo =
-            first['address']?.toString() ?? first['email']?.toString() ?? '';
-        recipient = cleanAddr(rawTo);
-      } else {
-        recipient = cleanAddr(first.toString());
+    // ── Recipients (To, Cc, Bcc) ─────────────────────────────────────────
+    String parseAddressField(dynamic field) {
+      if (field is List && field.isNotEmpty) {
+        return field
+            .map((item) {
+              if (item is Map<String, dynamic>) {
+                final raw =
+                    item['address']?.toString() ??
+                    item['email']?.toString() ??
+                    '';
+                return cleanAddr(raw);
+              }
+              return cleanAddr(item.toString());
+            })
+            .where((s) => s.isNotEmpty)
+            .join(', ');
       }
-    } else if (toField is String) {
-      recipient = cleanAddr(toField);
+      if (field is String) {
+        return cleanAddr(field);
+      }
+      return '';
     }
+
+    final recipient = parseAddressField(json['to']);
+    final cc = parseAddressField(json['cc'] ?? json['ccList']);
+    final bcc = parseAddressField(json['bcc'] ?? json['bccList']);
 
     // ── Body ─────────────────────────────────────────────────────────────
-    String? explicitHtml = json['html']?.toString() ??
-        json['htmlBody']?.toString() ??
-        json['bodyHtml']?.toString() ??
-        json['htmlContent']?.toString() ??
-        json['contentHtml']?.toString() ??
-        json['rawHtml']?.toString() ??
-        json['html_body']?.toString() ??
-        json['body_html']?.toString() ??
-        json['messageHtml']?.toString();
-
-    if (explicitHtml != null && explicitHtml.trim().isEmpty) {
-      explicitHtml = null;
+    String? nonEmptyStr(dynamic v) {
+      if (v == null) return null;
+      final s = v.toString();
+      return s.trim().isEmpty ? null : s;
     }
 
-    final c = json['content']?.toString();
-    final b = json['body']?.toString();
-    final t = json['text']?.toString();
+    String? explicitHtml =
+        nonEmptyStr(json['html']) ??
+        nonEmptyStr(json['htmlBody']) ??
+        nonEmptyStr(json['bodyHtml']) ??
+        nonEmptyStr(json['htmlContent']) ??
+        nonEmptyStr(json['contentHtml']) ??
+        nonEmptyStr(json['rawHtml']) ??
+        nonEmptyStr(json['html_body']) ??
+        nonEmptyStr(json['body_html']) ??
+        nonEmptyStr(json['messageHtml']);
+
+    final c = nonEmptyStr(json['content']);
+    final b = nonEmptyStr(json['body']);
+    final t =
+        nonEmptyStr(json['text']) ??
+        nonEmptyStr(json['textBody']) ??
+        nonEmptyStr(json['plainText']) ??
+        nonEmptyStr(json['bodyText']);
 
     // Check if content or body contains HTML tags
     if (explicitHtml == null) {
@@ -221,7 +243,7 @@ class EmailModel {
             final ct = (p['contentType'] ?? p['type'] ?? p['mimeType'] ?? '').toString().toLowerCase();
             if (ct.contains('text/html') || ct.contains('html')) {
               final content = (p['content'] ?? p['body'] ?? p['data'] ?? p['html'] ?? '').toString();
-              if (content.isNotEmpty) {
+              if (content.trim().isNotEmpty) {
                 explicitHtml = content;
                 break;
               }
@@ -235,7 +257,15 @@ class EmailModel {
     final htmlBody = rawHtml;
 
     // For snippets, we want plain text
-    final bodyStr = t ?? c ?? b ?? explicitHtml ?? '';
+    final bodyStr =
+        t ??
+        c ??
+        b ??
+        explicitHtml ??
+        nonEmptyStr(json['message']) ??
+        nonEmptyStr(json['snippet']) ??
+        nonEmptyStr(json['preview']) ??
+        '';
     final bodyText = _looksLikeHtml(bodyStr) ? _stripHtml(bodyStr) : bodyStr;
 
     // ── Date ─────────────────────────────────────────────────────────────
@@ -537,6 +567,8 @@ class EmailModel {
       senderName: senderName,
       senderEmail: senderEmail,
       recipient: recipient,
+      cc: cc,
+      bcc: bcc,
       subject: json['subject']?.toString() ?? '(No Subject)',
       body: bodyText,
       htmlBody: htmlBody,
@@ -578,6 +610,8 @@ class EmailModel {
     'senderName': senderName,
     'senderEmail': senderEmail,
     'recipient': recipient,
+    'cc': cc,
+    'bcc': bcc,
     'subject': subject,
     'body': body,
     'htmlBody': htmlBody,
@@ -600,6 +634,8 @@ class EmailModel {
     String? senderName,
     String? senderEmail,
     String? recipient,
+    String? cc,
+    String? bcc,
     String? subject,
     String? body,
     String? htmlBody,
@@ -628,6 +664,8 @@ class EmailModel {
       senderName: senderName ?? this.senderName,
       senderEmail: senderEmail ?? this.senderEmail,
       recipient: recipient ?? this.recipient,
+      cc: cc ?? this.cc,
+      bcc: bcc ?? this.bcc,
       subject: subject ?? this.subject,
       body: body ?? this.body,
       htmlBody: htmlBody ?? this.htmlBody,

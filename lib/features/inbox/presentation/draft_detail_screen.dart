@@ -18,18 +18,58 @@ class DraftDetailScreen extends ConsumerStatefulWidget {
 
 class _DraftDetailScreenState extends ConsumerState<DraftDetailScreen> {
   bool _showRecipientDetails = false;
+  EmailModel? _cachedEmail;
+
+  EmailModel? _resolveDraft(List<EmailModel> emails) {
+    EmailModel? match;
+    for (final e in emails) {
+      if (e.id == widget.draftId) {
+        match = e;
+        break;
+      }
+    }
+    if (match == null && _cachedEmail != null) {
+      final cached = _cachedEmail!;
+      for (final e in emails) {
+        if (e.isDraft &&
+            e.recipient.trim().toLowerCase() ==
+                cached.recipient.trim().toLowerCase() &&
+            e.subject.trim() == cached.subject.trim()) {
+          match = e;
+          break;
+        }
+      }
+    }
+    if (match != null) {
+      final prev = _cachedEmail;
+      if (prev != null) {
+        match = match.copyWith(
+          cc: match.cc.isNotEmpty ? match.cc : prev.cc,
+          bcc: match.bcc.isNotEmpty ? match.bcc : prev.bcc,
+          body: match.body.isNotEmpty ? match.body : prev.body,
+          htmlBody: match.htmlBody.isNotEmpty ? match.htmlBody : prev.htmlBody,
+        );
+      }
+      _cachedEmail = match;
+      return match;
+    }
+    return _cachedEmail;
+  }
 
   @override
   void initState() {
     super.initState();
+    _cachedEmail = _resolveDraft(ref.read(emailProvider).emails);
     Future.microtask(() {
-      final emailState = ref.read(emailProvider);
-      try {
-        final email = emailState.emails.firstWhere((e) => e.id == widget.draftId);
-        if (!email.isRead) {
-          ref.read(emailProvider.notifier).toggleRead(widget.draftId, 'Draft', forceValue: true);
-        }
-      } catch (_) {}
+      if (!mounted) return;
+      final resolved = _resolveDraft(ref.read(emailProvider).emails);
+      if (resolved != null && !resolved.isRead) {
+        ref.read(emailProvider.notifier).toggleRead(resolved.id, 'Draft', forceValue: true);
+      }
+      final targetId = resolved?.id ?? widget.draftId;
+      if (!targetId.startsWith('local_')) {
+        ref.read(emailProvider.notifier).fetchFullEmailDetails(targetId, 'Draft');
+      }
     });
   }
 
@@ -52,19 +92,34 @@ class _DraftDetailScreenState extends ConsumerState<DraftDetailScreen> {
   Widget build(BuildContext context) {
     final isDark = ref.watch(appUiProvider).isDarkMode;
     final emailState = ref.watch(emailProvider);
-    final email = emailState.emails.firstWhere(
-      (e) => e.id == widget.draftId,
-      orElse: () => EmailModel(
-        id: widget.draftId,
-        senderName: 'Draft',
-        senderEmail: '',
-        recipient: '',
-        subject: 'Draft Mail',
-        body: '',
-        date: DateTime.now(),
-        isDraft: true,
-      ),
-    );
+    final email = _resolveDraft(emailState.emails);
+    if (email == null) {
+      return Scaffold(
+        backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFEBF3FA),
+        appBar: AppBar(
+          backgroundColor: isDark ? const Color(0xFF1E293B) : const Color(0xFFEBF3FA),
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          leading: IconButton(
+            icon: Icon(
+              Icons.arrow_back_rounded,
+              color: isDark ? Colors.white : Colors.black87,
+            ),
+            onPressed: () => context.pop(),
+            tooltip: 'Back',
+          ),
+        ),
+        body: Center(
+          child: Text(
+            'Draft is no longer available.',
+            style: TextStyle(
+              color: isDark ? Colors.white70 : Colors.black54,
+              fontSize: 15,
+            ),
+          ),
+        ),
+      );
+    }
 
     final displaySubject = email.subject.trim().isNotEmpty
         ? email.subject.trim()
@@ -663,23 +718,38 @@ class _DraftDetailScreenState extends ConsumerState<DraftDetailScreen> {
     );
   }
 
-  void _openComposeToEdit(EmailModel email) {
-    final cleanTo = email.recipient.trim() == '(No Recipient)'
+  Future<void> _openComposeToEdit(EmailModel email) async {
+    var resolved = _resolveDraft(ref.read(emailProvider).emails) ?? email;
+    if (!resolved.id.startsWith('local_') &&
+        resolved.body.trim().isEmpty &&
+        resolved.htmlBody.trim().isEmpty) {
+      await ref
+          .read(emailProvider.notifier)
+          .fetchFullEmailDetails(resolved.id, 'Draft');
+      if (!mounted) return;
+      resolved = _resolveDraft(ref.read(emailProvider).emails) ?? resolved;
+    }
+
+    final cleanTo = resolved.recipient.trim() == '(No Recipient)'
         ? ''
-        : email.recipient.trim();
-    final cleanSubject = email.subject.trim() == '(No Subject)'
+        : resolved.recipient.trim();
+    final cleanCc = resolved.cc.trim();
+    final cleanBcc = resolved.bcc.trim();
+    final cleanSubject = resolved.subject.trim() == '(No Subject)'
         ? ''
-        : email.subject.trim();
-    final cleanBody = email.htmlBody.isNotEmpty
-        ? email.htmlBody
-        : (email.body.trim() == '(No Content)' ? '' : email.body);
+        : resolved.subject.trim();
+    final cleanBody = resolved.htmlBody.isNotEmpty
+        ? resolved.htmlBody
+        : (resolved.body.trim() == '(No Content)' ? '' : resolved.body);
 
     ref.read(appUiProvider.notifier).clearComposeDraft();
     ref.read(appUiProvider.notifier).updateComposeDraft(
           to: cleanTo,
+          cc: cleanCc,
+          bcc: cleanBcc,
           subject: cleanSubject,
           body: cleanBody,
-          draftId: email.id,
+          draftId: resolved.id,
         );
     if (Platform.isMacOS) {
       context.pop();

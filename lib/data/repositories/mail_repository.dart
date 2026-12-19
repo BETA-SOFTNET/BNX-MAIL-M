@@ -343,6 +343,38 @@ class MailRepository {
 
   // ── Fetch Single Email ────────────────────────────────────────────────────
 
+  static Future<EmailModel?> _fetchDraftDetailFallback(
+    String cleanId, {
+    String? tempToken,
+  }) async {
+    for (final attempt in [
+      () => ApiClient.get('/api/mail/drafts/$cleanId', tempToken: tempToken),
+      () => ApiClient.get(
+        '/api/mail/email/$cleanId',
+        queryParams: {'folder': 'Drafts'},
+        tempToken: tempToken,
+      ),
+    ]) {
+      try {
+        final draftRes = await attempt();
+        final draftRaw =
+            (draftRes['data'] as Map<String, dynamic>?) ?? draftRes;
+        final draftData =
+            (draftRaw['draft'] as Map<String, dynamic>?) ??
+            (draftRaw['email'] as Map<String, dynamic>?) ??
+            draftRaw;
+        if (draftData.isNotEmpty) {
+          final parsed = EmailModel.fromJson(draftData, folder: 'Draft');
+          if (parsed.body.trim().isNotEmpty ||
+              parsed.htmlBody.trim().isNotEmpty) {
+            return parsed;
+          }
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
   static Future<EmailModel?> fetchEmail(
     String uid, {
     String folder = 'Inbox',
@@ -367,6 +399,13 @@ class MailRepository {
           tempToken: tempToken,
         );
       } on ApiException catch (e) {
+        if (folder == 'Draft') {
+          final draftFallback = await _fetchDraftDetailFallback(
+            cleanId,
+            tempToken: tempToken,
+          );
+          if (draftFallback != null) return draftFallback;
+        }
         // If the email is specifically not found on the server, do NOT perform a redundant retry without folder
         if (e.isNotFound) {
           rethrow;
@@ -376,11 +415,27 @@ class MailRepository {
           tempToken: tempToken,
         );
       }
-      final data = res is Map<String, dynamic>
+      final rawData = res is Map<String, dynamic>
           ? (res['data'] as Map<String, dynamic>? ?? res)
           : <String, dynamic>{};
+      final data =
+          (rawData['email'] as Map<String, dynamic>?) ??
+          (rawData['draft'] as Map<String, dynamic>?) ??
+          rawData;
       print('[FETCH EMAIL SUCCESS] $cleanId returned keys: ${data.keys.toList()}');
-      return EmailModel.fromJson(data, folder: folder);
+      var parsed = EmailModel.fromJson(data, folder: folder);
+      if (folder == 'Draft' &&
+          parsed.body.trim().isEmpty &&
+          parsed.htmlBody.trim().isEmpty) {
+        final draftFallback = await _fetchDraftDetailFallback(
+          cleanId,
+          tempToken: tempToken,
+        );
+        if (draftFallback != null) {
+          parsed = draftFallback;
+        }
+      }
+      return parsed;
     } on ApiException catch (e) {
       if (e.isNotFound) {
         print(

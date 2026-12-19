@@ -410,7 +410,14 @@ class EmailNotifier extends StateNotifier<EmailState> {
     try {
       final fetched = await MailRepository.fetchFolder(folder, limit: 1000);
       final merged = <String, EmailModel>{};
+      final localDrafts = <EmailModel>[];
       for (final e in state.emails) {
+        if (folder == 'Draft' &&
+            e.id.startsWith('local_') &&
+            (e.isDraft || e.memberOfFolders.contains('Draft'))) {
+          localDrafts.add(e);
+          continue;
+        }
         merged[e.canonicalKey] = e;
       }
 
@@ -472,10 +479,28 @@ class EmailNotifier extends StateNotifier<EmailState> {
             memberOfFolders: updatedFolders,
           );
         } else {
-          merged[key] = e.copyWith(
-            memberOfFolders: e.memberOfFolders.isEmpty
+          var incoming = e;
+          if (folder == 'Draft' && localDrafts.isNotEmpty) {
+            for (final ld in localDrafts) {
+              if (ld.recipient.trim().toLowerCase() ==
+                      incoming.recipient.trim().toLowerCase() &&
+                  ld.subject.trim() == incoming.subject.trim()) {
+                incoming = incoming.copyWith(
+                  cc: incoming.cc.isNotEmpty ? incoming.cc : ld.cc,
+                  bcc: incoming.bcc.isNotEmpty ? incoming.bcc : ld.bcc,
+                  body: incoming.body.isNotEmpty ? incoming.body : ld.body,
+                  htmlBody: incoming.htmlBody.isNotEmpty
+                      ? incoming.htmlBody
+                      : ld.htmlBody,
+                );
+                break;
+              }
+            }
+          }
+          merged[key] = incoming.copyWith(
+            memberOfFolders: incoming.memberOfFolders.isEmpty
                 ? {folder}
-                : e.memberOfFolders,
+                : incoming.memberOfFolders,
           );
         }
       }
@@ -500,11 +525,13 @@ class EmailNotifier extends StateNotifier<EmailState> {
       final fetched = await MailRepository.fetchFolder(folder, limit: 1000);
       final merged = <String, EmailModel>{};
 
+      final localDrafts = <EmailModel>[];
       // Keep all existing emails in state to preserve multi-folder tags
       for (final e in state.emails) {
         if (folder == 'Draft' &&
             e.id.startsWith('local_') &&
             (e.isDraft || e.memberOfFolders.contains('Draft'))) {
+          localDrafts.add(e);
           continue;
         }
         merged[e.canonicalKey] = e;
@@ -570,10 +597,28 @@ class EmailNotifier extends StateNotifier<EmailState> {
             memberOfFolders: updatedFolders,
           );
         } else {
-          merged[key] = e.copyWith(
-            memberOfFolders: e.memberOfFolders.isEmpty
+          var incoming = e;
+          if (folder == 'Draft' && localDrafts.isNotEmpty) {
+            for (final ld in localDrafts) {
+              if (ld.recipient.trim().toLowerCase() ==
+                      incoming.recipient.trim().toLowerCase() &&
+                  ld.subject.trim() == incoming.subject.trim()) {
+                incoming = incoming.copyWith(
+                  cc: incoming.cc.isNotEmpty ? incoming.cc : ld.cc,
+                  bcc: incoming.bcc.isNotEmpty ? incoming.bcc : ld.bcc,
+                  body: incoming.body.isNotEmpty ? incoming.body : ld.body,
+                  htmlBody: incoming.htmlBody.isNotEmpty
+                      ? incoming.htmlBody
+                      : ld.htmlBody,
+                );
+                break;
+              }
+            }
+          }
+          merged[key] = incoming.copyWith(
+            memberOfFolders: incoming.memberOfFolders.isEmpty
                 ? {folder}
-                : e.memberOfFolders,
+                : incoming.memberOfFolders,
           );
         }
       }
@@ -1053,6 +1098,11 @@ class EmailNotifier extends StateNotifier<EmailState> {
               : fullEmail.attachments;
           return existing.copyWith(
             attachments: mergedAttachments,
+            recipient: fullEmail.recipient.isNotEmpty
+                ? fullEmail.recipient
+                : existing.recipient,
+            cc: fullEmail.cc.isNotEmpty ? fullEmail.cc : existing.cc,
+            bcc: fullEmail.bcc.isNotEmpty ? fullEmail.bcc : existing.bcc,
             body: fullEmail.body.isNotEmpty ? fullEmail.body : existing.body,
             htmlBody: fullEmail.htmlBody.isNotEmpty
                 ? fullEmail.htmlBody
@@ -1333,8 +1383,11 @@ class EmailNotifier extends StateNotifier<EmailState> {
       senderName: userName,
       senderEmail: userEmail,
       recipient: to,
+      cc: cc ?? '',
+      bcc: bcc ?? '',
       subject: subject.isEmpty ? '(No Subject)' : subject,
       body: body,
+      htmlBody: isHtml ? body : '',
       date: scheduledAt ?? DateTime.now(),
       isRead: true,
       isDraft: isDraft,

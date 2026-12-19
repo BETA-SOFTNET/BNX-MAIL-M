@@ -814,9 +814,17 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         _cbBodyCtrl.loadFromTextOrHtml(s.composeBody);
       } else {
         _hydrateRecipientField(s.composeTo, _toChips, _toCtrl);
+        if (s.composeCc.isNotEmpty) {
+          _hydrateRecipientField(s.composeCc, _ccChips, _ccCtrl);
+          _showCcBcc = true;
+        }
+        if (s.composeBcc.isNotEmpty) {
+          _hydrateRecipientField(s.composeBcc, _bccChips, _bccCtrl);
+          _showCcBcc = true;
+        }
         _subCtrl.text = s.composeSubject;
         _bodyCtrl.loadFromTextOrHtml(s.composeBody);
-        _lastExternalBody = _bodyCtrl.text;
+        _lastExternalBody = s.composeBody;
       }
       if (mounted) setState(() {});
     });
@@ -1043,12 +1051,27 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         if (ui.composeBody != _lastExternalBody &&
             _bodyCtrl.text != ui.composeBody) {
           _bodyCtrl.loadFromTextOrHtml(ui.composeBody);
-          _lastExternalBody = _bodyCtrl.text;
+          _lastExternalBody = ui.composeBody;
         }
-        if (_tab.index == 0 &&
-            ui.composeTo.isNotEmpty &&
-            _toValue != ui.composeTo) {
-          _hydrateRecipientField(ui.composeTo, _toChips, _toCtrl);
+        if (_tab.index == 0) {
+          var ccBccChanged = false;
+          if (ui.composeTo.isNotEmpty && _toValue != ui.composeTo) {
+            _hydrateRecipientField(ui.composeTo, _toChips, _toCtrl);
+            ccBccChanged = true;
+          }
+          if (ui.composeCc.isNotEmpty && _ccValue != ui.composeCc) {
+            _hydrateRecipientField(ui.composeCc, _ccChips, _ccCtrl);
+            _showCcBcc = true;
+            ccBccChanged = true;
+          }
+          if (ui.composeBcc.isNotEmpty && _bccValue != ui.composeBcc) {
+            _hydrateRecipientField(ui.composeBcc, _bccChips, _bccCtrl);
+            _showCcBcc = true;
+            ccBccChanged = true;
+          }
+          if (ccBccChanged && mounted) {
+            setState(() {});
+          }
         }
         if (_tab.index == 1 &&
             ui.composeTo.isNotEmpty &&
