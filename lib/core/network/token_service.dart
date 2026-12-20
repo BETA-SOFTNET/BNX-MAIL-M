@@ -236,10 +236,22 @@ class TokenService {
     final effectiveAvatar = (avatarUrl != null && avatarUrl.isNotEmpty)
         ? avatarUrl
         : (prevEntry['avatarUrl']?.toString() ?? '');
+    final effectiveName = name.isNotEmpty ? name : cleanEmail.split('@').first;
+
+    // Auth/sync paths call this on every token refresh and profile response.
+    // Skip the write (and the log) when the stored entry is already identical,
+    // otherwise every response churns secure storage for no reason.
+    if (prevEntry.isNotEmpty &&
+        prevEntry['accessToken']?.toString() == accessToken &&
+        prevEntry['refreshToken']?.toString() == effectiveRefresh &&
+        prevEntry['avatarUrl']?.toString() == effectiveAvatar &&
+        prevEntry['name']?.toString() == effectiveName) {
+      return;
+    }
 
     updated.add({
       'email': cleanEmail,
-      'name': name.isNotEmpty ? name : cleanEmail.split('@').first,
+      'name': effectiveName,
       'accessToken': accessToken,
       'refreshToken': effectiveRefresh,
       'avatarUrl': effectiveAvatar,

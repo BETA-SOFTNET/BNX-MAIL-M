@@ -76,18 +76,12 @@ class NotificationService {
           firebaseMessagingBackgroundHandler,
         );
 
-        // Fetch & Log Device FCM Token for Backend Targeting
+        // Fetch the device FCM token for backend targeting. Never log the raw
+        // token: it is a credential and can be used to send notifications to
+        // this device. Only log whether registration succeeded.
         _fcmToken = await messaging.getToken();
-        print(
-          '================================================================',
-        );
-        print('[FCM TOKEN] YOUR DEVICE FCM TOKEN:');
-        print('$_fcmToken');
-        print(
-          '================================================================',
-        );
-
         if (_fcmToken != null && _fcmToken!.isNotEmpty) {
+          print('[NOTIFICATION] FCM device token acquired.');
           final hasToken = await TokenService.hasToken();
           if (hasToken) {
             UserRepository.registerDeviceToken(_fcmToken!).catchError((_) {});
@@ -97,7 +91,7 @@ class NotificationService {
         // Listen to token refreshes
         messaging.onTokenRefresh.listen((newToken) async {
           _fcmToken = newToken;
-          print('[NOTIFICATION] FCM Token refreshed: $_fcmToken');
+          print('[NOTIFICATION] FCM Token refreshed.');
           final hasToken = await TokenService.hasToken();
           if (hasToken) {
             UserRepository.registerDeviceToken(newToken).catchError((_) {});

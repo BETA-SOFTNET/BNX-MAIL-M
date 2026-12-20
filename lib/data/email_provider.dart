@@ -259,6 +259,15 @@ class EmailNotifier extends StateNotifier<EmailState> {
 
   bool _isSyncing = false;
 
+  /// Set by any local folder mutation (archive/unarchive/trash/restore/spam/...)
+  /// so the next auto-sync performs a full reconciliation instead of skipping
+  /// the state rebuild when only folder membership changed on the server.
+  bool _pendingFolderMutation = false;
+
+  void _markFolderMutationPending() {
+    _pendingFolderMutation = true;
+  }
+
   void _startPolling() {
     _pollingTimer?.cancel();
     // Synchronize inbox & auto-dispatch due scheduled mails every 30 seconds
@@ -280,15 +289,17 @@ class EmailNotifier extends StateNotifier<EmailState> {
 
     _isSyncing = true;
     try {
-      final token = NotificationService.instance.fcmToken;
-      if (token != null && token.isNotEmpty) {
-        print('[FCM TOKEN] Device Token: $token');
-      }
       final fetched = await MailRepository.fetchFolder('Inbox', limit: 1000);
       if (fetched.isEmpty) {
         _isSyncing = false;
         return;
       }
+
+      // A recent folder mutation means the server may have moved an existing
+      // email into/out of Inbox without changing any of the fields we normally
+      // diff (date/read/star/snooze). Force a full reconciliation once.
+      final bool forceRebuild = _pendingFolderMutation;
+      _pendingFolderMutation = false;
 
       bool hasChanges = false;
       final merged = <String, EmailModel>{};
@@ -318,15 +329,42 @@ class EmailNotifier extends StateNotifier<EmailState> {
           final bool isNowSnoozed = inUnsnoozeGrace
               ? false
               : (inSnoozeGrace || existing.isSnoozed || e.isSnoozed);
+
+          // The server just returned this email from Inbox: any stale
+          // Archive/Trash/Spam tag in local state must be cleared, otherwise
+          // the email stays invisible in Inbox and the auto-sync diff sees
+          // "no changes" forever.
+          final bool wasOutsideInbox =
+              existing.isArchive ||
+              existing.isTrash ||
+              existing.isSpam ||
+              !existing.memberOfFolders.contains('Inbox');
           final syncedFolders = Set<String>.from(existing.memberOfFolders);
-          if (!isNowSnoozed && !existing.isArchive && !existing.isTrash && !existing.isSpam) {
+          if (!isNowSnoozed) {
             syncedFolders.add('Inbox');
-          } else if (isNowSnoozed) {
+            syncedFolders.remove('Archive');
+            syncedFolders.remove('Trash');
+            syncedFolders.remove('Spam');
+          } else {
             syncedFolders.add('Snoozed');
             syncedFolders.remove('Inbox');
           }
+          final bool folderChanged = wasOutsideInbox && !isNowSnoozed;
 
-          if (dateChanged || readChanged || starredChanged || isNowSnoozed != existing.isSnoozed) {
+          // UID can change when an email moves folders (e.g. Archive id 11 ->
+          // Inbox uid 7). Keep the server's current UID for future API calls.
+          final bool uidChanged =
+              (wasOutsideInbox || forceRebuild) &&
+              e.id.isNotEmpty &&
+              e.id != existing.id;
+
+          if (dateChanged ||
+              readChanged ||
+              starredChanged ||
+              folderChanged ||
+              uidChanged ||
+              forceRebuild ||
+              isNowSnoozed != existing.isSnoozed) {
             hasChanges = true;
             if (dateChanged) {
               print(
@@ -336,11 +374,21 @@ class EmailNotifier extends StateNotifier<EmailState> {
                 'Fallback=${e.isDateFallback}, CurrentLocalTime=${now.toIso8601String()}',
               );
             }
+            if (folderChanged || uidChanged) {
+              print(
+                '[AUTO-SYNC] Reconciled folder/UID for ID ${existing.id} -> ${e.id}: '
+                'wasOutsideInbox=$wasOutsideInbox, uidChanged=$uidChanged',
+              );
+            }
             merged[key] = existing.copyWith(
+              id: uidChanged ? e.id : existing.id,
               isStarred: existing.isStarred || e.isStarred,
               isRead: e.isRead,
               isSnoozed: isNowSnoozed,
               snoozeUntil: isNowSnoozed ? (existing.snoozeUntil ?? e.snoozeUntil) : null,
+              isArchive: isNowSnoozed ? existing.isArchive : false,
+              isTrash: isNowSnoozed ? existing.isTrash : false,
+              isSpam: isNowSnoozed ? existing.isSpam : false,
               memberOfFolders: syncedFolders,
               date: effectiveDate,
               isDateFallback: e.isDateFallback && existing.isDateFallback,
@@ -580,7 +628,14 @@ class EmailNotifier extends StateNotifier<EmailState> {
             incoming: e,
             updatedFolders: updatedFolders,
           );
+          // The server is authoritative on a forced refresh. IMAP UIDs are
+          // mailbox-scoped, so the same message can have a different id in the
+          // folder we just fetched (e.g. Archive id 11 -> Inbox uid 7). Keep the
+          // freshly fetched id so later API calls target the correct folder.
+          final String effectiveId =
+              e.id.isNotEmpty && e.id != existing.id ? e.id : existing.id;
           merged[key] = existing.copyWith(
+            id: effectiveId,
             isStarred: isNowStarred,
             isSnoozed: isNowSnoozed,
             snoozeUntil: isNowSnoozed ? (e.snoozeUntil ?? existing.snoozeUntil) : null,
@@ -1074,6 +1129,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       );
     });
 
+    _markFolderMutationPending();
     final cleanId = MailRepository.cleanUid(emailId);
     MailRepository.trashEmail(cleanId, effectiveFolder).catchError((err) {
       print(
@@ -1086,6 +1142,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     state = state.copyWith(
       emails: state.emails.where((e) => e.id != emailId).toList(),
     );
+    _markFolderMutationPending();
     final cleanId = MailRepository.cleanUid(emailId);
     MailRepository.permanentlyDeleteEmail(cleanId, folder: folder).catchError((
       err,
@@ -1167,13 +1224,25 @@ class EmailNotifier extends StateNotifier<EmailState> {
         ..add(targetFolder);
       return e.copyWith(isTrash: false, memberOfFolders: updatedFolders);
     });
+    _markFolderMutationPending();
     final cleanId = MailRepository.cleanUid(emailId);
     MailRepository.restoreFromTrash(cleanId).catchError((err) {
       print('[RESTORE EMAIL ERROR] restoreFromTrash failed for $cleanId: $err');
     });
   }
 
-  void archiveEmail(String emailId, String folder) {
+  /// Moves an email to Archive, updates local state optimistically, then
+  /// reconciles both Archive and the source folder with the server.
+  Future<bool> archiveEmail(String emailId, String folder) async {
+    EmailModel? previous;
+    try {
+      previous = state.emails.firstWhere(
+        (e) =>
+            e.id == emailId ||
+            MailRepository.cleanUid(e.id) == MailRepository.cleanUid(emailId),
+      );
+    } catch (_) {}
+
     _updateLocal(emailId, (e) {
       final updatedFolders = Set<String>.from(e.memberOfFolders)
         ..add('Archive')
@@ -1181,21 +1250,71 @@ class EmailNotifier extends StateNotifier<EmailState> {
         ..remove(folder);
       return e.copyWith(isArchive: true, memberOfFolders: updatedFolders);
     });
-    MailRepository.archiveEmail(emailId, folder).catchError((err) {
+    _markFolderMutationPending();
+
+    try {
+      await MailRepository.archiveEmail(emailId, folder);
+      await _reconcileFoldersAfterMove({folder, 'Archive', 'Inbox'});
+      return true;
+    } catch (err) {
       print('[ARCHIVE WARNING] Backend archive failed for $emailId: $err');
-    });
+      if (previous != null) {
+        _updateLocal(emailId, (_) => previous!);
+      }
+      return false;
+    }
   }
 
-  void unarchiveEmail(String emailId) {
+  /// Restores an email from Archive back to Inbox, updates local state
+  /// optimistically, then forces a real reconciliation of Archive and Inbox so
+  /// the item cannot remain invisible in either folder.
+  Future<bool> unarchiveEmail(String emailId) async {
+    EmailModel? previous;
+    try {
+      previous = state.emails.firstWhere(
+        (e) =>
+            e.id == emailId ||
+            MailRepository.cleanUid(e.id) == MailRepository.cleanUid(emailId),
+      );
+    } catch (_) {}
+
     _updateLocal(emailId, (e) {
       final updatedFolders = Set<String>.from(e.memberOfFolders)
         ..remove('Archive')
+        ..remove('Trash')
+        ..remove('Spam')
         ..add('Inbox');
-      return e.copyWith(isArchive: false, memberOfFolders: updatedFolders);
+      return e.copyWith(
+        isArchive: false,
+        isTrash: false,
+        isSpam: false,
+        memberOfFolders: updatedFolders,
+      );
     });
-    MailRepository.unarchiveEmail(emailId).catchError((err) {
+    _markFolderMutationPending();
+
+    try {
+      await MailRepository.unarchiveEmail(emailId);
+      await _reconcileFoldersAfterMove({'Archive', 'Inbox'});
+      return true;
+    } catch (err) {
       print('[UNARCHIVE WARNING] Backend unarchive failed for $emailId: $err');
-    });
+      if (previous != null) {
+        _updateLocal(emailId, (_) => previous!);
+      }
+      return false;
+    }
+  }
+
+  /// Refreshes the given folders one after another (never in parallel: each
+  /// refresh merges into [state] and a parallel write would drop earlier work).
+  Future<void> _reconcileFoldersAfterMove(Set<String> folders) async {
+    for (final folder in folders) {
+      if (folder.isEmpty || MailRepository.nonMailFolders.contains(folder)) {
+        continue;
+      }
+      await forceRefreshFolder(folder);
+    }
   }
 
   void markSpam(String emailId, String folder) {
@@ -1205,6 +1324,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
         ..remove('Inbox');
       return e.copyWith(isSpam: true, memberOfFolders: updatedFolders);
     });
+    _markFolderMutationPending();
     MailRepository.markSpam(emailId, folder).catchError((_) {
       _updateLocal(emailId, (e) => e.copyWith(isSpam: false));
     });
@@ -1249,8 +1369,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
     try {
       await MailRepository.snoozeEmail(emailId, until, folder);
       print('[PROVIDER SNOOZE SUCCESS] Server confirmed snooze for id=$emailId');
-      forceRefreshFolder('Snoozed');
-      forceRefreshFolder('Inbox');
+      _markFolderMutationPending();
+      await _reconcileFoldersAfterMove({'Snoozed', 'Inbox'});
       return true;
     } catch (err) {
       print('[PROVIDER SNOOZE ERROR] Failed to snooze id=$emailId: $err — rolling back');
@@ -1320,8 +1440,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
     try {
       await MailRepository.unsnoozeEmail(emailId, folder: folder);
       print('[PROVIDER UNSNOOZE SUCCESS] Server confirmed unsnooze for id=$emailId');
-      forceRefreshFolder('Snoozed');
-      forceRefreshFolder('Inbox');
+      _markFolderMutationPending();
+      await _reconcileFoldersAfterMove({'Snoozed', 'Inbox'});
       return true;
     } catch (err) {
       print('[PROVIDER UNSNOOZE ERROR] Failed to unsnooze id=$emailId: $err — rolling back');
@@ -1630,8 +1750,18 @@ class EmailNotifier extends StateNotifier<EmailState> {
   }
 
   void _updateLocal(String id, EmailModel Function(EmailModel) updater) {
+    final clean = MailRepository.cleanUid(id);
     state = state.copyWith(
-      emails: state.emails.map((e) => e.id == id ? updater(e) : e).toList(),
+      emails: state.emails
+          .map(
+            (e) =>
+                (e.id == id ||
+                    MailRepository.cleanUid(e.id) == clean ||
+                    e.canonicalKey == id)
+                ? updater(e)
+                : e,
+          )
+          .toList(),
     );
   }
 

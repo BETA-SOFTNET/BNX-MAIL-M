@@ -357,6 +357,18 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     print(
       '[STAGE 6: UI FILTERED] ActiveFolder: "$effectiveFolder" | SubTab: $currentTabIndex | Total State Emails: ${emails.length} | Rendered Count: ${filtered.length}',
     );
+    // A populated store that renders nothing is legitimate after a folder move
+    // (the moved email now belongs to the destination folder). Log the reason
+    // explicitly so a real filter regression is never a silent empty screen.
+    if (emails.isNotEmpty && filtered.isEmpty) {
+      print(
+        '[STAGE 6: EMPTY RESULT EXPLAINED] Folder "$effectiveFolder" has 0 '
+        'matching emails from ${emails.length} loaded state emails. '
+        'Label: ${uiState.activeLabel ?? "none"} | '
+        'Search: "${uiState.searchQuery}" | '
+        'DateFilter: ${ref.read(emailDateFilterProvider).option.name}',
+      );
+    }
 
     // 2. FILTER EMAILS BY SEARCH QUERY
     if (uiState.searchQuery.isNotEmpty) {
