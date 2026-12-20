@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/api_exception.dart';
 import '../../core/network/token_service.dart';
 import '../../models/account_model.dart';
 import '../../models/user_model.dart';
@@ -8,17 +9,27 @@ import '../../models/user_model.dart';
 class UserRepository {
   // ── Current User Profile ─────────────────────────────────────────────────
 
-  static Future<UserModel?> getProfile({String? email, String? tempToken}) async {
+  static Future<UserModel?> getProfile({
+    String? email,
+    String? tempToken,
+  }) async {
     try {
       dynamic res;
       Map<String, dynamic> data = {};
       try {
         res = await ApiClient.get('/api/users/me', tempToken: tempToken);
-        data = (res['data'] as Map<String, dynamic>?) ?? (res is Map<String, dynamic> ? res : {});
+        data =
+            (res['data'] as Map<String, dynamic>?) ??
+            (res is Map<String, dynamic> ? res : {});
       } catch (_) {
         try {
-          res = await ApiClient.get('/api/users/settings', tempToken: tempToken);
-          data = (res['data'] as Map<String, dynamic>?) ?? (res is Map<String, dynamic> ? res : {});
+          res = await ApiClient.get(
+            '/api/users/settings',
+            tempToken: tempToken,
+          );
+          data =
+              (res['data'] as Map<String, dynamic>?) ??
+              (res is Map<String, dynamic> ? res : {});
         } catch (_) {}
       }
 
@@ -33,20 +44,31 @@ class UserRepository {
         if (data['businessOnboarded'] == true ||
             data['businessOnboardingCompleted'] == true ||
             data['business_onboarded'] == true ||
-            (data['businessType'] != null && data['businessType'].toString().isNotEmpty) ||
-            (data['companySize'] != null && data['companySize'].toString().isNotEmpty) ||
-            (data['industry'] != null && data['industry'].toString().isNotEmpty) ||
-            (data['businessAddress'] != null && data['businessAddress'].toString().isNotEmpty)) {
-          await TokenService.setBusinessOnboardingCompleted(cleanEmail, completed: true);
+            (data['businessType'] != null &&
+                data['businessType'].toString().isNotEmpty) ||
+            (data['companySize'] != null &&
+                data['companySize'].toString().isNotEmpty) ||
+            (data['industry'] != null &&
+                data['industry'].toString().isNotEmpty) ||
+            (data['businessAddress'] != null &&
+                data['businessAddress'].toString().isNotEmpty)) {
+          await TokenService.setBusinessOnboardingCompleted(
+            cleanEmail,
+            completed: true,
+          );
         }
       }
       final savedAvatar = await TokenService.getUserAvatar(user.email);
-      final loggedInEmail = (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
+      final loggedInEmail = (await TokenService.getUserEmail() ?? '')
+          .trim()
+          .toLowerCase();
       final savedAvatarAlt = await TokenService.getUserAvatar(loggedInEmail);
       final effectiveSavedAvatar = savedAvatar ?? savedAvatarAlt;
 
       String? avatarToUse;
-      if (user.avatarUrl != null && user.avatarUrl!.isNotEmpty && user.avatarUrl != 'null') {
+      if (user.avatarUrl != null &&
+          user.avatarUrl!.isNotEmpty &&
+          user.avatarUrl != 'null') {
         // If local storage has a versioned URL with a cache-buster (?t=...) for this same base URL, preserve it!
         final remoteBase = user.avatarUrl!.split('?').first.trim();
         if (effectiveSavedAvatar != null &&
@@ -102,7 +124,10 @@ class UserRepository {
       return merged.isNotEmpty ? merged : null;
     } catch (_) {
       try {
-        final res = await ApiClient.get('/api/users/settings', tempToken: tempToken);
+        final res = await ApiClient.get(
+          '/api/users/settings',
+          tempToken: tempToken,
+        );
         final remoteData = (res['data'] as Map<String, dynamic>?) ?? res;
         final merged = {...localSettings, ...remoteData};
         if (cleanEmail.isNotEmpty && merged.isNotEmpty) {
@@ -130,7 +155,10 @@ class UserRepository {
         : '$cleanEmail@bnxmail.com';
 
     if (await TokenService.isBusinessOnboardingCompleted(altEmail)) {
-      await TokenService.setBusinessOnboardingCompleted(cleanEmail, completed: true);
+      await TokenService.setBusinessOnboardingCompleted(
+        cleanEmail,
+        completed: true,
+      );
       return true;
     }
 
@@ -141,20 +169,34 @@ class UserRepository {
         if (profile['businessOnboarded'] == true ||
             profile['businessOnboardingCompleted'] == true ||
             profile['business_onboarded'] == true) {
-          await TokenService.setBusinessOnboardingCompleted(cleanEmail, completed: true);
-          await TokenService.setBusinessOnboardingCompleted(altEmail, completed: true);
+          await TokenService.setBusinessOnboardingCompleted(
+            cleanEmail,
+            completed: true,
+          );
+          await TokenService.setBusinessOnboardingCompleted(
+            altEmail,
+            completed: true,
+          );
           return true;
         }
         final bType = profile['businessType']?.toString();
         final ind = profile['industry']?.toString();
         final cSize = profile['companySize']?.toString();
-        final bAddr = profile['businessAddress']?.toString() ?? profile['workAddress']?.toString();
+        final bAddr =
+            profile['businessAddress']?.toString() ??
+            profile['workAddress']?.toString();
         if ((bType != null && bType.isNotEmpty) ||
             (ind != null && ind.isNotEmpty) ||
             (cSize != null && cSize.isNotEmpty) ||
             (bAddr != null && bAddr.isNotEmpty)) {
-          await TokenService.setBusinessOnboardingCompleted(cleanEmail, completed: true);
-          await TokenService.setBusinessOnboardingCompleted(altEmail, completed: true);
+          await TokenService.setBusinessOnboardingCompleted(
+            cleanEmail,
+            completed: true,
+          );
+          await TokenService.setBusinessOnboardingCompleted(
+            altEmail,
+            completed: true,
+          );
           return true;
         }
       }
@@ -189,7 +231,10 @@ class UserRepository {
         final data = res['data'];
         if (data is Map<String, dynamic> && cleanEmail.isNotEmpty) {
           final existing = await TokenService.getUserSettings(cleanEmail) ?? {};
-          await TokenService.saveUserSettings(cleanEmail, {...existing, ...data});
+          await TokenService.saveUserSettings(cleanEmail, {
+            ...existing,
+            ...data,
+          });
         }
       } catch (e) {
         print('[PROFILE UPDATE API LOG] $e');
@@ -205,7 +250,9 @@ class UserRepository {
     String? filename,
   }) async {
     final cleanEmail = email.trim().toLowerCase();
-    final loggedInEmail = (await TokenService.getUserEmail())?.trim().toLowerCase();
+    final loggedInEmail = (await TokenService.getUserEmail())
+        ?.trim()
+        .toLowerCase();
 
     try {
       final res = await ApiClient.uploadProfilePicture(
@@ -221,8 +268,11 @@ class UserRepository {
       // "profilePicture": "filename.png",
       // "profilePictureUrl": "/api/users/profile-picture/siva"
       String? serverAvatarUrl = remoteData['profilePictureUrl']?.toString();
-      if (serverAvatarUrl == null || serverAvatarUrl.isEmpty || serverAvatarUrl == 'null') {
-        final pp = remoteData['profilePicture']?.toString() ??
+      if (serverAvatarUrl == null ||
+          serverAvatarUrl.isEmpty ||
+          serverAvatarUrl == 'null') {
+        final pp =
+            remoteData['profilePicture']?.toString() ??
             remoteData['avatarUrl']?.toString() ??
             remoteData['avatar']?.toString() ??
             remoteData['url']?.toString();
@@ -231,13 +281,17 @@ class UserRepository {
             serverAvatarUrl = pp;
           } else {
             // It's a filename or ID, serve via profile picture endpoint
-            final emailForUrl = cleanEmail.isNotEmpty ? cleanEmail : (loggedInEmail ?? '');
+            final emailForUrl = cleanEmail.isNotEmpty
+                ? cleanEmail
+                : (loggedInEmail ?? '');
             serverAvatarUrl = '/api/users/profile-picture/$emailForUrl';
           }
         }
       }
 
-      if (serverAvatarUrl != null && serverAvatarUrl.isNotEmpty && serverAvatarUrl != 'null') {
+      if (serverAvatarUrl != null &&
+          serverAvatarUrl.isNotEmpty &&
+          serverAvatarUrl != 'null') {
         // Append cache-buster timestamp so Flutter NetworkImage and HTTP caches fetch the fresh photo
         final timestamp = DateTime.now().millisecondsSinceEpoch;
         final cleanServerUrl = serverAvatarUrl.split('?').first;
@@ -410,7 +464,12 @@ class UserRepository {
     try {
       await ApiClient.patch('/api/users/recovery', body: body);
     } catch (_) {
-      await ApiClient.put('/api/user/profile', body: body);
+      try {
+        await ApiClient.patch('/api/users/settings', body: body);
+      } catch (_) {
+        // Last-resort legacy alias; not expected on current backend.
+        await ApiClient.put('/api/users/profile', body: body);
+      }
     }
   }
 
@@ -528,10 +587,7 @@ class UserRepository {
     try {
       final res = await ApiClient.post(
         '/api/emails/create',
-        body: {
-          'emailName': emailName.trim(),
-          'password': password,
-        },
+        body: {'emailName': emailName.trim(), 'password': password},
       );
       final data = res['data'];
       if (data is Map) {
@@ -736,7 +792,9 @@ class UserRepository {
     return Map<String, dynamic>.from(res);
   }
 
-  /// 5.4 Create Sub-ID Account (POST /api/subid/create)
+  /// 5.4 Create Sub-ID Account
+  /// Tries the Thunder-documented endpoints first, then the alternate `/api/sub-ids`
+  /// family from COMPLETE_API_DOCUMENTATION.md.
   static Future<Map<String, dynamic>?> createSubId({
     required String prefix,
     required String password,
@@ -745,94 +803,98 @@ class UserRepository {
     String accountType = 'BUSINESS',
     List<int> permissions = const [],
   }) async {
-    try {
-      // Backend Jackson deserializer strictly expects List<Integer> for permissions
-      final List<int> intPermissions = permissions;
-
-      final normAccountType = accountType.toUpperCase().contains('PERSONAL')
+    final fullBody = {
+      'prefix': prefix.trim(),
+      'password': password,
+      'firstName': firstName.trim(),
+      'lastName': lastName.trim(),
+      'accountType': accountType.toUpperCase().contains('PERSONAL')
           ? 'PERSONAL'
-          : (accountType.toUpperCase().contains('CHILD') ? 'CHILD' : 'BUSINESS');
+          : (accountType.toUpperCase().contains('CHILD')
+                ? 'CHILD'
+                : 'BUSINESS'),
+      'permissions': permissions,
+    };
+    final minimalBody = {'prefix': prefix.trim(), 'password': password};
+    final alternateBody = {
+      'name': prefix.trim(),
+      'email': prefix.trim(),
+      'password': password,
+      'role': fullBody['accountType'] == 'BUSINESS' ? 'MEMBER' : 'CHILD',
+    };
 
-      final body = {
-        'prefix': prefix.trim(),
-        'password': password,
-        'firstName': firstName.trim(),
-        'lastName': lastName.trim(),
-        'accountType': normAccountType,
-        'permissions': intPermissions,
-      };
+    for (final candidate in [
+      ('/api/subid/create', fullBody),
+      ('/api/subid/create', minimalBody),
+      ('/api/sub-ids', alternateBody),
+    ]) {
       try {
-        final res = await ApiClient.post('/api/subid/create', body: body);
+        final res = await ApiClient.post(candidate.$1, body: candidate.$2);
         final data = res['data'];
-        if (data is Map) {
-          return Map<String, dynamic>.from(data);
-        }
+        if (data is Map) return Map<String, dynamic>.from(data);
         return Map<String, dynamic>.from(res);
       } catch (e) {
-        // Fallback with standard minimal payload as documented in Section 4.2
-        final minimalBody = {
-          'prefix': prefix.trim(),
-          'password': password,
-        };
-        final res = await ApiClient.post('/api/subid/create', body: minimalBody);
-        final data = res['data'];
-        if (data is Map) {
-          return Map<String, dynamic>.from(data);
-        }
-        return Map<String, dynamic>.from(res);
+        print('[CREATE SUBID WARNING] ${candidate.$1} failed: $e');
       }
-    } catch (e) {
-      print('[CREATE SUBID ERROR] $e');
-      rethrow;
     }
+    throw const ApiException(
+      statusCode: 500,
+      message: 'All Sub-ID create endpoints failed',
+    );
   }
 
-  /// 5.5 List Sub-ID Accounts (GET /api/subid/list)
+  /// 5.5 List Sub-ID Accounts (GET /api/subid/list, fallback /api/sub-ids)
   static Future<List<Map<String, dynamic>>> listSubIds() async {
-    try {
-      final res = await ApiClient.get('/api/subid/list');
-      final data = res['data'];
-      dynamic list;
-      if (data is List) {
-        list = data;
-      } else if (data is Map && data['subIds'] is List) {
-        list = data['subIds'];
-      } else if (res['subids'] is List) {
-        list = res['subids'];
-      } else {
-        list = _extractList(res);
+    for (final path in [
+      '/api/subid/list',
+      '/api/sub-ids',
+      '/api/users/sub-accounts',
+    ]) {
+      try {
+        final res = await ApiClient.get(path);
+        final data = res['data'];
+        dynamic list;
+        if (data is List) {
+          list = data;
+        } else if (data is Map && data['subIds'] is List) {
+          list = data['subIds'];
+        } else if (res['subids'] is List) {
+          list = res['subids'];
+        } else {
+          list = _extractList(res);
+        }
+        if (list is List) {
+          return list
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList();
+        }
+      } catch (e) {
+        print('[LIST SUB-IDS WARNING] $path failed: $e');
       }
-      if (list is List) {
-        return list
-            .whereType<Map>()
-            .map((item) => Map<String, dynamic>.from(item))
-            .toList();
-      }
-      return [];
-    } catch (e) {
-      print('[LIST SUB-IDS ERROR] $e');
-      return [];
     }
+    return [];
   }
 
-  /// Delete Sub-ID Account (DELETE /api/subid/{id})
+  /// Delete Sub-ID Account, trying both documented families.
   static Future<bool> deleteSubId(dynamic id) async {
-    try {
-      print('[SUBID DELETE] Calling DELETE endpoint: /api/subid/$id');
-      final res = await ApiClient.delete('/api/subid/$id');
-      print('[SUBID DELETE] Response body: $res');
-      return res['success'] == true || res['error'] == null;
-    } catch (e) {
-      print('[SUBID DELETE ERROR] $e');
-      rethrow;
+    for (final path in ['/api/subid/$id', '/api/sub-ids/$id']) {
+      try {
+        final res = await ApiClient.delete(path);
+        if (res['success'] == true || res['error'] == null) return true;
+      } catch (e) {
+        print('[SUBID DELETE WARNING] $path failed: $e');
+      }
     }
+    throw const ApiException(statusCode: 500, message: 'Sub-ID delete failed');
   }
 
   /// 5.6 Parent Approval for Child Accounts (PATCH /api/users/{id}/approve)
   static Future<bool> approveChildAccount(dynamic userId) async {
     try {
       final res = await ApiClient.patch('/api/users/$userId/approve');
-      return res['success'] == true || (res['data'] is Map && res['data']['approved'] == true);
+      return res['success'] == true ||
+          (res['data'] is Map && res['data']['approved'] == true);
     } catch (e) {
       print('[APPROVE CHILD ACCOUNT ERROR] $e');
       return false;
@@ -866,7 +928,10 @@ class UserRepository {
           }
 
           final loc = map['location']?.toString();
-          final ip = map['ipAddress']?.toString() ?? map['ip']?.toString() ?? '127.0.0.1';
+          final ip =
+              map['ipAddress']?.toString() ??
+              map['ip']?.toString() ??
+              '127.0.0.1';
           final ipAndLoc = (loc != null && loc.isNotEmpty) ? '$ip — $loc' : ip;
 
           return {
@@ -874,7 +939,10 @@ class UserRepository {
             'title': deviceTitle,
             'ip': ipAndLoc,
             'userAgent': ua,
-            'lastActive': map['createdAt']?.toString() ?? map['lastActive']?.toString() ?? 'Active Now',
+            'lastActive':
+                map['createdAt']?.toString() ??
+                map['lastActive']?.toString() ??
+                'Active Now',
             'currentSession': (map['currentSession'] == true).toString(),
           };
         }).toList();

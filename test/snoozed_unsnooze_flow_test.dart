@@ -312,7 +312,7 @@ void main() {
     expect(recordedRequests[0].path, '/api/mail/snooze/555');
     expect(recordedRequests[0].queryParameters['folder'], 'INBOX');
     expect(
-      recordedRequests[0].queryParameters['wakeUpAt'],
+      recordedRequests[0].queryParameters['snoozeUntil'],
       '2026-12-09T02:30:00.000Z',
     );
     expect(recordedRequests[1].path, '/api/mail/unsnooze/555');

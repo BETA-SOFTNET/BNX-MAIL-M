@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -35,7 +36,8 @@ class VaultFile {
     return VaultFile(
       id: json['id'] is num ? (json['id'] as num).toInt() : 0,
       filename: json['filename']?.toString() ?? 'untitled_backup',
-      contentType: json['contentType']?.toString() ?? 'application/octet-stream',
+      contentType:
+          json['contentType']?.toString() ?? 'application/octet-stream',
       size: json['size'] is num ? (json['size'] as num).toInt() : 0,
       createdAt: parsedDate,
     );
@@ -47,8 +49,18 @@ class VaultFile {
     if (createdAt == null) return 'Unknown date';
     final d = createdAt!.toLocal();
     final monthNames = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     final month = monthNames[(d.month - 1).clamp(0, 11)];
     final hour = d.hour.toString().padLeft(2, '0');
@@ -56,9 +68,12 @@ class VaultFile {
     return '$month ${d.day}, ${d.year} at $hour:$minute';
   }
 
-  bool get isZip => filename.toLowerCase().endsWith('.zip') || contentType.contains('zip');
-  bool get isCsv => filename.toLowerCase().endsWith('.csv') || contentType.contains('csv');
-  bool get isPdf => filename.toLowerCase().endsWith('.pdf') || contentType.contains('pdf');
+  bool get isZip =>
+      filename.toLowerCase().endsWith('.zip') || contentType.contains('zip');
+  bool get isCsv =>
+      filename.toLowerCase().endsWith('.csv') || contentType.contains('csv');
+  bool get isPdf =>
+      filename.toLowerCase().endsWith('.pdf') || contentType.contains('pdf');
   bool get isMailArchive =>
       filename.toLowerCase().endsWith('.eml') ||
       filename.toLowerCase().endsWith('.mbox') ||
@@ -94,59 +109,76 @@ class VaultRepository {
     String? filename,
   }) async {
     try {
-      final uri = Uri.parse('${ApiClient.baseUrl}/api/vault/upload');
-      final token = await TokenService.getAccessToken();
-
-      final request = http.MultipartRequest('POST', uri);
-      if (token != null && token.isNotEmpty) {
-        request.headers['Authorization'] = 'Bearer $token';
-      }
-      request.headers['Accept'] = 'application/json';
-
       String resolvedName = filename ?? 'backup.zip';
       int resolvedSize = bytes?.length ?? 0;
 
-      if (bytes != null && bytes.isNotEmpty) {
-        request.files.add(
-          http.MultipartFile.fromBytes(
-            'file',
-            bytes,
-            filename: resolvedName,
-          ),
-        );
-      } else if (!kIsWeb && filePath != null && filePath.isNotEmpty) {
+      if (bytes == null || bytes.isEmpty) {
+        if (kIsWeb || filePath == null || filePath.isEmpty) {
+          throw ApiException(
+            statusCode: 400,
+            message: 'No file data provided.',
+          );
+        }
         final file = File(filePath);
         if (!await file.exists()) {
-          throw ApiException(statusCode: 400, message: 'Selected file does not exist.');
+          throw ApiException(
+            statusCode: 400,
+            message: 'Selected file does not exist.',
+          );
         }
         resolvedName = filename ?? file.uri.pathSegments.last;
         resolvedSize = await file.length();
-        request.files.add(await http.MultipartFile.fromPath('file', filePath));
-      } else {
-        throw ApiException(statusCode: 400, message: 'No file data provided.');
       }
 
-      final streamedResponse = await request.send().timeout(const Duration(seconds: 90));
-      final response = await http.Response.fromStream(streamedResponse);
-
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw ApiException(
-          statusCode: response.statusCode,
-          message: 'Upload failed: ${response.body}',
+      Future<http.MultipartRequest> buildRequest() async {
+        final token = await TokenService.getAccessToken();
+        final request = http.MultipartRequest(
+          'POST',
+          Uri.parse('${ApiClient.baseUrl}/api/vault/upload'),
         );
+        if (token != null && token.isNotEmpty) {
+          request.headers['Authorization'] = 'Bearer $token';
+        }
+        request.headers['Accept'] = 'application/json';
+        if (bytes != null && bytes.isNotEmpty) {
+          request.files.add(
+            http.MultipartFile.fromBytes('file', bytes, filename: resolvedName),
+          );
+        } else {
+          request.files.add(
+            await http.MultipartFile.fromPath('file', filePath!),
+          );
+        }
+        return request;
       }
 
-      final dynamic decoded = response.body.isNotEmpty ? (response.body) : null;
-      if (decoded != null) {
-        return VaultFile(
-          id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-          filename: resolvedName,
-          contentType: 'application/octet-stream',
-          size: resolvedSize,
-          createdAt: DateTime.now(),
-        );
+      final response = await ApiClient.uploadMultipart(
+        '/api/vault/upload',
+        requestBuilder: buildRequest,
+        timeout: const Duration(seconds: 90),
+      );
+
+      Map<String, dynamic> decoded = <String, dynamic>{};
+      if (response.body.isNotEmpty) {
+        try {
+          final parsed = jsonDecode(response.body);
+          if (parsed is Map<String, dynamic>) decoded = parsed;
+        } catch (_) {
+          // Non-JSON success body: fall back to local metadata below.
+        }
+      }
+      final dynamic data = decoded['data'] ?? decoded;
+      if (data is Map<String, dynamic>) {
+        return VaultFile.fromJson({
+          ...data,
+          'filename': data['filename']?.toString() ?? resolvedName,
+          'contentType':
+              data['contentType']?.toString() ?? 'application/octet-stream',
+          'size': data['size'] ?? resolvedSize,
+        });
       }
 
+      // Some backends return only a success envelope; use the best local metadata.
       return VaultFile(
         id: 0,
         filename: resolvedName,
@@ -176,20 +208,10 @@ class VaultRepository {
   /// Downloads raw backup file binary stream
   static Future<List<int>> downloadVaultFile(int id) async {
     try {
-      final uri = Uri.parse('${ApiClient.baseUrl}/api/vault/$id/download');
-      final token = await TokenService.getAccessToken();
-      final headers = <String, String>{};
-      if (token != null && token.isNotEmpty) {
-        headers['Authorization'] = 'Bearer $token';
-      }
-
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 60));
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw ApiException(
-          statusCode: response.statusCode,
-          message: 'Failed to download backup file ($id)',
-        );
-      }
+      final response = await ApiClient.getRaw(
+        '/api/vault/$id/download',
+        timeout: const Duration(seconds: 60),
+      );
       return response.bodyBytes;
     } catch (e) {
       StorageDebug.log('[VAULT ERROR] Failed to download vault file $id: $e');

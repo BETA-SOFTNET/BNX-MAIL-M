@@ -2110,24 +2110,11 @@ class AttachmentDownloader {
         if (rawPath.isNotEmpty && !rawPath.startsWith('http'))
           '${ApiClient.baseUrl}/${rawPath.startsWith('/') ? rawPath.substring(1) : rawPath}',
 
-        // Primary email UID endpoints with folder query
+        // Documented download endpoint: /api/mail/{uid}/attachments/{fileName}?folder={folder}
         if (cleanUid.isNotEmpty)
           for (final f in folders) ...[
             '${ApiClient.baseUrl}/api/mail/$cleanUid/attachments/${Uri.encodeComponent(cleanName)}?folder=${Uri.encodeQueryComponent(f)}',
-            '${ApiClient.baseUrl}/api/mail/$cleanUid/attachment/${Uri.encodeComponent(cleanName)}?folder=${Uri.encodeQueryComponent(f)}',
-            '${ApiClient.baseUrl}/api/mail/$cleanUid/attachments/$cleanName?folder=${Uri.encodeQueryComponent(f)}',
           ],
-
-        // Fallback email UID endpoints without folder query
-        if (cleanUid.isNotEmpty) ...[
-          '${ApiClient.baseUrl}/api/mail/$cleanUid/attachments/${Uri.encodeComponent(cleanName)}',
-          '${ApiClient.baseUrl}/api/mail/$cleanUid/attachment/${Uri.encodeComponent(cleanName)}',
-          '${ApiClient.baseUrl}/api/mail/$cleanUid/attachments/$cleanName',
-        ],
-
-        // General attachment endpoints
-        '${ApiClient.baseUrl}/api/mail/attachments/${Uri.encodeComponent(cleanName)}',
-        '${ApiClient.baseUrl}/api/mail/attachments/$cleanName',
       ];
 
       for (final url in candidateUrls) {

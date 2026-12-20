@@ -1550,12 +1550,35 @@ class EmailNotifier extends StateNotifier<EmailState> {
     );
 
     try {
-      await MailRepository.trashEmail(cleanId, 'Scheduled');
+      await MailRepository.cancelScheduledEmail(cleanId);
     } catch (err) {
       print('[ERROR] cancelScheduledEmail API call failed: $err');
+      // Fallback to trash so a scheduled item is never orphaned.
+      try {
+        await MailRepository.trashEmail(cleanId, 'Scheduled');
+      } catch (_) {}
     }
 
     await forceRefreshFolder('Scheduled');
+    await forceRefreshFolder('Trash');
+  }
+
+  /// Empties Trash on the server and clears local trash emails.
+  Future<bool> emptyTrash() async {
+    try {
+      await MailRepository.emptyTrash();
+      state = state.copyWith(
+        emails: state.emails.where((e) {
+          final inTrash = e.isTrash || e.memberOfFolders.contains('Trash');
+          return !inTrash;
+        }).toList(),
+      );
+      await forceRefreshFolder('Trash');
+      return true;
+    } catch (e) {
+      print('[ERROR] emptyTrash failed: $e');
+      return false;
+    }
   }
 
   // ── Private helpers ──────────────────────────────────────────────────────

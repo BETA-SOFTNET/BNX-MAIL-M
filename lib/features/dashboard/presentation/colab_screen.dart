@@ -4657,8 +4657,9 @@ class _CasboxInteractiveWidgetState
     await ref
         .read(casboxMessagesProvider.notifier)
         .fetchMessages(mailboxEmails);
+    if (!mounted) return;
     ref.read(casboxHasSyncedOnceProvider.notifier).state = true;
-    if (mounted) setState(() => _isLoading = false);
+    setState(() => _isLoading = false);
 
     // Load secondary Casbox metadata in background without blocking message list
     Future.wait([

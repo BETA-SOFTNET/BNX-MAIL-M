@@ -1669,6 +1669,27 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
           ),
+          if (uiState.activeFolder == 'Trash') ...[
+            IconButton(
+              icon: const Icon(Icons.delete_sweep_outlined, size: 19),
+              color: const Color(0xFFDC2626),
+              tooltip: 'Empty Trash',
+              onPressed: () async {
+                final ok = await ref.read(emailProvider.notifier).emptyTrash();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ok ? 'Trash emptied.' : 'Could not empty trash.',
+                    ),
+                  ),
+                );
+              },
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            ),
+            const SizedBox(width: 6),
+          ],
           const SizedBox(width: 10),
           // Enabled tabs list (All, Important, Promotions, Social, etc.) - horizontally scrollable on all desktop OSes (mouse drag, wheel, trackpad)
           Expanded(

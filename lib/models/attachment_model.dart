@@ -84,16 +84,21 @@ class AttachmentModel {
         json['content']?.toString() ??
         json['base64']?.toString() ??
         json['base64Data']?.toString() ??
-        json['data']?.toString() ??
-        (json['id'] != null ? '/api/mail/attachments/${json['id']}' : null) ??
-        (json['attachmentId'] != null ? '/api/mail/attachments/${json['attachmentId']}' : null) ??
-        (json['attachment_id'] != null ? '/api/mail/attachments/${json['attachment_id']}' : null);
+        json['data']?.toString();
+    // NOTE: '/api/mail/attachments/{id}' is not a documented download endpoint.
+    // Download is '/api/mail/{uid}/attachments/{fileName}?folder={folder}'.
+    // Prefer the URL fields returned by the backend; no fabricated fallback here.
 
     return AttachmentModel(
       fileName: name,
       fileType: _extractFileType(mime.isNotEmpty ? mime : name),
       fileSize: _formatSize(
-        json['size'] ?? json['fileSize'] ?? json['length'] ?? json['bytes'] ?? json['file_size'] ?? 0,
+        json['size'] ??
+            json['fileSize'] ??
+            json['length'] ??
+            json['bytes'] ??
+            json['file_size'] ??
+            0,
       ),
       filePath: rawPath,
     );

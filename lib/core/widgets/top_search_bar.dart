@@ -326,45 +326,56 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
                   minWidth: MediaQuery.of(context).size.width - (isMobile ? 8 : 24),
                 ),
                 child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    IconButton(
-                      icon: const Icon(Icons.arrow_back_rounded),
-                  onPressed: () =>
-                      ref.read(appUiProvider.notifier).clearSelection(),
-                  tooltip: 'Clear selection',
-                ),
-                Checkbox(
-                  value: allSelected,
-                  activeColor: const Color(0xFF195BAC),
-                  onChanged: (_) => ref
-                      .read(appUiProvider.notifier)
-                      .selectAllEmails(visibleEmailIds),
-                ),
-                const SizedBox(width: 4),
-                InkWell(
-                  onTap: () => ref
-                      .read(appUiProvider.notifier)
-                      .selectAllEmails(visibleEmailIds),
-                  borderRadius: BorderRadius.circular(4),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                    child: Text(
-                      isMobile
-                          ? '(${uiState.selectedEmailIds.length})'
-                          : (allSelected
-                                ? 'Unselect all (${uiState.selectedEmailIds.length})'
-                                : 'Select all (${uiState.selectedEmailIds.length})'),
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: isDark
-                            ? Colors.white70
-                            : const Color(0xFF195BAC),
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back_rounded),
+                          onPressed: () =>
+                              ref.read(appUiProvider.notifier).clearSelection(),
+                          tooltip: 'Clear selection',
+                        ),
+                        Checkbox(
+                          value: allSelected,
+                          activeColor: const Color(0xFF195BAC),
+                          onChanged: (_) => ref
+                              .read(appUiProvider.notifier)
+                              .selectAllEmails(visibleEmailIds),
+                        ),
+                        const SizedBox(width: 4),
+                        InkWell(
+                          onTap: () => ref
+                              .read(appUiProvider.notifier)
+                              .selectAllEmails(visibleEmailIds),
+                          borderRadius: BorderRadius.circular(4),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 4,
+                            ),
+                            child: Text(
+                              isMobile
+                                  ? '(${uiState.selectedEmailIds.length})'
+                                  : (allSelected
+                                        ? 'Unselect all (${uiState.selectedEmailIds.length})'
+                                        : 'Select all (${uiState.selectedEmailIds.length})'),
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? Colors.white70
+                                    : const Color(0xFF195BAC),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ),
-                const Spacer(),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
 
                 if (isTrashSection) ...[
                   IconButton(
@@ -597,8 +608,10 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
                     ),
                   ],
                 ),
-              ],
-            ),
+                      ],
+                    ),
+                  ],
+                ),
           ),
         ),
       ),
