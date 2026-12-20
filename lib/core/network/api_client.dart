@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 import 'api_exception.dart';
+import 'connectivity_service.dart';
 import 'token_service.dart';
 import 'package:http_parser/http_parser.dart';
 
@@ -153,10 +154,12 @@ class ApiClient {
     http.Response r;
     try {
       r = await http.get(uri, headers: headers).timeout(_timeout);
+      ConnectivityService.instance.markOnline();
       print(
         '[API RESPONSE] GET $uri | Status: ${r.statusCode} | Body: ${r.body.length > 300 ? "${r.body.substring(0, 300)}..." : r.body}',
       );
     } on SocketException catch (e) {
+      ConnectivityService.instance.markOffline();
       print('[API ERROR] GET $uri | SocketException: $e');
       throw const ApiException(
         statusCode: 0,
@@ -218,10 +221,12 @@ class ApiClient {
       r = await http
           .post(uri, headers: headers, body: json.encode(body ?? {}))
           .timeout(_timeout);
+      ConnectivityService.instance.markOnline();
       print(
         '[API RESPONSE] POST $uri | Status: ${r.statusCode} | Body: ${r.body.length > 300 ? "${r.body.substring(0, 300)}..." : r.body}',
       );
     } on SocketException catch (e) {
+      ConnectivityService.instance.markOffline();
       print('[API ERROR] POST $uri | SocketException: $e');
       throw const ApiException(
         statusCode: 0,
@@ -284,10 +289,12 @@ class ApiClient {
       r = await http
           .put(uri, headers: headers, body: json.encode(body ?? {}))
           .timeout(_timeout);
+      ConnectivityService.instance.markOnline();
       print(
         '[API RESPONSE] PUT $uri | Status: ${r.statusCode} | Body: ${r.body.length > 300 ? "${r.body.substring(0, 300)}..." : r.body}',
       );
     } on SocketException catch (e) {
+      ConnectivityService.instance.markOffline();
       print('[API ERROR] PUT $uri | SocketException: $e');
       throw const ApiException(
         statusCode: 0,
@@ -337,10 +344,12 @@ class ApiClient {
       r = await http
           .patch(uri, headers: headers, body: json.encode(body ?? {}))
           .timeout(_timeout);
+      ConnectivityService.instance.markOnline();
       print(
         '[API RESPONSE] PATCH $uri | Status: ${r.statusCode} | Body: ${r.body.length > 300 ? "${r.body.substring(0, 300)}..." : r.body}',
       );
     } on SocketException catch (e) {
+      ConnectivityService.instance.markOffline();
       print('[API ERROR] PATCH $uri | SocketException: $e');
       throw const ApiException(
         statusCode: 0,
@@ -388,10 +397,12 @@ class ApiClient {
     http.Response r;
     try {
       r = await http.delete(uri, headers: headers).timeout(_timeout);
+      ConnectivityService.instance.markOnline();
       print(
         '[API RESPONSE] DELETE $uri | Status: ${r.statusCode} | Body: ${r.body.length > 300 ? "${r.body.substring(0, 300)}..." : r.body}',
       );
     } on SocketException catch (e) {
+      ConnectivityService.instance.markOffline();
       print('[API ERROR] DELETE $uri | SocketException: $e');
       throw const ApiException(
         statusCode: 0,

@@ -4,6 +4,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:bit_tool_module/bit_tool_module.dart';
 import 'core/theme/theme.dart';
 import 'core/router/router.dart';
+import 'core/network/connectivity_service.dart';
 import 'core/network/token_service.dart';
 import 'core/network/token_refresh_service.dart';
 import 'data/app_state_provider.dart';
@@ -53,6 +54,7 @@ class _MainAppState extends ConsumerState<MainApp> {
   @override
   void initState() {
     super.initState();
+    ConnectivityService.instance.start();
     TokenRefreshService.instance.start();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       NotificationService.instance.initialize(ref);
@@ -62,6 +64,7 @@ class _MainAppState extends ConsumerState<MainApp> {
 
   @override
   void dispose() {
+    ConnectivityService.instance.stop();
     TokenRefreshService.instance.stop();
     super.dispose();
   }
@@ -84,6 +87,78 @@ class _MainAppState extends ConsumerState<MainApp> {
       theme: BNXTheme.lightTheme,
       darkTheme: BNXTheme.darkTheme,
       routerConfig: goRouter,
+      builder: (context, child) {
+        return ValueListenableBuilder<bool>(
+          valueListenable: ConnectivityService.instance.isOffline,
+          builder: (context, offline, _) {
+            return Stack(
+              children: [
+                ?child,
+                if (offline)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: Material(
+                      color: const Color(0xFFB91C1C),
+                      elevation: 6,
+                      child: SafeArea(
+                        bottom: false,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.wifi_off_rounded,
+                                color: Colors.white,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Text(
+                                  'No internet connection. Please connect to internet.',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    ConnectivityService.instance.checkNow(),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Text(
+                                  'Retry',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }
