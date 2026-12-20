@@ -1,7 +1,7 @@
 name: flutter_bnx_mail
 description: "A new Flutter project."
 publish_to: 'none'
-version: 1.0.0+2
+version: 1.0.0+3
 
 environment:
   sdk: ^3.12.0
@@ -77,8 +77,8 @@ flutter:
     - .env
 
 msix_config:
-  display_name: Bnx Mail
-  publisher_display_name: Bnx Mail
+  display_name: BNXmail
+  publisher_display_name: BNXmail
   identity_name: com.bnx.mail
   msix_version: 1.0.0.0
   logo_path: assets/final_bnx_mail.png
