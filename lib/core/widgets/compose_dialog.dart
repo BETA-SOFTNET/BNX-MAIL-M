@@ -493,7 +493,14 @@ class _Fmt {
 }
 
 class ComposeDialog extends ConsumerStatefulWidget {
-  const ComposeDialog({super.key});
+  const ComposeDialog({
+    super.key,
+    this.initiallyCasbox = false,
+    this.fullScreen = false,
+  });
+
+  final bool initiallyCasbox;
+  final bool fullScreen;
   @override
   ConsumerState<ComposeDialog> createState() => _ComposeDialogState();
 }
@@ -547,9 +554,23 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   final List<AttachmentModel> _emailFiles = [];
   final List<AttachmentModel> _casboxFiles = [];
   final _fmt = _Fmt();
-  String? _sig;
-  String? _sigHtml;
-  bool _sigRemovedByUser = false;
+  (String text, String html)? _emailSignature;
+  (String text, String html)? _casboxSignature;
+  List<SignatureModel> _fetchedSignatures = [];
+  String? _signatureAccount;
+  bool _sendingCasbox = false;
+
+  (String, String)? get _activeSignature =>
+      _tab.index == 1 ? _casboxSignature : _emailSignature;
+  String? get _sig => _activeSignature?.$1;
+
+  void _setSignature((String, String)? signature) {
+    if (_tab.index == 1) {
+      _casboxSignature = signature;
+    } else {
+      _emailSignature = signature;
+    }
+  }
   String? _sendError;
 
   /// Remembers the last non-collapsed selection so toolbar taps
@@ -590,14 +611,6 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     return text.trim();
   }
 
-  bool _isComposeRoute(BuildContext context) {
-    try {
-      return GoRouterState.of(context).uri.toString() == '/compose';
-    } catch (_) {
-      return false;
-    }
-  }
-
   Future<void> _loadDefaultSignature({bool userTriggered = false}) async {
     try {
       List<SignatureModel> sigs = ref.read(settingsProvider).signatures;
@@ -622,9 +635,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         }
         if (cleaned.isNotEmpty && mounted) {
           setState(() {
-            _sig = cleaned;
-            _sigHtml = defaultSig.content;
-            _sigRemovedByUser = false;
+            _emailSignature = (cleaned, defaultSig.content);
           });
           if (userTriggered) {
             _snack('Default signature added');
@@ -786,7 +797,14 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   @override
   void initState() {
     super.initState();
-    _tab = TabController(length: 2, vsync: this);
+    _tab = TabController(
+      length: 2,
+      initialIndex: widget.initiallyCasbox ||
+              ref.read(appUiProvider).activeFolder == 'Casbox'
+          ? 1
+          : 0,
+      vsync: this,
+    );
     _tab.addListener(() {
       if (mounted &&
           (_activeRecipientField != null || _activeToolPopover != null)) {
@@ -806,9 +824,9 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     _cbBodyCtrl.addListener(_trackSelection);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final s = ref.read(appUiProvider);
-      if (s.activeFolder == 'Casbox') {
-        _tab.index = 1;
+      if (_tab.index == 1) {
         _hydrateRecipientField(s.composeTo, _cbToChips, _cbToCtrl);
         _cbSubCtrl.text = s.composeSubject;
         _cbBodyCtrl.loadFromTextOrHtml(s.composeBody);
@@ -825,6 +843,10 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         _subCtrl.text = s.composeSubject;
         _bodyCtrl.loadFromTextOrHtml(s.composeBody);
         _lastExternalBody = s.composeBody;
+        if (s.composeStatus != ComposeStatus.closed ||
+            widget.fullScreen) {
+          _loadDefaultSignature();
+        }
       }
       if (mounted) setState(() {});
     });
@@ -892,13 +914,12 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     _cbToCtrl.clear();
     _cbSubCtrl.clear();
     _cbBodyCtrl.clear();
-    _sig = null;
-    _sigHtml = null;
-    _sigRemovedByUser = false;
+    _emailSignature = null;
+    _casboxSignature = null;
     ref.read(appUiProvider.notifier).clearComposeDraft();
     ref.read(appUiProvider.notifier).setComposeStatus(ComposeStatus.closed);
     if (msg != null) _snack(msg);
-    final bool isComposeRoute = _isComposeRoute(context);
+    final bool isComposeRoute = widget.fullScreen;
     if (isComposeRoute) {
       context.pop();
     }
@@ -928,12 +949,13 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
 
   Future<void> _send() async {
     final isCasboxTab = _tab.index == 1;
+    if (isCasboxTab && _sendingCasbox) return;
     final toText = isCasboxTab ? _cbToValue : _toValue;
     final ccText = _ccValue;
     final bccText = _bccValue;
     final subText = isCasboxTab ? _cbSubCtrl.text.trim() : _subCtrl.text.trim();
     final bodyCtrl = isCasboxTab ? _cbBodyCtrl : _bodyCtrl;
-    final hasFormatting = bodyCtrl.formats.isNotEmpty;
+    final hasFormatting = !isCasboxTab && bodyCtrl.formats.isNotEmpty;
     // Build body: use HTML when formatting exists, otherwise plain text
     final bodyRaw = hasFormatting ? bodyCtrl.toHtml() : bodyCtrl.text;
 
@@ -953,7 +975,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       return;
     }
 
-    if (subText.isEmpty) {
+    if (!isCasboxTab && subText.isEmpty) {
       setState(() => _sendError = 'Subject is required');
       _snack('Subject is required');
       return;
@@ -973,22 +995,18 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       setState(() => _sendError = null);
     }
 
-    final String body;
-    if (_sig != null && _sig!.trim().isNotEmpty) {
-      body = hasFormatting
-          ? '$bodyRaw<br><br>--<br>${_sigHtml ?? _sig!.replaceAll('\n', '<br>')}'
-          : '$bodyRaw\n\n--\n$_sig';
-    } else {
-      body = bodyRaw;
-    }
-    final draftId = ref.read(appUiProvider).composeDraftId;
+    final signature = _activeSignature;
+    final signatureText = signature?.$1;
+    final signatureHtml = signature?.$2;
+    final body = signatureText == null || signatureText.trim().isEmpty
+        ? bodyRaw
+        : hasFormatting
+        ? '$bodyRaw<br><br>--<br>${signatureHtml == null || signatureHtml.isEmpty ? signatureText.replaceAll('\n', '<br>') : signatureHtml}'
+        : '$bodyRaw\n\n--\n$signatureText';
 
-    // Immediately dismiss dialog for instant response
-    _dismiss(msg: 'Sending message...');
-
-    // Complete send in background asynchronously
-    try {
-      if (isCasboxTab) {
+    if (isCasboxTab) {
+      setState(() => _sendingCasbox = true);
+      try {
         await ref
             .read(casboxMessagesProvider.notifier)
             .addMessage(
@@ -996,24 +1014,39 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
               subject: subText,
               body: body,
               attachments: attachmentsToSend,
+              keepFailedMessage: false,
             );
-      } else {
-        await ref
-            .read(emailProvider.notifier)
-            .composeEmail(
-              to: toText,
-              cc: ccText.isNotEmpty ? ccText : null,
-              bcc: bccText.isNotEmpty ? bccText : null,
-              subject: subText,
-              body: body,
-              isHtml: hasFormatting,
-              attachments: attachmentsToSend,
-            );
-        if (draftId.isNotEmpty) {
-          ref
-              .read(emailProvider.notifier)
-              .permanentlyDeleteEmail(draftId, folder: 'Draft');
+        if (mounted) _dismiss(msg: 'Casbox message sent ✓');
+      } catch (_) {
+        if (mounted) {
+          setState(
+            () => _sendError = 'Could not send Casbox message. Try again.',
+          );
         }
+      } finally {
+        if (mounted) setState(() => _sendingCasbox = false);
+      }
+      return;
+    }
+
+    final draftId = ref.read(appUiProvider).composeDraftId;
+    _dismiss(msg: 'Sending message...');
+    try {
+      await ref
+          .read(emailProvider.notifier)
+          .composeEmail(
+            to: toText,
+            cc: ccText.isNotEmpty ? ccText : null,
+            bcc: bccText.isNotEmpty ? bccText : null,
+            subject: subText,
+            body: body,
+            isHtml: hasFormatting,
+            attachments: attachmentsToSend,
+          );
+      if (draftId.isNotEmpty && mounted) {
+        ref
+            .read(emailProvider.notifier)
+            .permanentlyDeleteEmail(draftId, folder: 'Draft');
       }
       _snack('Message sent ✓');
     } catch (e) {
@@ -1035,7 +1068,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   Widget build(BuildContext context) {
     final ui = ref.watch(appUiProvider);
     final status = ui.composeStatus;
-    final bool isComposeRoute = _isComposeRoute(context);
+    final bool isComposeRoute = widget.fullScreen;
 
     if (!isComposeRoute &&
         (status == ComposeStatus.closed || ui.activeFolder == 'Templates')) {
@@ -1266,7 +1299,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   }
 
   Widget _desktopHeader(bool isDark, ComposeStatus status) {
-    final bool isComposeRoute = _isComposeRoute(context);
+    final bool isComposeRoute = widget.fullScreen;
     final bool isMax = status == ComposeStatus.maximized;
     return Container(
       decoration: BoxDecoration(
@@ -1442,7 +1475,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   // HEADER  (tabs + window controls)
   // ────────────────────────────────────────────────────────────
   Widget _header(bool isDark, ComposeStatus status) {
-    final bool isComposeRoute = _isComposeRoute(context);
+    final bool isComposeRoute = widget.fullScreen;
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -2374,6 +2407,20 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                   isToField: true,
                 ),
               ),
+            if (_activeToolPopover == 'templates')
+              _buildTemplatesPopover(
+                isDark: isDark,
+                maxW: constraints.maxWidth,
+                maxH: constraints.maxHeight,
+                bottomOffset: useDesktopWebCompose ? 54 : 68,
+              ),
+            if (_activeToolPopover == 'signatures')
+              _buildSignaturesPopover(
+                isDark: isDark,
+                maxW: constraints.maxWidth,
+                maxH: constraints.maxHeight,
+                bottomOffset: useDesktopWebCompose ? 54 : 68,
+              ),
             if (_activeToolPopover == 'link')
               _buildLinkPopover(
                 isDark: isDark,
@@ -2455,125 +2502,140 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     ValueChanged<String>? onChanged,
   }) {
     final focusNode = ctrl == _bodyCtrl ? _bodyFocus : _cbBodyFocus;
-    final scrollCtrl =
-        ctrl == _bodyCtrl ? _bodyScrollCtrl : _cbBodyScrollCtrl;
+    final scrollCtrl = ctrl == _bodyCtrl ? _bodyScrollCtrl : _cbBodyScrollCtrl;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: TextField(
-              controller: ctrl,
-              focusNode: focusNode,
-              scrollController: scrollCtrl,
-              maxLines: null,
-              expands: true,
-              onChanged: onChanged,
-              contextMenuBuilder: (context, editableTextState) {
-                final List<ContextMenuButtonItem> buttonItems =
-                    editableTextState.contextMenuButtonItems;
+      child: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: ctrl,
+                focusNode: focusNode,
+                scrollController: scrollCtrl,
+                maxLines: null,
+                expands: true,
+                onChanged: onChanged,
+                contextMenuBuilder: (context, editableTextState) {
+                  final List<ContextMenuButtonItem> buttonItems =
+                      editableTextState.contextMenuButtonItems;
 
-                buttonItems.insertAll(0, [
-                  ContextMenuButtonItem(
-                    label: 'Bold',
-                    onPressed: () {
-                      _applyFormat('bold');
-                      editableTextState.hideToolbar();
-                    },
-                  ),
-                  ContextMenuButtonItem(
-                    label: 'Italic',
-                    onPressed: () {
-                      _applyFormat('italic');
-                      editableTextState.hideToolbar();
-                    },
-                  ),
-                  ContextMenuButtonItem(
-                    label: 'Underline',
-                    onPressed: () {
-                      _applyFormat('underline');
-                      editableTextState.hideToolbar();
-                    },
-                  ),
-                ]);
+                  buttonItems.insertAll(0, [
+                    ContextMenuButtonItem(
+                      label: 'Bold',
+                      onPressed: () {
+                        _applyFormat('bold');
+                        editableTextState.hideToolbar();
+                      },
+                    ),
+                    ContextMenuButtonItem(
+                      label: 'Italic',
+                      onPressed: () {
+                        _applyFormat('italic');
+                        editableTextState.hideToolbar();
+                      },
+                    ),
+                    ContextMenuButtonItem(
+                      label: 'Underline',
+                      onPressed: () {
+                        _applyFormat('underline');
+                        editableTextState.hideToolbar();
+                      },
+                    ),
+                  ]);
 
-                return AdaptiveTextSelectionToolbar.buttonItems(
-                  anchors: editableTextState.contextMenuAnchors,
-                  buttonItems: buttonItems,
-                );
-              },
-              style: TextStyle(
-                fontSize: 14.0,
-                color: isDark ? Colors.white : Colors.black87,
-              ),
-              decoration: InputDecoration(
-                hintText: 'Type your message here...',
-                hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.only(top: 10),
-              ),
-            ),
-          ),
-          if (_sig != null && _sig!.trim().isNotEmpty) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(
-                    color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-                    width: 1,
+                  return AdaptiveTextSelectionToolbar.buttonItems(
+                    anchors: editableTextState.contextMenuAnchors,
+                    buttonItems: buttonItems,
+                  );
+                },
+                style: TextStyle(
+                  fontSize: 14.0,
+                  color: isDark ? Colors.white : Colors.black87,
+                ),
+                decoration: InputDecoration(
+                  hintText: 'Type your message here...',
+                  hintStyle: TextStyle(
+                    color: Colors.grey.shade400,
+                    fontSize: 14,
                   ),
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.only(top: 10),
                 ),
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
+            ),
+            if (_sig != null && _sig!.trim().isNotEmpty)
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: constraints.maxHeight * 0.45,
+                ),
+                child: SingleChildScrollView(
+                  primary: false,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        top: BorderSide(
+                          color: isDark
+                              ? Colors.white12
+                              : const Color(0xFFE2E8F0),
+                          width: 1,
+                        ),
+                      ),
+                    ),
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          '--',
-                          style: TextStyle(
-                            color: isDark
-                                ? Colors.white38
-                                : Colors.grey.shade500,
-                            fontSize: 12,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '--',
+                                style: TextStyle(
+                                  color: isDark
+                                      ? Colors.white38
+                                      : Colors.grey.shade500,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _sig!,
+                                style: TextStyle(
+                                  color: isDark
+                                      ? Colors.white70
+                                      : Colors.black87,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _sig!,
-                          style: TextStyle(
-                            color: isDark ? Colors.white70 : Colors.black87,
-                            fontSize: 13,
+                        InkWell(
+                          onTap: () => setState(() {
+                            _setSignature(null);
+                          }),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 16,
+                              color: isDark
+                                  ? Colors.white38
+                                  : Colors.grey.shade500,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  InkWell(
-                    onTap: () => setState(() {
-                      _sig = null;
-                      _sigHtml = null;
-                      _sigRemovedByUser = true;
-                    }),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.close_rounded,
-                        size: 16,
-                        color: isDark ? Colors.white38 : Colors.grey.shade500,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -3283,40 +3345,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
       child: GestureDetector(
-        onTap: () {
-          if (_cbToValue.isEmpty) {
-            _snack('Add a Casbox recipient.');
-            return;
-          }
-          if (_hasInvalidCasboxRecipient(_cbToValue)) {
-            setState(() => _sendError = _casboxNonBnxError);
-            _snack(_casboxNonBnxError);
-            return;
-          }
-          final toText = _cbToValue;
-          final subText = _cbSubCtrl.text.trim();
-          final bodyText = _cbBodyCtrl.text;
-          final attachmentsToSend = List<AttachmentModel>.from(_casboxFiles);
-
-          // Instantly close compose page
-          _dismiss(msg: 'Sending Casbox message...');
-
-          // Complete background transmission asynchronously
-          ref
-              .read(casboxMessagesProvider.notifier)
-              .addMessage(
-                to: toText,
-                subject: subText,
-                body: bodyText,
-                attachments: attachmentsToSend,
-              )
-              .then((_) {
-                _snack('Casbox message sent ✓');
-              })
-              .catchError((e) {
-                _snack('Error sending Casbox message: $e');
-              });
-        },
+        onTap: _sendingCasbox ? null : _send,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
           decoration: const BoxDecoration(
@@ -3391,7 +3420,13 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       tooltip: 'More options',
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       onSelected: (v) {
-        if (v == 'signature') _loadDefaultSignature(userTriggered: true);
+        if (v == 'signature') {
+          if (_tab.index == 1) {
+            _toggleSignaturesPopover();
+          } else {
+            _loadDefaultSignature(userTriggered: true);
+          }
+        }
         if (v == 'templates') _toggleTemplatesPopover();
       },
       itemBuilder: (_) => const [
@@ -3592,7 +3627,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       try {
         final email = ref.read(activeAccountProvider).email;
         final fetched = await TemplateRepository.getTemplates(email);
-        if (mounted) {
+        if (mounted && ref.read(activeAccountProvider).email == email) {
           setState(() {
             _customTemplates = fetched
                 .map(
@@ -3626,9 +3661,13 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         !_loadingSignatures) {
       setState(() => _loadingSignatures = true);
       try {
+        final account = ref.read(activeAccountProvider).email;
         final sigs = await SettingsRepository.getSignatures();
-        if (sigs.isNotEmpty && mounted) {
-          ref.read(settingsProvider.notifier).loadAllSettings();
+        if (mounted && ref.read(activeAccountProvider).email == account) {
+          setState(() {
+            _fetchedSignatures = sigs;
+            _signatureAccount = account;
+          });
         }
       } catch (_) {
       } finally {
@@ -3643,9 +3682,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       cleaned = sig.name;
     }
     setState(() {
-      _sig = cleaned;
-      _sigHtml = sig.content;
-      _sigRemovedByUser = false;
+      _setSignature((cleaned, sig.content));
       _activeToolPopover = null;
     });
   }
@@ -3656,7 +3693,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     required double maxH,
     required double bottomOffset,
   }) {
-    final allTemplates = [...BNXTemplate.defaultTemplates, ..._customTemplates];
+    final allTemplates = [..._customTemplates, ...BNXTemplate.defaultTemplates];
     final cardWidth = (maxW - 24).clamp(180.0, 248.0).toDouble();
     final cardMaxH = (maxH - bottomOffset - 16).clamp(140.0, 236.0).toDouble();
 
@@ -3803,7 +3840,13 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     required double maxH,
     required double bottomOffset,
   }) {
-    final signatures = ref.watch(settingsProvider).signatures;
+    final settingsSignatures = ref.watch(settingsProvider).signatures;
+    final account = ref.watch(activeAccountProvider).email;
+    final signatures = settingsSignatures.isNotEmpty
+        ? settingsSignatures
+        : _signatureAccount == account
+        ? _fetchedSignatures
+        : const <SignatureModel>[];
     final cardWidth = (maxW - 24).clamp(180.0, 236.0).toDouble();
     final cardMaxH = (maxH - bottomOffset - 16).clamp(100.0, 220.0).toDouble();
 
@@ -3989,8 +4032,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                                       ],
                                     ),
                                   ),
-                                  if (_sig == _cleanHtml(sig.content) &&
-                                      !_sigRemovedByUser)
+                                  if (_sig == _cleanHtml(sig.content))
                                     const Icon(
                                       Icons.check_rounded,
                                       size: 15,
@@ -4010,9 +4052,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                           InkWell(
                             borderRadius: BorderRadius.circular(8),
                             onTap: () => setState(() {
-                              _sig = null;
-                              _sigHtml = null;
-                              _sigRemovedByUser = true;
+                              _setSignature(null);
                               _activeToolPopover = null;
                             }),
                             child: const Padding(
@@ -4161,7 +4201,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     final bool isCasbox = _tab.index == 1;
     if (isCasbox) {
       _cbSubCtrl.text = template.subject;
-      _cbBodyCtrl.text = template.body;
+      _cbBodyCtrl.loadFromTextOrHtml(template.body);
       ref
           .read(appUiProvider.notifier)
           .updateComposeDraft(
@@ -4181,7 +4221,6 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
             body: template.body,
           );
     }
-    _snack('Applied "${template.title}" template.');
   }
 
   TextEditingController get _activeBodyCtrl =>
@@ -4849,7 +4888,7 @@ class _TemplatesPickerDialogState
   @override
   Widget build(BuildContext context) {
     final isDark = widget.isDark;
-    final allTemplates = [...BNXTemplate.defaultTemplates, ..._customTemplates];
+    final allTemplates = [..._customTemplates, ...BNXTemplate.defaultTemplates];
 
     final categories = <String>[
       'All',

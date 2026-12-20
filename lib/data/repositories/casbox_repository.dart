@@ -667,10 +667,15 @@ class CasboxRepository {
   /// API 23: Get User Settings: GET /api/users/settings
   /// Returns casboxAccepted string array of approved senders.
   static Future<List<String>> getAuthorizedContacts() async {
+    return await fetchAuthorizedContacts() ?? [];
+  }
+
+  static Future<List<String>?> fetchAuthorizedContacts() async {
     try {
       final res = await ApiClient.get('/api/users/settings');
       final data = (res['data'] as Map<String, dynamic>?) ?? res;
       final accepted = data['casboxAccepted'];
+      if (accepted == null) return [];
       if (accepted is List) {
         return accepted
             .map((e) => e.toString().trim().toLowerCase())
@@ -680,12 +685,15 @@ class CasboxRepository {
     } catch (e) {
       print('[CASBOX REPO ERROR] getAuthorizedContacts: $e');
     }
-    return [];
+    return null;
   }
 
   /// API 24: Update Accepted Senders: PATCH /api/users/settings
   /// Body: {"casboxAccepted":["alice@bnxmail.com","bob@bnxmail.com"]}
-  static Future<void> updateAuthorizedContacts(List<String> emails) async {
+  static Future<void> updateAuthorizedContacts(
+    List<String> emails, {
+    bool reportFailure = false,
+  }) async {
     final cleanEmails = emails
         .map((e) => e.trim().toLowerCase())
         .where((e) => e.isNotEmpty)
@@ -700,6 +708,7 @@ class CasboxRepository {
             body: {'casboxAccepted': cleanEmails});
       } catch (e) {
         print('[CASBOX REPO ERROR] updateAuthorizedContacts: $e');
+        if (reportFailure) rethrow;
       }
     }
   }

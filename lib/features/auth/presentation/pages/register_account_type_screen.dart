@@ -35,7 +35,6 @@ class _RegisterAccountTypeScreenState
   bool _phoneOtpSent = false;
   bool _isSendingMobileOtp = false;
   bool _isVerifyingMobileOtp = false;
-  bool _showPassword = false;
   late CountryOption _selectedCountry;
   String get _selectedCountryCode => _selectedCountry.code;
   final _otpController = TextEditingController();
@@ -172,16 +171,12 @@ class _RegisterAccountTypeScreenState
   String? _lastNameError;
   String? _usernameError;
   String? _dobError;
-  String? _passwordError;
-  String? _retypePasswordError;
 
   // Validation errors (Business)
   String? _businessNameError;
   String? _ownerFirstNameError;
   String? _ownerLastNameError;
   String? _adminUsernameError;
-  String? _adminPasswordError;
-  String? _retypeAdminPasswordError;
   String? _phoneError;
   String? _businessSecondaryFirstNameError;
   String? _businessSecondaryLastNameError;
@@ -195,8 +190,6 @@ class _RegisterAccountTypeScreenState
   String? _childLastNameError;
   String? _childUsernameError;
   String? _childDobError;
-  String? _childPasswordError;
-  String? _childRetypePasswordError;
   String? _parentEmailError;
   String? _childBannerError;
 
@@ -267,15 +260,6 @@ class _RegisterAccountTypeScreenState
 
   // Step 3 Controllers
   final _emailHandleController = TextEditingController();
-
-  // Password visibility state
-  bool _obscurePassword = true;
-  bool _obscureRetypePassword = true;
-  bool _obscureAdminPassword = true;
-  bool _obscureRetypeAdminPassword = true;
-  bool _obscureChildPassword = true;
-  bool _obscureChildRetypePassword = true;
-
 
   @override
   void dispose() {
@@ -774,20 +758,157 @@ class _RegisterAccountTypeScreenState
     return s;
   }
 
-  // Password standard validator: at least 8 chars, 1 letter, 1 number
-  String? validatePasswordStrength(String password) {
-    if (password.isEmpty) {
-      return 'Password is required';
-    }
-    if (password.length < 8) {
-      return 'Password must be at least 8 characters';
-    }
-    final hasLetter = RegExp(r'[A-Za-z]').hasMatch(password);
-    final hasDigit = RegExp(r'\d').hasMatch(password);
-    if (!hasLetter || !hasDigit) {
-      return 'Password must contain both letters and numbers';
-    }
-    return null;
+  (TextEditingController, TextEditingController) get _registrationPasswords =>
+      switch (_selectedType) {
+        'business' => (
+          _adminPasswordController,
+          _retypeAdminPasswordController,
+        ),
+        'child' => (_childPasswordController, _childRetypePasswordController),
+        _ => (_passwordController, _retypePasswordController),
+      };
+
+  static List<({String label, bool met})> _passwordRequirements(String value) =>
+      [
+        (label: 'Minimum 8 characters', met: value.characters.length >= 8),
+        (
+          label: 'At least one uppercase letter',
+          met: RegExp(r'[A-Z]').hasMatch(value),
+        ),
+        (
+          label: 'At least one lowercase letter',
+          met: RegExp(r'[a-z]').hasMatch(value),
+        ),
+        (label: 'At least one number', met: RegExp(r'[0-9]').hasMatch(value)),
+        (
+          label: 'At least one special character',
+          met: RegExp(r'[\p{P}\p{S}]', unicode: true).hasMatch(value),
+        ),
+        (label: 'No spaces', met: !RegExp(r'\s').hasMatch(value)),
+      ];
+
+  bool get _canSubmitPassword {
+    final (password, confirmation) = _registrationPasswords;
+    return password.text == confirmation.text &&
+        _passwordRequirements(password.text).every((rule) => rule.met);
+  }
+
+  Widget _buildRegistrationPasswordFields({
+    String passwordLabel = 'Password',
+    int? maxLength,
+  }) {
+    final (password, confirmation) = _registrationPasswords;
+    final rules = _passwordRequirements(password.text);
+    final met = rules.where((rule) => rule.met).length;
+    final hasPassword = password.text.isNotEmpty;
+    final hasConfirmation = confirmation.text.isNotEmpty;
+    final matches = hasConfirmation && confirmation.text == password.text;
+    final level = !hasPassword
+        ? 0
+        : met == rules.length
+        ? (password.text.characters.length >= 12 ? 4 : 3)
+        : (met >= 4 ? 2 : 1);
+    final label = const [
+      'Not entered',
+      'Weak',
+      'Medium',
+      'Strong',
+      'Very Strong',
+    ][level];
+    final color = const [
+      Color(0xFF64748B),
+      Color(0xFFDC2626),
+      Color(0xFFB45309),
+      Color(0xFF047857),
+      Color(0xFF047857),
+    ][level];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _RegistrationPasswordField(
+          key: ObjectKey(password),
+          label: passwordLabel,
+          controller: password,
+          maxLength: maxLength,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 12,
+          children: [
+            const Text('Password strength'),
+            Text(
+              label,
+              style: TextStyle(color: color, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ExcludeSemantics(
+          child: Row(
+            children: [
+              for (var index = 0; index < 4; index++) ...[
+                if (index != 0) const SizedBox(width: 5),
+                Expanded(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: index < level ? color : const Color(0xFFE2E8F0),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const SizedBox(height: 5),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        for (final rule in rules)
+          _passwordFeedback(rule.label, hasPassword ? rule.met : null),
+        const SizedBox(height: 14),
+        _RegistrationPasswordField(
+          key: ObjectKey(confirmation),
+          label: 'Confirm Password',
+          controller: confirmation,
+          maxLength: maxLength,
+          status: hasConfirmation ? matches : null,
+          onChanged: (_) => setState(() {}),
+        ),
+        if (hasConfirmation)
+          _passwordFeedback(
+            matches ? 'Passwords match' : 'Passwords do not match',
+            matches,
+          ),
+      ],
+    );
+  }
+
+  Widget _passwordFeedback(String text, bool? met) {
+    final color = switch (met) {
+      true => const Color(0xFF047857),
+      false => const Color(0xFFDC2626),
+      null => const Color(0xFF64748B),
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Icon(
+            met == null
+                ? Icons.circle_outlined
+                : (met ? Icons.check : Icons.close),
+            size: 15,
+            color: color,
+            semanticLabel: met == null ? null : (met ? 'Met' : 'Unmet'),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(text, style: TextStyle(color: color, fontSize: 12)),
+          ),
+        ],
+      ),
+    );
   }
 
   static final List<TextInputFormatter> _nameFormatters = [
@@ -1198,7 +1319,7 @@ class _RegisterAccountTypeScreenState
       } else if (_currentPersonalStep == 'mobile-verify') {
         return _buildPersonalMobileVerifyStep(isMobile);
       } else if (_currentPersonalStep == 'password') {
-        return _buildPersonalPasswordStep(isMobile);
+        return _buildRegistrationPasswordStep();
       }
     } else if (_selectedType == 'child') {
       if (_currentChildStep == 'details') {
@@ -1212,7 +1333,7 @@ class _RegisterAccountTypeScreenState
       } else if (_currentChildStep == 'mobile-verify') {
         return _buildPersonalMobileVerifyStep(isMobile);
       } else if (_currentChildStep == 'password') {
-        return _buildPersonalPasswordStep(isMobile);
+        return _buildRegistrationPasswordStep();
       }
     } else if (_selectedType == 'business') {
       if (_currentBusinessStep == 'details') {
@@ -1226,7 +1347,7 @@ class _RegisterAccountTypeScreenState
       } else if (_currentBusinessStep == 'mobile-verify') {
         return _buildPersonalMobileVerifyStep(isMobile);
       } else if (_currentBusinessStep == 'password') {
-        return _buildPersonalPasswordStep(isMobile);
+        return _buildRegistrationPasswordStep();
       }
     }
     return _buildStepContent();
@@ -1240,6 +1361,7 @@ class _RegisterAccountTypeScreenState
     String? loadingLabel,
     bool showArrow = false,
     bool primaryEnabled = true,
+    bool disablePrimaryWhenInactive = false,
     Color backColor = const Color(0xFF0F172A),
   }) {
     final showActiveGradient = !isLoading && primaryEnabled;
@@ -1289,7 +1411,11 @@ class _RegisterAccountTypeScreenState
                 borderRadius: BorderRadius.circular(10),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(10),
-                  onTap: isLoading ? null : onPrimary,
+                  onTap:
+                      isLoading ||
+                          (disablePrimaryWhenInactive && !primaryEnabled)
+                      ? null
+                      : onPrimary,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 22,
@@ -3405,7 +3531,7 @@ class _RegisterAccountTypeScreenState
     }
   }
 
-  Widget _buildPersonalPasswordStep(bool isMobile) {
+  Widget _buildRegistrationPasswordStep() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -3432,66 +3558,7 @@ class _RegisterAccountTypeScreenState
         ),
         const SizedBox(height: 24),
 
-        _buildSimpleInput(
-          label: 'Password',
-          controller: _passwordController,
-          hintText: 'Enter at least 8 characters',
-          errorText: _passwordError,
-          obscureText: !_showPassword,
-          onChanged: (v) {
-            if (_passwordError != null) {
-              setState(() => _passwordError = null);
-            }
-          },
-        ),
-        const SizedBox(height: 16),
-
-        _buildSimpleInput(
-          label: 'Retype Password',
-          controller: _retypePasswordController,
-          hintText: 'Confirm your password',
-          errorText: _retypePasswordError,
-          obscureText: !_showPassword,
-          onChanged: (v) {
-            if (_retypePasswordError != null) {
-              setState(() => _retypePasswordError = null);
-            }
-          },
-        ),
-        const SizedBox(height: 10),
-
-        Row(
-          children: [
-            SizedBox(
-              width: 24,
-              height: 24,
-              child: Checkbox(
-                value: _showPassword,
-                activeColor: const Color(0xFF4F46E5),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                onChanged: (val) {
-                  setState(() => _showPassword = val ?? false);
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: GestureDetector(
-                onTap: () {
-                  setState(() => _showPassword = !_showPassword);
-                },
-                child: const Text(
-                  'Show password',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF334155),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
+        _buildRegistrationPasswordFields(),
 
         const SizedBox(height: 32),
         _buildStepFooter(
@@ -3509,6 +3576,8 @@ class _RegisterAccountTypeScreenState
           },
           primaryLabel: 'Create Account',
           onPrimary: _registerAndCreateAccount,
+          primaryEnabled: _canSubmitPassword,
+          disablePrimaryWhenInactive: true,
           isLoading: _isRegistering,
           showArrow: true,
         ),
@@ -3517,22 +3586,9 @@ class _RegisterAccountTypeScreenState
   }
 
   Future<void> _registerAndCreateAccount() async {
-    final pass = _passwordController.text;
-    final rePass = _retypePasswordController.text;
-
-    setState(() {
-      _passwordError = validatePasswordStrength(pass);
-
-      if (rePass.isEmpty) {
-        _retypePasswordError = 'Please retype your password';
-      } else if (rePass != pass) {
-        _retypePasswordError = 'Passwords do not match';
-      } else {
-        _retypePasswordError = null;
-      }
-    });
-
-    if (_passwordError != null || _retypePasswordError != null) return;
+    if (_isRegistering || !_canSubmitPassword) return;
+    final (password, _) = _registrationPasswords;
+    final pass = password.text;
 
     setState(() => _isRegistering = true);
 
@@ -3645,10 +3701,13 @@ class _RegisterAccountTypeScreenState
           .replaceAll('ApiException(409): ', '')
           .replaceAll('ApiException(500): ', '');
       final errorMsg = _sanitizeRegistrationError(rawError);
+      final normalizedError = errorMsg.toLowerCase();
+      final isPasswordError = normalizedError.contains('password');
 
-      if (errorMsg.toLowerCase().contains('taken') ||
-          errorMsg.toLowerCase().contains('already exist') ||
-          errorMsg.toLowerCase().contains('already in use')) {
+      if (!isPasswordError &&
+          (normalizedError.contains('taken') ||
+              normalizedError.contains('already exist') ||
+              normalizedError.contains('already in use'))) {
         setState(() {
           if (isChild) {
             _childUsernameError = 'Username is already taken';
@@ -3668,13 +3727,14 @@ class _RegisterAccountTypeScreenState
             behavior: SnackBarBehavior.floating,
           ),
         );
-      } else if (errorMsg.toLowerCase().contains('handle') ||
-          errorMsg.toLowerCase().contains('character') ||
-          errorMsg.toLowerCase().contains('letter') ||
-          errorMsg.toLowerCase().contains('number') ||
-          errorMsg.toLowerCase().contains('username') ||
-          errorMsg.toLowerCase().contains('exceed') ||
-          errorMsg.toLowerCase().contains('too long')) {
+      } else if (!isPasswordError &&
+          (normalizedError.contains('handle') ||
+              normalizedError.contains('character') ||
+              normalizedError.contains('letter') ||
+              normalizedError.contains('number') ||
+              normalizedError.contains('username') ||
+              normalizedError.contains('exceed') ||
+              normalizedError.contains('too long'))) {
         setState(() {
           if (isChild) {
             _childUsernameError = errorMsg;
@@ -4874,62 +4934,9 @@ class _RegisterAccountTypeScreenState
                   }
                 },
               ),
-              _buildFormField(
-                label: 'Admin Password',
-                hintText: '••••••••',
-                icon: Icons.lock_outline,
-                controller: _adminPasswordController,
-                obscureText: _obscureAdminPassword,
-                errorText: _adminPasswordError,
+              _buildRegistrationPasswordFields(
+                passwordLabel: 'Admin Password',
                 maxLength: 64,
-                onChanged: (val) {
-                  if (_adminPasswordError != null) {
-                    setState(() => _adminPasswordError = null);
-                  }
-                },
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _obscureAdminPassword
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    color: Colors.grey,
-                    size: 20,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _obscureAdminPassword = !_obscureAdminPassword;
-                    });
-                  },
-                ),
-              ),
-              _buildFormField(
-                label: 'Confirm Password',
-                hintText: '••••••••',
-                icon: Icons.lock_outline,
-                controller: _retypeAdminPasswordController,
-                obscureText: _obscureRetypeAdminPassword,
-                errorText: _retypeAdminPasswordError,
-                maxLength: 64,
-                onChanged: (val) {
-                  if (_retypeAdminPasswordError != null) {
-                    setState(() => _retypeAdminPasswordError = null);
-                  }
-                },
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _obscureRetypeAdminPassword
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    color: Colors.grey,
-                    size: 20,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _obscureRetypeAdminPassword =
-                          !_obscureRetypeAdminPassword;
-                    });
-                  },
-                ),
               ),
               const SizedBox(height: 12),
 
@@ -4946,13 +4953,11 @@ class _RegisterAccountTypeScreenState
                     ),
                     elevation: 0,
                   ),
-                  onPressed: _isRegistering
+                  onPressed: _isRegistering || !_canSubmitPassword
                       ? null
                       : () async {
                           final aUName = _adminUsernameController.text.trim().toLowerCase();
                           _adminUsernameController.text = aUName;
-                          final aPass = _adminPasswordController.text;
-                          final aRepass = _retypeAdminPasswordController.text;
 
                           String? adminUserErr;
                           if (aUName.isEmpty) {
@@ -4969,24 +4974,10 @@ class _RegisterAccountTypeScreenState
 
                           setState(() {
                             _adminUsernameError = adminUserErr;
-                            _adminPasswordError = validatePasswordStrength(
-                              aPass,
-                            );
-
-                            if (aRepass.isEmpty) {
-                              _retypeAdminPasswordError =
-                                  'Please retype your password';
-                            } else if (aPass != aRepass) {
-                              _retypeAdminPasswordError =
-                                  'Passwords do not match';
-                            } else {
-                              _retypeAdminPasswordError = null;
-                            }
                           });
 
                           if (_adminUsernameError == null &&
-                              _adminPasswordError == null &&
-                              _retypeAdminPasswordError == null) {
+                              _canSubmitPassword) {
                             await _submitStep2();
                           }
                         },
@@ -5584,63 +5575,7 @@ class _RegisterAccountTypeScreenState
               ),
               const SizedBox(height: 20),
 
-              _buildFormField(
-                label: 'Password',
-                hintText: '••••••••',
-                icon: Icons.lock_outline,
-                controller: _childPasswordController,
-                obscureText: _obscureChildPassword,
-                errorText: _childPasswordError,
-                maxLength: 64,
-                onChanged: (val) {
-                  if (_childPasswordError != null) {
-                    setState(() => _childPasswordError = null);
-                  }
-                },
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _obscureChildPassword
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    color: Colors.grey,
-                    size: 20,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _obscureChildPassword = !_obscureChildPassword;
-                    });
-                  },
-                ),
-              ),
-              _buildFormField(
-                label: 'Confirm Password',
-                hintText: '••••••••',
-                icon: Icons.lock_outline,
-                controller: _childRetypePasswordController,
-                obscureText: _obscureChildRetypePassword,
-                errorText: _childRetypePasswordError,
-                maxLength: 64,
-                onChanged: (val) {
-                  if (_childRetypePasswordError != null) {
-                    setState(() => _childRetypePasswordError = null);
-                  }
-                },
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _obscureChildRetypePassword
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    color: Colors.grey,
-                    size: 20,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _obscureChildRetypePassword =
-                          !_obscureChildRetypePassword;
-                    });
-                  },
-                ),
-              ),
+              _buildRegistrationPasswordFields(maxLength: 64),
               const SizedBox(height: 12),
 
               // Complete Button
@@ -5656,25 +5591,11 @@ class _RegisterAccountTypeScreenState
                     ),
                     elevation: 0,
                   ),
-                  onPressed: _isRegistering
+                  onPressed: _isRegistering || !_canSubmitPassword
                       ? null
                       : () async {
                           final pass = _childPasswordController.text;
-                          final repass = _childRetypePasswordController.text;
-
-                          setState(() {
-                            _childPasswordError = validatePasswordStrength(
-                              pass,
-                            );
-                            _childRetypePasswordError = repass.isEmpty
-                                ? 'Please confirm your password'
-                                : (pass != repass
-                                      ? 'Passwords do not match'
-                                      : null);
-                          });
-
-                          if (_childPasswordError == null &&
-                              _childRetypePasswordError == null) {
+                          if (_canSubmitPassword) {
                             setState(() => _isRegistering = true);
                             try {
                               // Register the Child account
@@ -6175,62 +6096,7 @@ class _RegisterAccountTypeScreenState
               ),
               const SizedBox(height: 20),
 
-              _buildFormField(
-                label: 'Password',
-                hintText: '••••••••',
-                icon: Icons.lock_outline,
-                controller: _passwordController,
-                obscureText: _obscurePassword,
-                errorText: _passwordError,
-                maxLength: 64,
-                onChanged: (val) {
-                  if (_passwordError != null) {
-                    setState(() => _passwordError = null);
-                  }
-                },
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _obscurePassword
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    color: Colors.grey,
-                    size: 20,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _obscurePassword = !_obscurePassword;
-                    });
-                  },
-                ),
-              ),
-              _buildFormField(
-                label: 'Confirm Password',
-                hintText: '••••••••',
-                icon: Icons.lock_outline,
-                controller: _retypePasswordController,
-                obscureText: _obscureRetypePassword,
-                errorText: _retypePasswordError,
-                maxLength: 64,
-                onChanged: (val) {
-                  if (_retypePasswordError != null) {
-                    setState(() => _retypePasswordError = null);
-                  }
-                },
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _obscureRetypePassword
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    color: Colors.grey,
-                    size: 20,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _obscureRetypePassword = !_obscureRetypePassword;
-                    });
-                  },
-                ),
-              ),
+              _buildRegistrationPasswordFields(maxLength: 64),
               const SizedBox(height: 12),
 
               // Complete Button
@@ -6246,23 +6112,11 @@ class _RegisterAccountTypeScreenState
                     ),
                     elevation: 0,
                   ),
-                  onPressed: _isRegistering
+                  onPressed: _isRegistering || !_canSubmitPassword
                       ? null
                       : () async {
                           final pass = _passwordController.text;
-                          final repass = _retypePasswordController.text;
-
-                          setState(() {
-                            _passwordError = validatePasswordStrength(pass);
-                            _retypePasswordError = repass.isEmpty
-                                ? 'Please confirm your password'
-                                : (pass != repass
-                                      ? 'Passwords do not match'
-                                      : null);
-                          });
-
-                          if (_passwordError == null &&
-                              _retypePasswordError == null) {
+                          if (_canSubmitPassword) {
                             setState(() => _isRegistering = true);
                             try {
                               // Register the account
@@ -6919,6 +6773,84 @@ class _ChoiceCardState extends State<_ChoiceCard> {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RegistrationPasswordField extends StatefulWidget {
+  const _RegistrationPasswordField({
+    super.key,
+    required this.label,
+    required this.controller,
+    required this.onChanged,
+    this.status,
+    this.maxLength,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final bool? status;
+  final int? maxLength;
+
+  @override
+  State<_RegistrationPasswordField> createState() =>
+      _RegistrationPasswordFieldState();
+}
+
+class _RegistrationPasswordFieldState
+    extends State<_RegistrationPasswordField> {
+  bool _hidden = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final borderColor = switch (widget.status) {
+      true => const Color(0xFF047857),
+      false => const Color(0xFFDC2626),
+      null => const Color(0xFFE2E8F0),
+    };
+    return TextField(
+      controller: widget.controller,
+      onChanged: widget.onChanged,
+      obscureText: _hidden,
+      keyboardType: TextInputType.visiblePassword,
+      autocorrect: false,
+      enableSuggestions: false,
+      maxLength: widget.maxLength,
+      style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
+      decoration: InputDecoration(
+        labelText: widget.label,
+        floatingLabelBehavior: FloatingLabelBehavior.always,
+        filled: true,
+        fillColor: const Color(0xFFF8FAFC),
+        counterText: '',
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: borderColor),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(
+            color: widget.status == null
+                ? const Color(0xFF4F46E5)
+                : borderColor,
+            width: 2,
+          ),
+        ),
+        suffixIcon: IconButton(
+          tooltip: _hidden
+              ? 'Show ${widget.label.toLowerCase()}'
+              : 'Hide ${widget.label.toLowerCase()}',
+          onPressed: () => setState(() => _hidden = !_hidden),
+          icon: Icon(
+            _hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
           ),
         ),
       ),

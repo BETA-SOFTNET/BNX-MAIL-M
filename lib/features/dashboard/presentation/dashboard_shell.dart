@@ -138,6 +138,11 @@ class DashboardShell extends ConsumerWidget {
     final String currentRoute = GoRouterState.of(context).uri.path;
     final bool isHomeRoute = currentRoute == '/home';
     final bool isColabRoute = currentRoute == '/colab';
+    void openMobileCompose() {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      context.push('/compose', extra: isColabRoute ? 'casbox' : null);
+    }
+
     final bool isMainSectionRoute = isHomeRoute || isColabRoute;
     final bool isSettings = currentRoute == '/settings';
     final bool isProfile = currentRoute == '/profile';
@@ -292,7 +297,12 @@ class DashboardShell extends ConsumerWidget {
                     minimum: EdgeInsets.zero,
                     child: Container(
                       height: 64,
-                      margin: const EdgeInsets.fromLTRB(54, 0, 54, 12),
+                      margin: EdgeInsets.fromLTRB(
+                        screenWidth < 400 ? 24 : 54,
+                        0,
+                        screenWidth < 400 ? 24 : 54,
+                        12,
+                      ),
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       decoration: BoxDecoration(
                         color: isDark ? const Color(0xFF1E293B) : Colors.white,
@@ -372,9 +382,7 @@ class DashboardShell extends ConsumerWidget {
                     final isFabExtended = ref.watch(fabExtensionProvider);
                     return isFabExtended
                         ? FloatingActionButton.extended(
-                            onPressed: () {
-                              context.push('/compose');
-                            },
+                            onPressed: openMobileCompose,
                             backgroundColor: const Color(0xFF195BAC),
                             foregroundColor: Colors.white,
                             elevation: 4,
@@ -385,9 +393,7 @@ class DashboardShell extends ConsumerWidget {
                             ),
                           )
                         : FloatingActionButton(
-                            onPressed: () {
-                              context.push('/compose');
-                            },
+                            onPressed: openMobileCompose,
                             backgroundColor: const Color(0xFF195BAC),
                             foregroundColor: Colors.white,
                             elevation: 4,
@@ -694,7 +700,7 @@ class DashboardShell extends ConsumerWidget {
                 ),
 
               // 3. FLOATING COMPOSE DIALOG (Overlays bottom right)
-              const ComposeDialog(),
+              if (currentRoute != '/compose') const ComposeDialog(),
 
               // 4. FLOATING VIRTUAL KEYBOARD (Desktop only, overlays bottom right matching Image 1)
               if (isDesktopOS && isVirtualKeyboardOpen)

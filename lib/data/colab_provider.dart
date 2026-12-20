@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/attachment_model.dart';
@@ -672,6 +673,19 @@ class CasboxMessage {
     this.contactUsername,
   });
 
+  bool get isPendingRequest =>
+      const {'PENDING', 'REQUEST'}.contains(status.trim().toUpperCase());
+
+  bool isSentBy(String email) {
+    final from = sender.trim().toLowerCase();
+    final account = email.trim().toLowerCase();
+    return from == 'me' ||
+        id.startsWith('local_') ||
+        (account.isNotEmpty &&
+            (from == account ||
+                (!from.contains('@') && from == account.split('@').first)));
+  }
+
   CasboxMessage copyWith({
     String? id,
     String? sender,
@@ -821,8 +835,12 @@ class CasboxMessage {
     final rHandle = rEmail.contains('@') ? rEmail.split('@').first : rEmail;
     final curHandle = curEmail.contains('@') ? curEmail.split('@').first : curEmail;
 
-    final isSender = curEmail.isNotEmpty && (curEmail == sEmail || (curHandle.isNotEmpty && curHandle == sHandle));
-    final isReceiver = curEmail.isNotEmpty && (curEmail == rEmail || (curHandle.isNotEmpty && curHandle == rHandle));
+    final isSender =
+        curEmail.isNotEmpty &&
+        (curEmail == sEmail || (!sEmail.contains('@') && curHandle == sHandle));
+    final isReceiver =
+        curEmail.isNotEmpty &&
+        (curEmail == rEmail || (!rEmail.contains('@') && curHandle == rHandle));
 
     final senderArchivedVal = json['senderArchived'] ?? json['sender_archived'];
     final receiverArchivedVal = json['receiverArchived'] ?? json['receiver_archived'];
@@ -906,7 +924,7 @@ class CasboxMessage {
       timestamp: e.date,
       isStarred: e.isStarred,
       isRead: e.isRead,
-      status: e.isSent ? 'SENT' : 'RESOLVED',
+      status: e.isSent ? 'SENT' : 'PENDING',
       attachments: e.attachments,
     );
   }
@@ -928,188 +946,152 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
     state = msgs;
   }
 
-  void clear() {
-    state = const [];
+  int _accountRevision = 0;
+  Future<void>? _inFlightFetch;
+  Set<String> _serverApprovedSenders = {};
+
+  void _resetAccountState() {
+    _accountRevision++;
+    _inFlightFetch = null;
+    _serverApprovedSenders = {};
+    isLoading = false;
     _readIds.clear();
     _explicitlyArchivedIds.clear();
     _explicitlyUnarchivedIds.clear();
+  }
+
+  void clear() {
+    _resetAccountState();
+    state = const [];
     _accountCaches.clear();
   }
 
   Future<void> switchAccountContext(String accountId) async {
-    if (_currentAccountId.isNotEmpty) {
-      _accountCaches[_currentAccountId] = state;
-    }
+    _accountCaches[_currentAccountId] = state;
     _currentAccountId = accountId;
-    _explicitlyArchivedIds.clear();
-    _explicitlyUnarchivedIds.clear();
-    if (_accountCaches.containsKey(accountId)) {
-      state = _accountCaches[accountId]!;
-      fetchMessages(); // Background fetch
-    } else {
-      state = const [];
-      fetchMessages();
-    }
+    _resetAccountState();
+    state = _accountCaches[accountId] ?? const [];
+    await fetchMessages();
   }
-
-  bool _isAcceptedStatus(String status) {
-    final s = status.trim().toUpperCase();
-    if (s == 'PENDING' || s == 'REQUEST' || s == 'REJECTED') return false;
-    return true;
-  }
-
-  Future<void>? _inFlightFetch;
 
   Future<void> fetchMessages([List<EmailModel>? mailboxEmails]) {
     if (_inFlightFetch != null) return _inFlightFetch!;
-    final future = _fetchMessagesImpl(mailboxEmails).whenComplete(() {
-      _inFlightFetch = null;
+    final revision = _accountRevision;
+    final future = _fetchMessagesImpl(mailboxEmails, revision).whenComplete(() {
+      if (_accountRevision == revision) _inFlightFetch = null;
     });
     _inFlightFetch = future;
     return future;
   }
 
-  Future<void> _fetchMessagesImpl([List<EmailModel>? mailboxEmails]) async {
+  Future<List<CasboxMessage>> _classifyRequests(
+    Iterable<CasboxMessage> messages,
+    String userEmail,
+  ) async {
+    final approvedSenders = {
+      ..._serverApprovedSenders,
+      ...await TokenService.getAcceptedCasboxSenders(),
+    };
+    final rejectedSenders = await TokenService.getRejectedCasboxSenders();
+    final approvedIds = (await TokenService.getAcceptedCasboxIds()).toSet();
+    final rejectedIds = (await TokenService.getRejectedCasboxIds()).toSet();
+    String senderOf(CasboxMessage message) =>
+        message.sender.trim().toLowerCase();
+    for (final message in messages) {
+      if (!message.isSentBy(userEmail) &&
+          (const {
+                'ACCEPTED',
+                'RESOLVED',
+              }.contains(message.status.toUpperCase()) ||
+              approvedIds.contains(message.id))) {
+        approvedSenders.add(senderOf(message));
+      }
+    }
+    return messages
+        .where(
+          (message) =>
+              !rejectedIds.contains(message.id) &&
+              message.status.toUpperCase() != 'REJECTED' &&
+              (message.isSentBy(userEmail) ||
+                  !rejectedSenders.contains(senderOf(message))),
+        )
+        .map((message) {
+          if (message.isSentBy(userEmail)) return message;
+          final approved = approvedSenders.contains(senderOf(message));
+          if (!approved) return message.copyWith(status: 'PENDING');
+          return message.isPendingRequest
+              ? message.copyWith(status: 'ACCEPTED')
+              : message;
+        })
+        .toList();
+  }
+
+  Future<void> _fetchMessagesImpl(
+    List<EmailModel>? mailboxEmails,
+    int revision,
+  ) async {
     isLoading = true;
     try {
-    CasboxRepository.markAllDelivered();
-    final userEmail = await TokenService.getUserEmail() ?? '';
-    final fetchedFuture = CasboxRepository.fetchCasbox(userEmail);
-    final acceptedIdsFuture = TokenService.getAcceptedCasboxIds();
-    final rejectedIdsFuture = TokenService.getRejectedCasboxIds();
-    final acceptedSendersFuture = TokenService.getAcceptedCasboxSenders();
-    final rejectedSendersFuture = TokenService.getRejectedCasboxSenders();
-    final readIdsFuture = TokenService.getReadCasboxIds();
-    final archivedIdsFuture = TokenService.getArchivedCasboxIds(userEmail);
-    final unarchivedIdsFuture = TokenService.getUnarchivedCasboxIds(userEmail);
-    final starredIdsFuture = TokenService.getStarredCasboxIds(userEmail);
-    final unstarredIdsFuture = TokenService.getUnstarredCasboxIds(userEmail);
+      final userEmail = await TokenService.getUserEmail() ?? '';
+      if (!mounted || revision != _accountRevision) return;
+      final fetchedFuture = CasboxRepository.fetchCasbox(userEmail);
+      final approvalsFuture = CasboxRepository.fetchAuthorizedContacts();
+      unawaited(CasboxRepository.markAllDelivered());
+      final readIdsFuture = TokenService.getReadCasboxIds();
+      final archivedIdsFuture = TokenService.getArchivedCasboxIds(userEmail);
+      final unarchivedIdsFuture = TokenService.getUnarchivedCasboxIds(
+        userEmail,
+      );
+      final starredIdsFuture = TokenService.getStarredCasboxIds(userEmail);
+      final unstarredIdsFuture = TokenService.getUnstarredCasboxIds(userEmail);
 
-    final fetched = await fetchedFuture;
-    final acceptedIds = (await acceptedIdsFuture).toSet();
-    final rejectedIds = (await rejectedIdsFuture).toSet();
-    final acceptedSenders = (await acceptedSendersFuture).toSet();
-    final rejectedSenders = (await rejectedSendersFuture).toSet();
-    final readIds = (await readIdsFuture).toSet();
-    final persistentArchivedIds = (await archivedIdsFuture).toSet();
-    final persistentUnarchivedIds = (await unarchivedIdsFuture).toSet();
-    final persistentStarredIds = (await starredIdsFuture).toSet();
-    final persistentUnstarredIds = (await unstarredIdsFuture).toSet();
-    print('[DIAGNOSTIC] fetchMessages() retrieved ${fetched.length} messages from server.');
+      final fetched = await fetchedFuture;
+      final approvals = await approvalsFuture;
+      final readIds = (await readIdsFuture).toSet();
+      final archivedIds = await archivedIdsFuture;
+      final unarchivedIds = await unarchivedIdsFuture;
+      final starredIds = await starredIdsFuture;
+      final unstarredIds = await unstarredIdsFuture;
+      if (!mounted || revision != _accountRevision) return;
+      if (approvals != null) _serverApprovedSenders = approvals.toSet();
 
-    final Set<String> allAcceptedSenders = {...acceptedSenders};
-    final Set<String> allRejectedSenders = {...rejectedSenders};
-
-    for (final rawMsg in fetched) {
-      final senderEmail = rawMsg.sender.trim().toLowerCase();
-      if (_isAcceptedStatus(rawMsg.status) || acceptedIds.contains(rawMsg.id)) {
-        if (senderEmail.isNotEmpty) {
-          allAcceptedSenders.add(senderEmail);
-        }
-      } else if (rawMsg.status.toUpperCase() == 'REJECTED' || rejectedIds.contains(rawMsg.id)) {
-        if (senderEmail.isNotEmpty) {
-          allRejectedSenders.add(senderEmail);
-        }
-      }
-    }
-
-    final merged = <String, CasboxMessage>{};
-
-    for (final rawMsg in fetched) {
-      final senderEmail = rawMsg.sender.trim().toLowerCase();
-      if (allRejectedSenders.contains(senderEmail) || rejectedIds.contains(rawMsg.id)) {
-        continue;
-      }
-
-      var m = rawMsg;
-
-      final isAcceptedContact = allAcceptedSenders.contains(senderEmail) ||
-          acceptedIds.contains(m.id) ||
-          _isAcceptedStatus(m.status);
-
-      if (isAcceptedContact) {
-        if (m.status.toUpperCase() == 'PENDING' || m.status.toUpperCase() == 'REQUEST') {
-          m = m.copyWith(status: 'ACCEPTED');
-        }
-      } else {
-        m = m.copyWith(status: 'PENDING');
-      }
-
-      merged[m.id] = m;
-    }
-
-    // Preserve any existing local/optimistic messages already in state
-    for (final m in state) {
-      if (!merged.containsKey(m.id)) {
-        merged[m.id] = m;
-      }
-    }
-
-    if (merged.isEmpty && mailboxEmails != null && mailboxEmails.isNotEmpty) {
-      final casboxTaggedEmails = mailboxEmails.where((e) {
-        final sub = e.subject.toLowerCase();
-        return e.labels.any((l) => l.toLowerCase() == 'casbox') ||
-            e.memberOfFolders.contains('Casbox') ||
-            sub.contains('casbox');
-      }).toList();
-
-      for (final e in casboxTaggedEmails) {
-        final msgSender = e.senderEmail.trim().toLowerCase();
-        if (allRejectedSenders.contains(msgSender) || rejectedIds.contains(e.id)) continue;
-        var msg = CasboxMessage.fromEmailModel(e);
-
-        final isAcceptedContact = allAcceptedSenders.contains(msgSender) ||
-            acceptedIds.contains(msg.id) ||
-            _isAcceptedStatus(msg.status);
-
-        if (isAcceptedContact) {
-          if (msg.status.toUpperCase() == 'PENDING' || msg.status.toUpperCase() == 'REQUEST') {
-            msg = msg.copyWith(status: 'ACCEPTED');
-          }
-        } else {
-          msg = msg.copyWith(status: 'PENDING');
-        }
-        merged[msg.id] = msg;
-      }
-    }
-
-    state = merged.values
-        .where((m) =>
-            !allRejectedSenders.contains(m.sender.trim().toLowerCase()) &&
-            !rejectedIds.contains(m.id) &&
-            m.status.toUpperCase() != 'REJECTED')
-        .map((m) {
-          final isRead = m.isRead ||
-              m.status.toUpperCase() == 'READ' ||
-              m.status.toUpperCase() == 'SEEN' ||
-              readIds.contains(m.id) ||
-              _readIds.contains(m.id);
-
-          bool isArchived = m.isArchived;
-          if (_explicitlyUnarchivedIds.contains(m.id) || persistentUnarchivedIds.contains(m.id)) {
-            isArchived = false;
-          } else if (_explicitlyArchivedIds.contains(m.id) || persistentArchivedIds.contains(m.id)) {
-            isArchived = true;
-          }
-
-          bool isStarred = m.isStarred || (merged[m.id]?.isStarred ?? false);
-          if (persistentUnstarredIds.contains(m.id)) {
-            isStarred = false;
-          } else if (persistentStarredIds.contains(m.id)) {
-            isStarred = true;
-          }
-
-          return m.copyWith(isRead: isRead, isArchived: isArchived, isStarred: isStarred);
-        })
-        .toList()
-      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    print('[DIAGNOSTIC] fetchMessages() updated state. Total stored messages: ${state.length}');
+      final candidates = <String, CasboxMessage>{
+        for (final message in state) message.id: message,
+        if (fetched.isEmpty)
+          for (final email in mailboxEmails ?? const <EmailModel>[])
+            if (email.labels.any((label) => label.toLowerCase() == 'casbox') ||
+                email.memberOfFolders.contains('Casbox'))
+              email.id: CasboxMessage.fromEmailModel(email),
+        for (final message in fetched) message.id: message,
+      };
+      final classified = await _classifyRequests(candidates.values, userEmail);
+      if (!mounted || revision != _accountRevision) return;
+      state = classified.map((message) {
+        final id = message.id;
+        final isRead =
+            message.isRead || readIds.contains(id) || _readIds.contains(id);
+        final isArchived =
+            !_explicitlyUnarchivedIds.contains(id) &&
+            !unarchivedIds.contains(id) &&
+            (message.isArchived ||
+                _explicitlyArchivedIds.contains(id) ||
+                archivedIds.contains(id));
+        final isStarred =
+            !unstarredIds.contains(id) &&
+            (message.isStarred || starredIds.contains(id));
+        return message.copyWith(
+          isRead: isRead,
+          isArchived: isArchived,
+          isStarred: isStarred,
+        );
+      }).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
     } finally {
-      isLoading = false;
+      if (revision == _accountRevision) isLoading = false;
     }
   }
 
   Future<void> fetchThreadMessages(String contactEmail) async {
+    final revision = _accountRevision;
     final userEmail = await TokenService.getUserEmail() ?? '';
     final threadMsgs = await CasboxRepository.fetchThread(contactEmail, userEmail);
     final persistentArchived = await TokenService.getArchivedCasboxIds(userEmail);
@@ -1118,18 +1100,12 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
     final persistentUnstarred = await TokenService.getUnstarredCasboxIds(userEmail);
     print('[DIAGNOSTIC] fetchThreadMessages($contactEmail) retrieved ${threadMsgs.length} messages.');
     
+    if (!mounted || revision != _accountRevision) return;
     final merged = <String, CasboxMessage>{};
     for (final m in state) {
       merged[m.id] = m;
     }
 
-    // Preserve any existing local/optimistic messages already in state
-    for (final m in state) {
-      if (!merged.containsKey(m.id)) {
-        merged[m.id] = m;
-      }
-    }
-    
     for (final rawM in threadMsgs) {
       final matchedLocal = state.firstWhere(
         (local) => local.id.startsWith('local_') && 
@@ -1159,14 +1135,9 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
       merged[m.id] = m;
     }
 
-    // Preserve any existing local/optimistic messages already in state
-    for (final m in state) {
-      if (!merged.containsKey(m.id)) {
-        merged[m.id] = m;
-      }
-    }
-    
-    state = merged.values.toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    final classified = await _classifyRequests(merged.values, userEmail);
+    if (!mounted || revision != _accountRevision) return;
+    state = classified..sort((a, b) => b.timestamp.compareTo(a.timestamp));
     print('[DIAGNOSTIC] fetchThreadMessages($contactEmail) updated state. Total stored messages: ${state.length}');
   }
 
@@ -1175,72 +1146,64 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
     required String subject,
     required String body,
     List<AttachmentModel> attachments = const [],
+    bool keepFailedMessage = true,
   }) async {
-    final tempId = 'local_${DateTime.now().millisecondsSinceEpoch}';
+    final revision = _accountRevision;
+    final now = DateTime.now();
+    final tempId = 'local_${now.microsecondsSinceEpoch}';
     final userName = await TokenService.getUserName() ?? 'Me';
     final userEmail = await TokenService.getUserEmail() ?? '';
+    if (!mounted || revision != _accountRevision) return;
 
-    final localMsg = CasboxMessage(
+    final localMessage = CasboxMessage(
       id: tempId,
       sender: userEmail.isNotEmpty ? userEmail : userName,
       to: to,
       subject: subject.isEmpty ? '(No Subject)' : subject,
       body: body,
-      timestamp: DateTime.now(),
+      timestamp: now,
       attachments: attachments,
-      status: 'PENDING',
     );
+    state = [localMessage, ...state];
 
-    state = [localMsg, ...state];
-
+    final Map<String, dynamic> response;
     try {
-      final res = await CasboxRepository.sendCasboxMessage(
+      response = await CasboxRepository.sendCasboxMessage(
         contactEmail: to,
         message: body,
         subject: subject,
         attachments: attachments,
       );
-      final serverId = res['id']?.toString() ?? res['messageId']?.toString() ?? res['data']?['id']?.toString();
-      state = state.map((m) {
-        if (m.id == tempId) {
-          return CasboxMessage(
-            id: serverId ?? m.id,
-            sender: m.sender,
-            to: m.to,
-            subject: m.subject,
-            body: m.body,
-            timestamp: m.timestamp,
-            isStarred: m.isStarred,
-            isRead: m.isRead,
-            status: 'SENT',
-            attachments: m.attachments,
-          );
-        }
-        return m;
-      }).toList();
-      
-      await fetchMessages();
-      await fetchThreadMessages(to);
-    } catch (e) {
-      print('[CASBOX ERROR] Failed to send via backend API: $e');
-      state = state.map((m) {
-        if (m.id == tempId) {
-          return CasboxMessage(
-            id: m.id,
-            sender: m.sender,
-            to: m.to,
-            subject: m.subject,
-            body: m.body,
-            timestamp: m.timestamp,
-            isStarred: m.isStarred,
-            isRead: m.isRead,
-            status: 'FAILED',
-            attachments: m.attachments,
-          );
-        }
-        return m;
-      }).toList();
+    } catch (_) {
+      if (mounted && revision == _accountRevision) {
+        state = [
+          for (final message in state)
+            if (message.id != tempId)
+              message
+            else if (keepFailedMessage)
+              message.copyWith(status: 'FAILED'),
+        ];
+      }
       rethrow;
+    }
+    if (!mounted || revision != _accountRevision) return;
+
+    final serverId =
+        response['id']?.toString() ?? response['messageId']?.toString();
+    state = [
+      for (final message in state)
+        if (message.id == tempId)
+          message.copyWith(id: serverId, status: 'SENT')
+        else if (serverId == null || message.id != serverId)
+          message,
+    ];
+    try {
+      await fetchMessages();
+      if (mounted && revision == _accountRevision) {
+        await fetchThreadMessages(to);
+      }
+    } catch (error) {
+      print('[CASBOX] Message sent, but refresh failed: $error');
     }
   }
 
@@ -1259,88 +1222,54 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
   }
 
   Future<void> acceptRequest(dynamic threadId) async {
-    final strId = threadId.toString();
-    await TokenService.saveAcceptedCasboxId(strId);
+    final id = threadId.toString();
+    final revision = _accountRevision;
+    final target = state.where((message) => message.id == id).firstOrNull;
+    final sender = target?.sender.trim().toLowerCase() ?? '';
+    if (sender.isEmpty) return;
 
-    CasboxMessage? target;
-    for (final m in state) {
-      if (m.id == strId) {
-        target = m;
-        break;
-      }
+    final approved = await CasboxRepository.fetchAuthorizedContacts();
+    if (approved == null) throw StateError('Could not load approved contacts');
+    if (!mounted || revision != _accountRevision) return;
+    if (!approved.contains(sender)) {
+      await CasboxRepository.updateAuthorizedContacts([
+        ...approved,
+        sender,
+      ], reportFailure: true);
     }
-
-    final senderEmail = target?.sender.trim().toLowerCase() ?? '';
-    if (senderEmail.isNotEmpty) {
-      await TokenService.saveAcceptedCasboxSender(senderEmail);
-      try {
-        final currentAccepted = await CasboxRepository.getAuthorizedContacts();
-        if (!currentAccepted.contains(senderEmail)) {
-          await CasboxRepository.updateAuthorizedContacts([...currentAccepted, senderEmail]);
-        }
-      } catch (_) {}
-    }
-
-    final idsToAccept = <dynamic>[];
-    state = state.map((m) {
-      final mSender = m.sender.trim().toLowerCase();
-      if (m.id == strId || (senderEmail.isNotEmpty && mSender == senderEmail)) {
-        idsToAccept.add(m.id);
-        return m.copyWith(status: 'ACCEPTED');
-      }
-      return m;
-    }).toList();
-
-    for (final id in idsToAccept) {
-      try {
-        await CasboxRepository.updateStatus(id, 'ACCEPTED');
-      } catch (e) {
-        print('[CASBOX WARNING] acceptRequest failed for $id: $e');
-      }
-    }
+    if (!mounted || revision != _accountRevision) return;
+    _serverApprovedSenders = {...approved, sender};
+    await TokenService.saveAcceptedCasboxSender(sender);
+    if (!mounted || revision != _accountRevision) return;
+    state = [
+      for (final message in state)
+        if (message.isPendingRequest &&
+            message.sender.trim().toLowerCase() == sender)
+          message.copyWith(status: 'ACCEPTED')
+        else
+          message,
+    ];
   }
 
   Future<void> rejectRequest(dynamic threadId) async {
-    final strId = threadId.toString();
-    await TokenService.saveRejectedCasboxId(strId);
-
-    CasboxMessage? target;
-    for (final m in state) {
-      if (m.id == strId) {
-        target = m;
-        break;
-      }
+    final id = threadId.toString();
+    final revision = _accountRevision;
+    final target = state.where((message) => message.id == id).firstOrNull;
+    if (target == null) return;
+    final sender = target.sender.trim().toLowerCase();
+    if (sender.isNotEmpty) {
+      await TokenService.saveRejectedCasboxSender(sender);
     }
-
-    final senderEmail = target?.sender.trim().toLowerCase() ?? '';
-    if (senderEmail.isNotEmpty) {
-      await TokenService.saveRejectedCasboxSender(senderEmail);
-      try {
-        final currentAccepted = await CasboxRepository.getAuthorizedContacts();
-        if (currentAccepted.contains(senderEmail)) {
-          final updated = currentAccepted.where((e) => e != senderEmail).toList();
-          await CasboxRepository.updateAuthorizedContacts(updated);
-        }
-      } catch (_) {}
-    }
-
-    final idsToReject = <dynamic>[];
-    state = state.where((m) {
-      final mSender = m.sender.trim().toLowerCase();
-      if (m.id == strId || (senderEmail.isNotEmpty && mSender == senderEmail)) {
-        idsToReject.add(m.id);
-        return false;
-      }
-      return true;
-    }).toList();
-
-    for (final id in idsToReject) {
-      try {
-        await CasboxRepository.updateStatus(id, 'REJECTED');
-      } catch (e) {
-        print('[CASBOX WARNING] rejectRequest failed for $id: $e');
-      }
-    }
+    await TokenService.saveRejectedCasboxId(id);
+    if (!mounted || revision != _accountRevision) return;
+    state = state
+        .where(
+          (message) =>
+              message.id != id &&
+              (!message.isPendingRequest ||
+                  message.sender.trim().toLowerCase() != sender),
+        )
+        .toList();
   }
 
   Future<void> markDelivered(dynamic messageId) async {
@@ -1357,14 +1286,14 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
     TokenService.markCasboxRead(strId);
     state = state.map((m) {
       if (m.id == strId) {
-        return m.copyWith(isRead: true, status: 'SEEN');
+        return m.copyWith(isRead: true);
       }
       return m;
     }).toList();
-    try {
-      CasboxRepository.updateStatus(strId, 'SEEN');
-    } catch (e) {
-      print('[CASBOX WARNING] markAsRead failed: $e');
+    if (state.any(
+      (message) => message.id == strId && !message.isPendingRequest,
+    )) {
+      unawaited(CasboxRepository.updateStatus(strId, 'SEEN'));
     }
   }
 
@@ -1373,11 +1302,11 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
     final idsToMark = <dynamic>[];
     state = state.map((m) {
       final isFromContact = m.sender.trim().toLowerCase() == cleanContact;
-      if (isFromContact && (!m.isRead || m.status.toUpperCase() != 'SEEN')) {
+      if (isFromContact && !m.isPendingRequest && !m.isRead) {
         idsToMark.add(m.id);
         _readIds.add(m.id);
         TokenService.markCasboxRead(m.id);
-        return m.copyWith(isRead: true, status: 'SEEN');
+        return m.copyWith(isRead: true);
       }
       return m;
     }).toList();

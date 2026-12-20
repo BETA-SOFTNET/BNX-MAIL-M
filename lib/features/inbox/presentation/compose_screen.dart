@@ -7,7 +7,9 @@ import '../../../data/app_state_provider.dart';
 import '../../../core/widgets/compose_dialog.dart';
 
 class ComposeScreen extends ConsumerWidget {
-  const ComposeScreen({super.key});
+  const ComposeScreen({super.key, this.initiallyCasbox = false});
+
+  final bool initiallyCasbox;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -20,6 +22,8 @@ class ComposeScreen extends ConsumerWidget {
       });
       return const Scaffold(body: SizedBox.shrink());
     }
-    return const Scaffold(body: ComposeDialog());
+    return Scaffold(
+      body: ComposeDialog(initiallyCasbox: initiallyCasbox, fullScreen: true),
+    );
   }
 }

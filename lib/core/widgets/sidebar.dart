@@ -93,31 +93,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
 
     final activeAccount = ref.watch(activeAccountProvider);
 
-    bool isSentEmail(EmailModel e) {
-      if (e.isTrash || e.memberOfFolders.contains('Trash')) return false;
-      if (e.isDraft || e.memberOfFolders.contains('Draft')) return false;
-      final userEmail = activeAccount.email.trim().toLowerCase();
-      final userName = activeAccount.name.trim().toLowerCase();
-      final senderEmail = e.senderEmail.trim().toLowerCase();
-      final senderName = e.senderName.trim().toLowerCase();
-      final isSenderMatch =
-          (userEmail.isNotEmpty && senderEmail == userEmail) ||
-          (userName.isNotEmpty && senderName == userName);
-
-      if (e.isSent) {
-        if (senderEmail.isNotEmpty && userEmail.isNotEmpty && !isSenderMatch) {
-          return false;
-        }
-        return true;
-      }
-      if (e.memberOfFolders.contains('Sent')) {
-        if (senderEmail.isNotEmpty && userEmail.isNotEmpty && !isSenderMatch) {
-          return false;
-        }
-        return true;
-      }
-      return isSenderMatch;
-    }
+    bool isSentEmail(EmailModel email) => email.isSentFrom(activeAccount.email);
 
     // Helper counts (prefer live serverFolderCounts when available, fallback to local state)
     final allInboxesState = ref.watch(allInboxesProvider);
@@ -144,9 +120,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
             .where((e) => !e.isTrash && !e.isDraft && !e.isArchive && !e.isSpam)
             .length
         : allInboxesLocalCount;
-    final int sentLocalCount = emails.where((e) => isSentEmail(e)).length;
-    final int sentCount =
-        MailRepository.serverFolderCounts['Sent'] ?? sentLocalCount;
+    final int sentCount = emails.where(isSentEmail).length;
     final int draftLocalCount = emails
         .where(
           (e) =>
@@ -224,14 +198,9 @@ class _SidebarState extends ConsumerState<Sidebar> {
     final int outboxCount = emails
         .where((e) => e.memberOfFolders.contains('Outbox') && !e.isTrash)
         .length;
-    int categoryCount(String cat) => emails
+    int categoryCount(String category) => emails
         .where(
-          (e) =>
-              !e.isTrash &&
-              !e.isSpam &&
-              !e.isDraft &&
-              (e.memberOfFolders.any((f) => f.toLowerCase() == cat.toLowerCase()) ||
-                  e.labels.any((l) => l.toLowerCase() == cat.toLowerCase())),
+          (email) => email.isInInboxCategory(category, activeAccount.email),
         )
         .length;
     final int promotionsCount = categoryCount('Promotions');
@@ -239,18 +208,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
     final int updatesCount = categoryCount('Updates');
     final jobKeywords = activeAccount.getKeywords();
     final int jobMailsCount = emails
-        .where(
-          (e) =>
-              !e.isTrash &&
-              jobKeywords.any(
-                (kw) =>
-                    '${e.subject} ${e.body} ${e.senderName} ${e.senderEmail}'
-                        .toLowerCase()
-                        .contains(kw),
-              ),
-        )
+        .where((email) => email.matchesJobMail(jobKeywords))
         .length;
-
     final double screenWidth = MediaQuery.of(context).size.width;
     final bool isMobile = screenWidth < 600;
     final bool isDesktopOS =
@@ -347,9 +306,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
         ),
     ];
 
-    final int importantCount =
-        MailRepository.serverFolderCounts['Important'] ??
-        emails.where((e) => e.isStarred && !e.isTrash).length;
+    final int importantCount = emails.where((e) => e.isImportant).length;
     final int purchasesCount = emails
         .where(
           (e) =>

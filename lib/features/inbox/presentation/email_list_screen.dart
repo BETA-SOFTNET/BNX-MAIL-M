@@ -147,12 +147,11 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             initialFolder == 'Colab' ||
             initialFolder.trim().isEmpty) {
           initialFolder = 'Inbox';
-          ref.read(appUiProvider.notifier).selectFolder('Inbox');
         }
         if (initialFolder != 'Subscriptions' &&
             initialFolder != 'Templates' &&
             initialFolder != 'Storage') {
-          ref.read(emailProvider.notifier).loadFolder(initialFolder);
+          _loadMailboxView(initialFolder);
         }
       }
     });
@@ -168,34 +167,14 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     super.dispose();
   }
 
-  bool _isSentEmail(EmailModel e, AccountModel activeAccount) {
-    if (e.isTrash || e.memberOfFolders.contains('Trash')) return false;
-    if (e.isDraft || e.memberOfFolders.contains('Draft')) return false;
-
-    final userEmail = activeAccount.email.trim().toLowerCase();
-    final userName = activeAccount.name.trim().toLowerCase();
-    final senderEmail = e.senderEmail.trim().toLowerCase();
-    final senderName = e.senderName.trim().toLowerCase();
-
-    final isSenderMatch =
-        (userEmail.isNotEmpty && senderEmail == userEmail) ||
-        (userName.isNotEmpty && senderName == userName);
-
-    if (e.isSent) {
-      if (senderEmail.isNotEmpty && userEmail.isNotEmpty && !isSenderMatch) {
-        return false;
-      }
-      return true;
+  Future<void> _loadMailboxView(String folder, {bool refresh = false}) {
+    final notifier = ref.read(emailProvider.notifier);
+    if (EmailModel.categoryName(folder) != null) {
+      return notifier.fetchCategory(folder);
     }
-
-    if (e.memberOfFolders.contains('Sent')) {
-      if (senderEmail.isNotEmpty && userEmail.isNotEmpty && !isSenderMatch) {
-        return false;
-      }
-      return true;
-    }
-
-    return isSenderMatch;
+    return refresh
+        ? notifier.forceRefreshFolder(folder)
+        : notifier.loadFolder(folder);
   }
 
   bool _isIncomingOrSelf(EmailModel e, AccountModel activeAccount) {
@@ -221,23 +200,12 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                 defaultTargetPlatform == TargetPlatform.linux)) ||
         (kIsWeb && MediaQuery.of(context).size.width >= 600);
 
-    String currentUri = '';
-    try {
-      currentUri = GoRouterState.of(context).uri.toString();
-    } catch (_) {}
     final String effectiveFolder;
     if (uiState.activeFolder == 'Casbox' ||
         uiState.activeFolder == 'Chat' ||
         uiState.activeFolder == 'Colab' ||
         uiState.activeFolder.trim().isEmpty) {
       effectiveFolder = 'Inbox';
-      if (uiState.activeFolder != 'Inbox' && currentUri != '/colab') {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            ref.read(appUiProvider.notifier).selectFolder('Inbox');
-          }
-        });
-      }
     } else {
       effectiveFolder = uiState.activeFolder;
     }
@@ -262,19 +230,12 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           }
           if (next == 'All Inboxes' || next == 'All inboxes') {
             ref.read(allInboxesProvider.notifier).loadAllInboxes();
-          } else if ([
-            'Promotions',
-            'Social',
-            'Updates',
-            'Primary',
-          ].contains(next)) {
-            ref.read(emailProvider.notifier).fetchCategory(next.toLowerCase());
           } else if (next == 'Subscriptions' || next == 'Templates') {
             // Frontend views do not trigger mailbox folder loads
           } else if (next == 'Casbox' || next == 'Chat' || next == 'Colab') {
             // Non-mail sections do not trigger mailbox folder loads
           } else {
-            ref.read(emailProvider.notifier).loadFolder(next);
+            _loadMailboxView(next);
           }
         });
       }
@@ -656,7 +617,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                   : (isDark ? BNXColors.darkBg : Colors.white),
               child: TabBar(
                 controller: _tabController,
-                onTap: (index) => setState(() {}),
+                onTap: (index) {
+                  setState(() {});
+                  if (index == 2 || index == 3) _loadMailboxView(_tabs[index]);
+                },
                 isScrollable: false,
                 indicatorColor: const Color(0xFF195bac),
                 indicatorWeight: 3,
@@ -789,17 +753,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                       return _buildLoadingState(isDark);
                     }
 
-                    if (filtered.isEmpty) {
-                      return _buildEmptyState(
-                        (effectiveFolder == 'Inbox' ||
-                                    effectiveFolder == 'Primary') &&
-                                uiState.activeLabel == null
-                            ? _tabs[currentTabIndex]
-                            : effectiveFolder,
-                        isDark,
-                      );
-                    }
-
+                    final isInbox =
+                        effectiveFolder == 'Inbox' ||
+                        effectiveFolder == 'Primary';
                     return RefreshIndicator(
                       onRefresh: () async {
                         if (effectiveFolder == 'All Inboxes' ||
@@ -807,42 +763,69 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                           await ref
                               .read(allInboxesProvider.notifier)
                               .loadAllInboxes(forceRefresh: true);
-                        } else {
+                        } else if (isInbox && currentTabIndex < 2) {
                           await ref.read(emailProvider.notifier).initialLoad();
+                        } else {
+                          await _loadMailboxView(
+                            isInbox ? _tabs[currentTabIndex] : effectiveFolder,
+                            refresh: true,
+                          );
                         }
                       },
-                      child: NotificationListener<UserScrollNotification>(
-                        onNotification: (notification) {
-                          if (notification.direction ==
-                              ScrollDirection.reverse) {
-                            if (ref.read(fabExtensionProvider)) {
-                              ref.read(fabExtensionProvider.notifier).state =
-                                  false;
-                            }
-                          } else if (notification.direction ==
-                              ScrollDirection.forward) {
-                            if (!ref.read(fabExtensionProvider)) {
-                              ref.read(fabExtensionProvider.notifier).state =
-                                  true;
-                            }
-                          }
-                          return true;
-                        },
-                        child: ListView.builder(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 8,
-                          ),
-                          itemCount: filtered.length + 1,
-                          itemBuilder: (context, idx) {
-                            if (idx == filtered.length) {
-                              return const SizedBox(
-                                height: 80,
-                              ); // Space for FAB
-                            }
-                            final email = filtered[idx];
-                            final isFirst = idx == 0;
-                            final isLast = idx == filtered.length - 1;
+                      child: filtered.isEmpty
+                          ? LayoutBuilder(
+                              builder: (context, constraints) => ListView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                children: [
+                                  SizedBox(
+                                    height: constraints.maxHeight,
+                                    child: _buildEmptyState(
+                                      isInbox
+                                          ? _tabs[currentTabIndex]
+                                          : effectiveFolder,
+                                      isDark,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : NotificationListener<UserScrollNotification>(
+                              onNotification: (notification) {
+                                if (notification.direction ==
+                                    ScrollDirection.reverse) {
+                                  if (ref.read(fabExtensionProvider)) {
+                                    ref
+                                            .read(fabExtensionProvider.notifier)
+                                            .state =
+                                        false;
+                                  }
+                                } else if (notification.direction ==
+                                    ScrollDirection.forward) {
+                                  if (!ref.read(fabExtensionProvider)) {
+                                    ref
+                                            .read(fabExtensionProvider.notifier)
+                                            .state =
+                                        true;
+                                  }
+                                }
+                                return true;
+                              },
+                              child: ListView.builder(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 8,
+                                ),
+                                itemCount: filtered.length + 1,
+                                itemBuilder: (context, idx) {
+                                  if (idx == filtered.length) {
+                                    return const SizedBox(
+                                      height: 80,
+                                    ); // Space for FAB
+                                  }
+                                  final email = filtered[idx];
+                                  final isFirst = idx == 0;
+                                  final isLast = idx == filtered.length - 1;
 
                             final borderColor = isDark
                                 ? Colors.white.withValues(alpha: 0.1)
@@ -1742,12 +1725,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                                 _selectedDesktopTab = key;
                                 _isCustomizeTabsOpen = false;
                               });
-                              if (key == 'Promotions' ||
-                                  key == 'Social' ||
-                                  key == 'Updates') {
-                                ref
-                                    .read(emailProvider.notifier)
-                                    .fetchCategory(key.toLowerCase());
+                              if (EmailModel.categoryName(key) != null ||
+                                  key == 'Important') {
+                                _loadMailboxView(key);
                               }
                             },
                             child: Container(
@@ -1903,16 +1883,11 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
   ) {
     switch (folderKey) {
       case 'Important':
-        return emails.where((e) => e.isStarred && !e.isTrash).toList();
+        return emails.where((e) => e.isImportant).toList();
       case 'Job':
       case 'Job Mails':
         final jobKeywords = activeAccount.getKeywords();
-        return emails.where((e) {
-          if (e.isTrash) return false;
-          final text = '${e.subject} ${e.body} ${e.senderName} ${e.senderEmail}'
-              .toLowerCase();
-          return jobKeywords.any((kw) => text.contains(kw));
-        }).toList();
+        return emails.where((e) => e.matchesJobMail(jobKeywords)).toList();
       case 'Purchases':
         return emails
             .where(
@@ -1922,47 +1897,12 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                   e.subject.toLowerCase().contains('order'),
             )
             .toList();
+      case 'Primary':
       case 'Promotions':
-        return emails
-            .where(
-              (e) =>
-                  !e.isTrash &&
-                  (e.labels.contains('Promotions') ||
-                      e.subject.toLowerCase().contains('promo') ||
-                      e.subject.toLowerCase().contains('offer') ||
-                      e.subject.toLowerCase().contains('discount') ||
-                      e.subject.toLowerCase().contains('sale') ||
-                      e.subject.toLowerCase().contains('deal')),
-            )
-            .toList();
       case 'Social':
-        return emails
-            .where(
-              (e) =>
-                  !e.isTrash &&
-                  (e.labels.contains('Social') ||
-                      e.subject.toLowerCase().contains('social') ||
-                      e.subject.toLowerCase().contains('facebook') ||
-                      e.subject.toLowerCase().contains('linkedin') ||
-                      e.subject.toLowerCase().contains('twitter') ||
-                      e.subject.toLowerCase().contains('instagram') ||
-                      e.subject.toLowerCase().contains('invite') ||
-                      e.subject.toLowerCase().contains('friend')),
-            )
-            .toList();
       case 'Updates':
         return emails
-            .where(
-              (e) =>
-                  !e.isTrash &&
-                  (e.labels.contains('Updates') ||
-                      e.subject.toLowerCase().contains('update') ||
-                      e.subject.toLowerCase().contains('alert') ||
-                      e.subject.toLowerCase().contains('notification') ||
-                      e.subject.toLowerCase().contains('security') ||
-                      e.subject.toLowerCase().contains('billing') ||
-                      e.subject.toLowerCase().contains('confirm')),
-            )
+            .where((e) => e.isInInboxCategory(folderKey, activeAccount.email))
             .toList();
       case 'Outbox':
         return emails.where((e) => e.isScheduled && !e.isTrash).toList();
@@ -1985,7 +1925,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             )
             .toList();
       case 'Sent':
-        return emails.where((e) => _isSentEmail(e, activeAccount)).toList();
+        return emails.where((e) => e.isSentFrom(activeAccount.email)).toList();
       case 'Draft':
       case 'Drafts':
         return emails

@@ -885,22 +885,38 @@ class EmailNotifier extends StateNotifier<EmailState> {
   }
 
   Future<void> fetchCategory(String category) async {
-    final categoryEmails = await LabelRepository.fetchCategory(
-      category.toLowerCase(),
-    );
-    if (categoryEmails.isNotEmpty) {
-      final mergedMap = <String, EmailModel>{};
-      for (final e in state.emails) {
-        mergedMap[e.canonicalKey] = e;
-      }
-      for (final e in categoryEmails) {
-        mergedMap[e.canonicalKey] = e;
-      }
-      state = state.copyWith(
-        emails: mergedMap.values.toList(),
-        loadedFolders: {...state.loadedFolders, category},
-      );
+    final name = EmailModel.categoryName(category);
+    if (name == null) return;
+    final account = _currentAccountId;
+    final results = await LabelRepository.fetchCategory(name.toLowerCase());
+    if (!mounted || account != _currentAccountId || results == null) return;
+
+    final merged = <String, EmailModel>{
+      for (final email in state.emails)
+        email.canonicalKey: email.memberOfFolders.contains(name)
+            ? email.copyWith(
+                memberOfFolders: {...email.memberOfFolders}..remove(name),
+              )
+            : email,
+    };
+    for (final email in results) {
+      final existing = merged[email.canonicalKey];
+      merged[email.canonicalKey] = existing == null
+          ? email
+          : existing.copyWith(
+              labels: {...email.labels, ...existing.labels}.toList(),
+              memberOfFolders: {
+                ...existing.memberOfFolders.where(
+                  (folder) => EmailModel.categoryName(folder) == null,
+                ),
+                ...email.memberOfFolders.where((folder) => folder != 'Inbox'),
+              },
+            );
     }
+    state = state.copyWith(
+      emails: merged.values.toList()..sort((a, b) => b.date.compareTo(a.date)),
+      loadedFolders: {...state.loadedFolders, name},
+    );
   }
 
   void toggleStar(String emailId, String folder) {

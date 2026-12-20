@@ -26,16 +26,7 @@ bool checkCasboxMessageSentByMe(
   String currentUserEmail,
   List<EmailModel> mailboxEmails,
 ) {
-  final s = m.sender.toLowerCase().trim();
-  if (s == 'me' || m.id.startsWith('local_')) return true;
-  final me = currentUserEmail.toLowerCase().trim();
-  if (me.isNotEmpty) {
-    if (s == me) return true;
-    final sHandle = s.contains('@') ? s.split('@').first : s;
-    final meHandle = me.contains('@') ? me.split('@').first : me;
-    if (sHandle.isNotEmpty && sHandle == meHandle) return true;
-  }
-  return false;
+  return m.isSentBy(currentUserEmail);
 }
 
 (Color, Color) _getCasboxAvatarColors(String name, bool isDark) {
@@ -4829,12 +4820,10 @@ class _CasboxInteractiveWidgetState
         if (_activeTab == 'Combine' || _activeTab == 'Combined Chat') {
           // Show both Sent and Received messages as in Image 3
         } else if (_activeTab == 'Requests') {
-          final s = m.status.toUpperCase();
-          if (isSentByMe(m) || (s != 'PENDING' && s != 'REQUEST')) return false;
+          if (isSentByMe(m) || !m.isPendingRequest) return false;
         } else {
           // 'Messages' or default
-          final s = m.status.toUpperCase();
-          if (!isSentByMe(m) && (s == 'PENDING' || s == 'REQUEST')) {
+          if (!isSentByMe(m) && m.isPendingRequest) {
             return false;
           }
         }
@@ -5119,6 +5108,7 @@ class _CasboxInteractiveWidgetState
             () {
               setState(() {
                 _activeTab = 'Requests';
+                _activeFilter = CasboxFilterOption.all;
                 _selectedDesktopMessage = null;
                 _clearSelection();
               });
@@ -6793,144 +6783,79 @@ class _CasboxInteractiveWidgetState
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  if (listWidth < 360)
-                                    Wrap(
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      spacing: 6,
-                                      runSpacing: 2,
-                                      children: [
-                                        ConstrainedBox(
-                                          constraints: const BoxConstraints(
-                                            maxWidth: 130,
-                                          ),
-                                          child: Text(
-                                            contactName,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.bold,
-                                              color: isDark
-                                                  ? Colors.white
-                                                  : const Color(0xFF0F172A),
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
+                                  Wrap(
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    spacing: 6,
+                                    runSpacing: 2,
+                                    children: [
+                                      ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 130,
                                         ),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: sentByMe
-                                                ? (isDark
-                                                      ? const Color(0xFF064E3B)
-                                                      : const Color(0xFFDCFCE7))
-                                                : (isDark
-                                                      ? const Color(0xFF1E3A5F)
-                                                      : const Color(
-                                                          0xFFDBEAFE,
-                                                        )),
-                                            borderRadius: BorderRadius.circular(
-                                              6,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            sentByMe ? 'Sent' : 'Received',
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w600,
-                                              color: sentByMe
-                                                  ? const Color(0xFF16A34A)
-                                                  : const Color(0xFF2563EB),
-                                            ),
-                                          ),
-                                        ),
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              timeStr,
-                                              style: TextStyle(
-                                                fontSize: 10.5,
-                                                color: isDark
-                                                    ? Colors.white38
-                                                    : Colors.grey.shade500,
-                                              ),
-                                            ),
-                                            if (sentByMe) ...[
-                                              const SizedBox(width: 4),
-                                              _buildStatusTick(msg, isDark),
-                                            ],
-                                          ],
-                                        ),
-                                      ],
-                                    )
-                                  else
-                                    Row(
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            contactName,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.bold,
-                                              color: isDark
-                                                  ? Colors.white
-                                                  : const Color(0xFF0F172A),
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: sentByMe
-                                                ? (isDark
-                                                      ? const Color(0xFF064E3B)
-                                                      : const Color(0xFFDCFCE7))
-                                                : (isDark
-                                                      ? const Color(0xFF1E3A5F)
-                                                      : const Color(
-                                                          0xFFDBEAFE,
-                                                        )),
-                                            borderRadius: BorderRadius.circular(
-                                              6,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            sentByMe ? 'Sent' : 'Received',
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w600,
-                                              color: sentByMe
-                                                  ? const Color(0xFF16A34A)
-                                                  : const Color(0xFF2563EB),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Text(
-                                          timeStr,
+                                        child: Text(
+                                          contactName,
                                           style: TextStyle(
-                                            fontSize: 10.5,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.bold,
                                             color: isDark
-                                                ? Colors.white38
-                                                : Colors.grey.shade500,
+                                                ? Colors.white
+                                                : const Color(0xFF0F172A),
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: sentByMe
+                                              ? (isDark
+                                                    ? const Color(0xFF064E3B)
+                                                    : const Color(0xFFDCFCE7))
+                                              : (isDark
+                                                    ? const Color(0xFF1E3A5F)
+                                                    : const Color(
+                                                        0xFFDBEAFE,
+                                                      )),
+                                          borderRadius: BorderRadius.circular(
+                                            6,
                                           ),
                                         ),
-                                        if (sentByMe) ...[
-                                          const SizedBox(width: 4),
-                                          _buildStatusTick(msg, isDark),
+                                        child: Text(
+                                          sentByMe ? 'Sent' : 'Received',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w600,
+                                            color: sentByMe
+                                                ? const Color(0xFF16A34A)
+                                                : const Color(0xFF2563EB),
+                                          ),
+                                        ),
+                                      ),
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            timeStr,
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              color: isDark
+                                                  ? Colors.white38
+                                                  : Colors.grey.shade500,
+                                            ),
+                                          ),
+                                          if (sentByMe) ...[
+                                            const SizedBox(width: 4),
+                                            _buildStatusTick(msg, isDark),
+                                          ],
                                         ],
-                                      ],
-                                    ),
+                                      ),
+                                    ],
+                                  ),
                                   const SizedBox(height: 3),
                                   if (isCombineTab) ...[
                                     Text(
@@ -7351,11 +7276,11 @@ class _CasboxInteractiveWidgetState
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 680;
 
+    final currentMessage = allMessages
+        .where((m) => m.id == selectedMsg.id)
+        .firstOrNull;
     final isPendingRequest =
-        (_activeTab == 'Requests' ||
-            selectedMsg.status.toUpperCase() == 'PENDING' ||
-            selectedMsg.status.toUpperCase() == 'REQUEST') &&
-        !sentByMe;
+        (currentMessage ?? selectedMsg).isPendingRequest && !sentByMe;
 
     final isArchivedMsg = selectedMsg.isArchived;
 
@@ -7544,10 +7469,11 @@ class _CasboxInteractiveWidgetState
                   ),
                 ),
                 TextButton(
-                  onPressed: () {
-                    ref
+                  onPressed: () async {
+                    await ref
                         .read(casboxMessagesProvider.notifier)
-                        .deleteMessage(selectedMsg.id);
+                        .rejectRequest(selectedMsg.id);
+                    if (!context.mounted) return;
                     setState(() => _selectedDesktopMessage = null);
                     ref.read(selectedCasboxThreadProvider.notifier).state =
                         null;
@@ -7568,17 +7494,27 @@ class _CasboxInteractiveWidgetState
                 ),
                 const SizedBox(width: 8),
                 ElevatedButton(
-                  onPressed: () {
-                    ref
-                        .read(casboxMessagesProvider.notifier)
-                        .acceptRequest(selectedMsg.id);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Request accepted!'),
-                        duration: Duration(seconds: 1),
-                      ),
-                    );
-                    setState(() {});
+                  onPressed: () async {
+                    try {
+                      await ref
+                          .read(casboxMessagesProvider.notifier)
+                          .acceptRequest(selectedMsg.id);
+                      if (!mounted) return;
+                      setState(() => _activeTab = 'Messages');
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Request accepted!'),
+                          duration: Duration(seconds: 1),
+                        ),
+                      );
+                    } catch (_) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Could not accept request. Try again.'),
+                        ),
+                      );
+                    }
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF195BAC),

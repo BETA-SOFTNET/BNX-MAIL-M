@@ -115,20 +115,35 @@ class LabelRepository {
     }
   }
 
-  static Future<List<EmailModel>> fetchCategory(String category) async {
+  static Future<List<EmailModel>?> fetchCategory(String category) async {
+    final categoryName = EmailModel.categoryName(category);
+    if (categoryName == null) return null;
     try {
       final res = await ApiClient.get('/api/mail/category/$category');
-      final raw = res['data'] ?? res['emails'] ?? res;
+      dynamic raw = res;
+      while (raw is Map) {
+        raw =
+            raw['emails'] ??
+            raw['messages'] ??
+            raw['items'] ??
+            raw['content'] ??
+            raw['data'];
+      }
       if (raw is List) {
         return raw
             .whereType<Map<String, dynamic>>()
             .map((j) => EmailModel.fromJson(j))
+            .map(
+              (email) => email.copyWith(
+                memberOfFolders: {...email.memberOfFolders, categoryName},
+              ),
+            )
             .toList();
       }
-      return [];
     } catch (_) {
-      return [];
+      return null;
     }
+    return null;
   }
 
   static const Map<String, String> _apiToUiSystemLabel = {

@@ -63,6 +63,110 @@ class EmailModel {
   final Set<String> memberOfFolders;
   final String? ownerEmail;
 
+  bool get isImportant =>
+      !isTrash &&
+      !isSpam &&
+      !isDraft &&
+      !memberOfFolders.contains('Trash') &&
+      !memberOfFolders.contains('Spam') &&
+      !memberOfFolders.contains('Draft') &&
+      [
+        ...memberOfFolders,
+        ...labels,
+      ].any((value) => value.trim().toLowerCase() == 'important');
+
+  bool isSentFrom(String accountEmail) {
+    if (isTrash ||
+        isDraft ||
+        isScheduled ||
+        isSpam ||
+        memberOfFolders.any(
+          const {'Trash', 'Draft', 'Scheduled', 'Spam'}.contains,
+        )) {
+      return false;
+    }
+    if (!isSent && !memberOfFolders.contains('Sent')) return false;
+    final account = accountEmail.trim().toLowerCase();
+    final sender = senderEmail.trim().toLowerCase();
+    if (account.isEmpty) return false;
+    if (sender.contains('@')) return sender == account;
+    // Some Sent payloads omit the sender. Keep folder provenance, unless the
+    // inbox also returned the row or it was addressed to the active mailbox.
+    return !memberOfFolders.contains('Inbox') &&
+        !recipient
+            .toLowerCase()
+            .split(RegExp(r'[,;]'))
+            .any((address) => address.trim() == account);
+  }
+
+  static String? categoryName(String value) {
+    final name = value.trim().toLowerCase().replaceFirst(
+      RegExp(r'^(category[_ -]|\\)'),
+      '',
+    );
+    return switch (name) {
+      'primary' => 'Primary',
+      'promotions' => 'Promotions',
+      'social' => 'Social',
+      'updates' => 'Updates',
+      _ => null,
+    };
+  }
+
+  static final _employmentSubject = RegExp(
+    r'\b(?:(?:job|employment|internship|position) offer|offer letter|'
+    r'(?:job|employment) application|interview (?:invitation|schedule))\b',
+    caseSensitive: false,
+  );
+
+  bool get isEmploymentMessage => _employmentSubject.hasMatch(subject);
+
+  bool matchesJobMail(Iterable<String> keywords) {
+    if (isTrash || isSpam || isDraft) return false;
+    if (isEmploymentMessage) return true;
+    if (inboxCategory == 'Promotions') return false;
+    final text = '$subject $body $senderName $senderEmail'.toLowerCase();
+    return keywords.any(
+      (keyword) =>
+          keyword != 'offer' &&
+          RegExp(r'\b' + RegExp.escape(keyword) + r'\b').hasMatch(text),
+    );
+  }
+
+  String get inboxCategory {
+    final categories = [
+      ...labels,
+      ...memberOfFolders,
+    ].map(categoryName).whereType<String>();
+    for (final category in categories) {
+      if (category == 'Promotions' && isEmploymentMessage) continue;
+      return category;
+    }
+    return 'Primary';
+  }
+
+  bool isInInboxCategory(String category, String accountEmail) =>
+      !isTrash &&
+      !isDraft &&
+      !isScheduled &&
+      !isSnoozed &&
+      !isArchive &&
+      !isSpam &&
+      !memberOfFolders.any(
+        const {
+          'Trash',
+          'Draft',
+          'Scheduled',
+          'Snoozed',
+          'Archive',
+          'Spam',
+        }.contains,
+      ) &&
+      !labels.any((label) => label.trim().toLowerCase() == 'casbox') &&
+      !memberOfFolders.contains('Casbox') &&
+      (!isSentFrom(accountEmail) || memberOfFolders.contains('Inbox')) &&
+      inboxCategory == category;
+
   const EmailModel({
     required this.id,
     required this.senderName,
@@ -157,6 +261,21 @@ class EmailModel {
       senderName = cleanDisplayName(fromObj);
     }
 
+    if (!senderEmail.contains('@')) {
+      final sender =
+          json['senderEmail'] ??
+          json['fromEmail'] ??
+          json['senderAddress'] ??
+          json['fromAddress'] ??
+          json['sender'];
+      if (sender is Map) {
+        senderEmail = cleanAddr(
+          (sender['address'] ?? sender['email'] ?? '').toString(),
+        );
+      } else if (sender is String && sender.contains('@')) {
+        senderEmail = cleanAddr(sender);
+      }
+    }
     if (senderName.isEmpty) {
       final rawSender =
           json['senderName']?.toString() ?? json['sender']?.toString() ?? '';
@@ -189,13 +308,22 @@ class EmailModel {
             .where((s) => s.isNotEmpty)
             .join(', ');
       }
+      if (field is Map) {
+        return cleanAddr((field['address'] ?? field['email'] ?? '').toString());
+      }
       if (field is String) {
         return cleanAddr(field);
       }
       return '';
     }
 
-    final recipient = parseAddressField(json['to']);
+    final recipient = parseAddressField(
+      json['to'] ??
+          json['recipientEmail'] ??
+          json['recipient'] ??
+          json['receiverEmail'] ??
+          json['toEmail'],
+    );
     final cc = parseAddressField(json['cc'] ?? json['ccList']);
     final bcc = parseAddressField(json['bcc'] ?? json['bccList']);
 
@@ -510,14 +638,34 @@ class EmailModel {
     }
 
     // ── Labels ────────────────────────────────────────────────────────────
-    final rawLabels = json['labels'] as List<dynamic>? ?? [];
-    final labels = rawLabels
+    final rawLabels = json['labels'];
+    final labels = (rawLabels is List ? rawLabels : const [])
         .map((l) {
-          if (l is Map) return l['name']?.toString() ?? '';
+          if (l is Map) return (l['name'] ?? l['labelName'])?.toString() ?? '';
           return l.toString();
         })
         .where((s) => s.isNotEmpty)
         .toList();
+    final category = categoryName(
+      (json['category'] ?? json['mailCategory'] ?? json['categoryName'] ?? '')
+          .toString(),
+    );
+    final isImportant =
+        json['isImportant'] == true ||
+        json['important'] == true ||
+        [json['folder'], json['folderName']].any(
+          (value) => value?.toString().trim().toLowerCase() == 'important',
+        ) ||
+        (rawFlags is Map &&
+            (rawFlags['important'] == true ||
+                rawFlags[r'\Important'] == true)) ||
+        (rawFlags is List &&
+            rawFlags.any(
+              (flag) => const {
+                'important',
+                r'\important',
+              }.contains(flag.toString().trim().toLowerCase()),
+            ));
 
     // ── Snooze ────────────────────────────────────────────────────────────
     DateTime? snoozeUntil;
@@ -590,9 +738,11 @@ class EmailModel {
       attachments: attachments,
       snoozeUntil: snoozeUntil,
       memberOfFolders: {
+        ?category,
         if (!(folder == 'Inbox' && isSnoozed)) folder,
         if (isSnoozed || folder == 'Snoozed') 'Snoozed',
         if (isStarred || folder == 'Starred') 'Starred',
+        if (isImportant) 'Important',
         if (isDraft && !isTrash) 'Draft',
         if (isSent && !isTrash) 'Sent',
         if (isTrash) 'Trash',

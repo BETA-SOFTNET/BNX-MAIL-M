@@ -198,7 +198,7 @@ final goRouter = GoRouter(
           path: '/compose',
           pageBuilder: (context, state) => NoTransitionPage(
             key: state.pageKey,
-            child: const ComposeScreen(),
+            child: ComposeScreen(initiallyCasbox: state.extra == 'casbox'),
           ),
         ),
         GoRoute(

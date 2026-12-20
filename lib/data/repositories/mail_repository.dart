@@ -1,5 +1,6 @@
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/network/token_service.dart';
 import '../../models/email_model.dart';
 import '../../models/attachment_model.dart';
 
@@ -103,12 +104,17 @@ class MailRepository {
     if (nonMailFolders.contains(folder)) {
       return [];
     }
-    final key = '$folder-$limit';
+    final accountEmail = await TokenService.getUserEmail() ?? '';
+    final key = '$accountEmail:$folder-$limit';
     if (_inFlightFetches.containsKey(key)) {
       print('[STAGE 1: DEDUP] Reusing in-flight request for $key');
       return _inFlightFetches[key]!;
     }
-    final future = _fetchFolderInternal(folder, limit: limit);
+    final future = _fetchFolderInternal(
+      folder,
+      limit: limit,
+      accountEmail: accountEmail,
+    );
     _inFlightFetches[key] = future;
     try {
       return await future;
@@ -120,6 +126,7 @@ class MailRepository {
   static Future<List<EmailModel>> _fetchFolderInternal(
     String folder, {
     int limit = 1000,
+    required String accountEmail,
   }) async {
     final path = _folderPaths[folder] ?? '/api/mail/inbox';
     dynamic res;
@@ -238,6 +245,11 @@ class MailRepository {
         try {
           final jsonMap = Map<String, dynamic>.from(item);
           final email = EmailModel.fromJson(jsonMap, folder: folder);
+          if (folder == 'Sent' &&
+              accountEmail.isNotEmpty &&
+              !email.isSentFrom(accountEmail)) {
+            continue;
+          }
           if (folder != 'Inbox' ||
               !email.labels.any((l) => l.toLowerCase() == 'casbox')) {
             parsedEmails.add(email);
