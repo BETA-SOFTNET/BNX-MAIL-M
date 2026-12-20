@@ -10,7 +10,7 @@ plugins {
 }
 
 android {
-    namespace = "com.bnxmail.com"
+    namespace = "com.bnxmail"
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
@@ -21,7 +21,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.bnxmail.com"
+        applicationId = "com.bnxmail"
         minSdk = flutter.minSdkVersion
         targetSdk = 34
         versionCode = flutter.versionCode

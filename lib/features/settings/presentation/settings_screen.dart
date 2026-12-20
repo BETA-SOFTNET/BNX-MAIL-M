@@ -406,10 +406,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   // ── Accounts & Mailboxes State ─────────────────────────────────────────────
   bool _enablePasswordRecovery = true;
+  bool _isRecoveryEmailVerified = false;
+  bool _isRecoveryPhoneVerified = false;
   final TextEditingController _recoveryEmailAddressController =
-      TextEditingController(text: 'chandran123@bnxmail.com');
+      TextEditingController();
   final TextEditingController _recoveryPhoneNumberController =
-      TextEditingController(text: '8072962608');
+      TextEditingController();
   bool _sendSecurityAlertsOnLogin = true;
   bool _requireReauthForSensitive = true;
   bool _logLoginHistory = false;
@@ -716,6 +718,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _phoneContactController.clear();
       _backupPhoneController.clear();
       _recoveryEmailController.clear();
+      _recoveryPhoneNumberController.clear();
+      _recoveryEmailAddressController.clear();
+      _isRecoveryEmailVerified = false;
+      _isRecoveryPhoneVerified = false;
       _customWallpaperController.clear();
       _signatureNameController.clear();
       _signatureContentController.clear();
@@ -777,8 +783,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         setState(() {
           if (user.recoveryEmail != null && user.recoveryEmail!.isNotEmpty) {
             _recoveryEmailController.text = user.recoveryEmail!;
-          } else if (user.email.isNotEmpty) {
-            _recoveryEmailController.text = user.email;
+            _recoveryEmailAddressController.text = user.recoveryEmail!;
           }
           if (user.jobTitle != null && user.jobTitle!.isNotEmpty) {
             _jobTitleController.text = user.jobTitle!;
@@ -791,6 +796,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           }
           if (user.backupPhone != null && user.backupPhone!.isNotEmpty) {
             _backupPhoneController.text = user.backupPhone!;
+            _recoveryPhoneNumberController.text = user.backupPhone!;
           }
         });
       }
@@ -798,15 +804,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       // 4. Fetch recovery details from GET /api/users/recovery
       final recovery = await UserRepository.getRecovery();
       if (mounted && recovery != null) {
+        final recEmail = recovery['recoveryEmail']?.toString().trim() ?? '';
+        final recPhone = recovery['phoneNumber']?.toString().trim() ?? '';
         setState(() {
-          if (recovery['recoveryEmail'] != null &&
-              recovery['recoveryEmail'].toString().isNotEmpty) {
-            _recoveryEmailController.text = recovery['recoveryEmail'].toString();
-          }
-          if (recovery['phoneNumber'] != null &&
-              recovery['phoneNumber'].toString().isNotEmpty) {
-            _backupPhoneController.text = recovery['phoneNumber'].toString();
-          }
+          _recoveryEmailController.text = recEmail;
+          _recoveryEmailAddressController.text = recEmail;
+          _backupPhoneController.text = recPhone;
+          _recoveryPhoneNumberController.text = recPhone;
+          _isRecoveryEmailVerified =
+              recovery['isRecoveryEmailVerified'] == true;
+          _isRecoveryPhoneVerified =
+              recovery['isRecoveryPhoneVerified'] == true;
         });
       }
 
@@ -1768,7 +1776,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   : const Color(0xFF1E293B),
                             ),
                           ),
-                          _buildUnverifiedBadge(),
+                          _buildVerificationBadge(_isRecoveryEmailVerified),
                         ],
                       ),
                       const SizedBox(height: 8),
@@ -1781,6 +1789,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               : const Color(0xFF0F172A),
                         ),
                         decoration: InputDecoration(
+                          hintText: 'Not set',
+                          hintStyle: TextStyle(
+                            color: isDark
+                                ? Colors.white38
+                                : const Color(0xFF94A3B8),
+                          ),
                           filled: true,
                           fillColor: isDark
                               ? const Color(0xFF0F172A)
@@ -1835,7 +1849,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   : const Color(0xFF1E293B),
                             ),
                           ),
-                          _buildUnverifiedBadge(),
+                          _buildVerificationBadge(_isRecoveryPhoneVerified),
                         ],
                       ),
                       const SizedBox(height: 8),
@@ -1849,6 +1863,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               : const Color(0xFF0F172A),
                         ),
                         decoration: InputDecoration(
+                          hintText: 'Not set',
+                          hintStyle: TextStyle(
+                            color: isDark
+                                ? Colors.white38
+                                : const Color(0xFF94A3B8),
+                          ),
                           filled: true,
                           fillColor: isDark
                               ? const Color(0xFF0F172A)
@@ -1920,7 +1940,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     vertical: 14,
                   ),
                 ),
-                onPressed: () => _showOtpVerificationDialog(context, isDark),
+                onPressed: () => _saveRecoveryPreferences(
+                  _recoveryEmailAddressController.text,
+                  _recoveryPhoneNumberController.text,
+                ),
                 child: const Text(
                   'Save Security Preferences',
                   style: TextStyle(
@@ -2374,18 +2397,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  // ── Unverified Badge Helper ───────────────────────────────────────────────
-  Widget _buildUnverifiedBadge() {
+  // ── Verification Badge Helper ─────────────────────────────────────────────
+  Widget _buildVerificationBadge(bool isVerified) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
       decoration: BoxDecoration(
-        color: const Color(0xFFFEF3C7),
+        color: isVerified
+            ? const Color(0xFFDCFCE7)
+            : const Color(0xFFFEF3C7),
         borderRadius: BorderRadius.circular(6),
       ),
-      child: const Text(
-        'Unverified',
+      child: Text(
+        isVerified ? 'Verified' : 'Unverified',
         style: TextStyle(
-          color: Color(0xFFD97706),
+          color: isVerified
+              ? const Color(0xFF15803D)
+              : const Color(0xFFD97706),
           fontWeight: FontWeight.bold,
           fontSize: 11,
         ),
@@ -2755,300 +2782,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  // ── Modal Dialog: OTP Verification ────────────────────────────────────────
-  void _showOtpVerificationDialog(BuildContext context, bool isDark) {
-    final rawPhone = _recoveryPhoneNumberController.text.trim();
-    String maskedPhone = '80******08';
-    if (rawPhone.length >= 4) {
-      final prefix = rawPhone.substring(0, 2);
-      final suffix = rawPhone.substring(rawPhone.length - 2);
-      maskedPhone = '$prefix******$suffix';
+  Future<void> _saveRecoveryPreferences(
+    String rawEmail,
+    String rawPhone,
+  ) async {
+    final recEmail = rawEmail.trim();
+    final recPhone = rawPhone.trim();
+    try {
+      await UserRepository.updateRecovery(recEmail, recPhone);
+      _recoveryEmailController.text = recEmail;
+      _recoveryEmailAddressController.text = recEmail;
+      _backupPhoneController.text = recPhone;
+      _recoveryPhoneNumberController.text = recPhone;
+      final updated = await UserRepository.getRecovery();
+      if (mounted && updated != null) {
+        setState(() {
+          _isRecoveryEmailVerified =
+              updated['isRecoveryEmailVerified'] == true;
+          _isRecoveryPhoneVerified =
+              updated['isRecoveryPhoneVerified'] == true;
+        });
+      }
+      if (mounted) {
+        _showSnackBar('Recovery details saved successfully!');
+      }
+    } catch (_) {
+      if (mounted) {
+        _showSnackBar('Failed to save recovery details.');
+      }
     }
-
-    final controllers = List.generate(6, (_) => TextEditingController());
-    final focusNodes = List.generate(6, (_) => FocusNode());
-
-    int countdown = 9;
-    Timer? countdownTimer;
-
-    showDialog(
-      context: context,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            countdownTimer ??= Timer.periodic(
-              const Duration(seconds: 1),
-              (t) {
-                if (countdown > 0) {
-                  setDialogState(() => countdown--);
-                } else {
-                  t.cancel();
-                }
-              },
-            );
-
-            return Dialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-              backgroundColor:
-                  isDark ? const Color(0xFF1E293B) : Colors.white,
-              insetPadding: const EdgeInsets.symmetric(
-                horizontal: 20,
-                vertical: 24,
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
-                child: Padding(
-                  padding: const EdgeInsets.all(24.0),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.lock_rounded,
-                              color: Color(0xFF195BAC),
-                              size: 24,
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              'OTP Verification',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF0F172A),
-                              ),
-                            ),
-                            const Spacer(),
-                            InkWell(
-                              onTap: () {
-                                countdownTimer?.cancel();
-                                Navigator.pop(dialogCtx);
-                              },
-                              borderRadius: BorderRadius.circular(20),
-                              child: const Padding(
-                                padding: EdgeInsets.all(4.0),
-                                child: Icon(
-                                  Icons.close_rounded,
-                                  color: Colors.grey,
-                                  size: 22,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        Divider(
-                          height: 24,
-                          color: isDark
-                              ? Colors.white10
-                              : const Color(0xFFF1F5F9),
-                        ),
-                        Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text:
-                                    'Enter the 6-digit verification code sent to ',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: isDark
-                                      ? Colors.white70
-                                      : const Color(0xFF475569),
-                                ),
-                              ),
-                              TextSpan(
-                                text: maskedPhone,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF0F172A),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-
-                        // 6-digit OTP Input Boxes
-                        Center(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: List.generate(6, (i) {
-                                return Container(
-                                  width: 48,
-                                  height: 56,
-                                  margin: EdgeInsets.only(
-                                    right: i < 5 ? 10 : 0,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? const Color(0xFF0F172A)
-                                        : const Color(0xFFF8FAFC),
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                      color: focusNodes[i].hasFocus
-                                          ? const Color(0xFF195BAC)
-                                          : (isDark
-                                              ? Colors.white12
-                                              : const Color(0xFFE2E8F0)),
-                                      width: focusNodes[i].hasFocus ? 2.0 : 1.2,
-                                    ),
-                                  ),
-                                  child: Center(
-                                    child: TextField(
-                                      controller: controllers[i],
-                                      focusNode: focusNodes[i],
-                                      keyboardType: TextInputType.number,
-                                      textAlign: TextAlign.center,
-                                      maxLength: 1,
-                                      style: TextStyle(
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.bold,
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF0F172A),
-                                      ),
-                                      inputFormatters: [
-                                        FilteringTextInputFormatter.digitsOnly,
-                                      ],
-                                      decoration: const InputDecoration(
-                                        counterText: '',
-                                        border: InputBorder.none,
-                                        isDense: true,
-                                        contentPadding: EdgeInsets.zero,
-                                      ),
-                                      onChanged: (val) {
-                                        if (val.isNotEmpty && i < 5) {
-                                          focusNodes[i + 1].requestFocus();
-                                        } else if (val.isEmpty && i > 0) {
-                                          focusNodes[i - 1].requestFocus();
-                                        }
-                                        setDialogState(() {});
-                                      },
-                                    ),
-                                  ),
-                                );
-                              }),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-
-                        // Verify Code Button
-                        SizedBox(
-                          width: double.infinity,
-                          height: 48,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF195BAC),
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(24),
-                              ),
-                            ),
-                            onPressed: () {
-                              countdownTimer?.cancel();
-                              Navigator.pop(dialogCtx);
-                              _showSnackBar(
-                                'Security preferences saved and verified successfully!',
-                              );
-                            },
-                            child: const Text(
-                              'Verify Code',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Resend & Change Contact Details
-                        Row(
-                          mainAxisAlignment:
-                              MainAxisAlignment.spaceBetween,
-                          children: [
-                            countdown > 0
-                                ? Text(
-                                    'Resend code in ${countdown}s',
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      color: Color(0xFF64748B),
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  )
-                                : InkWell(
-                                    onTap: () {
-                                      setDialogState(() => countdown = 9);
-                                      countdownTimer?.cancel();
-                                      countdownTimer = Timer.periodic(
-                                        const Duration(seconds: 1),
-                                        (t) {
-                                          if (countdown > 0) {
-                                            setDialogState(() => countdown--);
-                                          } else {
-                                            t.cancel();
-                                          }
-                                        },
-                                      );
-                                      _showSnackBar(
-                                        'A new verification code has been sent.',
-                                      );
-                                    },
-                                    child: const Text(
-                                      'Resend code',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: Color(0xFF195BAC),
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                            InkWell(
-                              onTap: () {
-                                countdownTimer?.cancel();
-                                Navigator.pop(dialogCtx);
-                              },
-                              child: const Text(
-                                'Change Contact Details',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: Color(0xFF475569),
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    ).then((_) {
-      countdownTimer?.cancel();
-      for (final c in controllers) {
-        c.dispose();
-      }
-      for (final f in focusNodes) {
-        f.dispose();
-      }
-    });
   }
 
   // ── Modal Dialog: 2FA Setup & Verification ─────────────────────────────
@@ -5992,17 +5754,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 vertical: 14,
               ),
             ),
-            onPressed: () async {
-              try {
-                await UserRepository.updateRecovery(
-                  _recoveryEmailController.text,
-                  _backupPhoneController.text,
-                );
-                _showSnackBar('Recovery details saved successfully!');
-              } catch (_) {
-                _showSnackBar('Recovery details saved.');
-              }
-            },
+            onPressed: () => _saveRecoveryPreferences(
+              _recoveryEmailController.text,
+              _backupPhoneController.text,
+            ),
             child: const Text(
               'Save Security Preferences',
               style: TextStyle(

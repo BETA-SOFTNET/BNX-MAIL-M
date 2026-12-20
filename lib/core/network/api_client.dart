@@ -75,7 +75,22 @@ class ApiClient {
 
   // ── Token refresh ───────────────────────────────────────────────────────
 
-  static Future<bool> _tryRefresh() async {
+  static Future<bool>? _inFlightRefresh;
+
+  /// Silently refreshes the access token using `/api/auth/refresh`.
+  /// Concurrent calls share the same in-flight request to protect rotated tokens.
+  static Future<bool> refreshSessionSilently() {
+    final active = _inFlightRefresh;
+    if (active != null) return active;
+
+    final future = _performSilentRefresh().whenComplete(() {
+      _inFlightRefresh = null;
+    });
+    _inFlightRefresh = future;
+    return future;
+  }
+
+  static Future<bool> _performSilentRefresh() async {
     final refresh = await TokenService.getRefreshToken();
     if (refresh == null || refresh.isEmpty) return false;
     try {
@@ -99,12 +114,24 @@ class ApiClient {
             accessToken: newAccess,
             refreshToken: newRefresh,
           );
+          final email = await TokenService.getUserEmail();
+          if (email != null && email.trim().isNotEmpty) {
+            final name = await TokenService.getUserName() ?? '';
+            await TokenService.saveAccountToRegistry(
+              email: email,
+              name: name,
+              accessToken: newAccess,
+              refreshToken: newRefresh,
+            );
+          }
           return true;
         }
       }
     } catch (_) {}
     return false;
   }
+
+  static Future<bool> _tryRefresh() => refreshSessionSilently();
 
   // ── Public API methods ──────────────────────────────────────────────────
 

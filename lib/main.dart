@@ -5,6 +5,7 @@ import 'package:bit_tool_module/bit_tool_module.dart';
 import 'core/theme/theme.dart';
 import 'core/router/router.dart';
 import 'core/network/token_service.dart';
+import 'core/network/token_refresh_service.dart';
 import 'data/app_state_provider.dart';
 import 'data/account_provider.dart';
 import 'models/account_model.dart';
@@ -52,10 +53,17 @@ class _MainAppState extends ConsumerState<MainApp> {
   @override
   void initState() {
     super.initState();
+    TokenRefreshService.instance.start();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       NotificationService.instance.initialize(ref);
       _syncBitToolAccount(ref.read(activeAccountProvider));
     });
+  }
+
+  @override
+  void dispose() {
+    TokenRefreshService.instance.stop();
+    super.dispose();
   }
 
   @override

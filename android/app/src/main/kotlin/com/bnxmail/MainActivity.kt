@@ -1,4 +1,4 @@
-package com.bnxmail.com
+package com.bnxmail
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
