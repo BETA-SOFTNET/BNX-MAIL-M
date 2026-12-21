@@ -1,3 +1,4 @@
+import '../core/utils/mail_addresses.dart';
 import 'attachment_model.dart';
 
 // Sentinel so snoozeUntil can be explicitly set to null via copyWith
@@ -321,7 +322,10 @@ class EmailModel {
         return cleanAddr((field['address'] ?? field['email'] ?? '').toString());
       }
       if (field is String) {
-        return cleanAddr(field);
+        return splitMailAddresses(field)
+            .map(cleanAddr)
+            .where((address) => address.isNotEmpty)
+            .join(', ');
       }
       return '';
     }
@@ -333,8 +337,12 @@ class EmailModel {
           json['receiverEmail'] ??
           json['toEmail'],
     );
-    final cc = parseAddressField(json['cc'] ?? json['ccList']);
-    final bcc = parseAddressField(json['bcc'] ?? json['bccList']);
+    final ccField = parseAddressField(json['cc']);
+    final cc = ccField.isNotEmpty ? ccField : parseAddressField(json['ccList']);
+    final bccField = parseAddressField(json['bcc']);
+    final bcc = bccField.isNotEmpty
+        ? bccField
+        : parseAddressField(json['bccList']);
 
     // ── Body ─────────────────────────────────────────────────────────────
     String? nonEmptyStr(dynamic v) {

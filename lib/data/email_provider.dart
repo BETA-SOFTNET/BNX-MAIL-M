@@ -229,6 +229,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
               existing.isScheduled ||
               e.isScheduled ||
               folderName == 'Scheduled',
+          cc: e.cc.isNotEmpty ? e.cc : existing.cc,
+          bcc: e.bcc.isNotEmpty ? e.bcc : existing.bcc,
           labels: (existing.labels.toSet()..addAll(e.labels)).toList(),
           isSent: existing.isSent || (folderName == 'Sent' || e.isSent),
           isDraft: existing.isDraft || (folderName == 'Draft' || e.isDraft),
@@ -518,6 +520,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
             isSnoozed: isNowSnoozed,
             snoozeUntil: isNowSnoozed ? (e.snoozeUntil ?? existing.snoozeUntil) : null,
             isScheduled: existing.isScheduled || e.isScheduled,
+            cc: e.cc.isNotEmpty ? e.cc : existing.cc,
+            bcc: e.bcc.isNotEmpty ? e.bcc : existing.bcc,
             labels: (existing.labels.toSet()..addAll(e.labels)).toList(),
             isSent: folder == 'Sent' ? true : existing.isSent,
             isDraft: folder == 'Draft' ? true : existing.isDraft,
@@ -643,6 +647,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
             isSnoozed: isNowSnoozed,
             snoozeUntil: isNowSnoozed ? (e.snoozeUntil ?? existing.snoozeUntil) : null,
             isScheduled: existing.isScheduled || e.isScheduled,
+            cc: e.cc.isNotEmpty ? e.cc : existing.cc,
+            bcc: e.bcc.isNotEmpty ? e.bcc : existing.bcc,
             labels: (existing.labels.toSet()..addAll(e.labels)).toList(),
             isSent: existing.isSent || e.isSent || folder == 'Sent',
             isDraft: existing.isDraft || e.isDraft || folder == 'Draft',
@@ -1171,16 +1177,23 @@ class EmailNotifier extends StateNotifier<EmailState> {
   Future<void> fetchFullEmailDetails(
     String emailId,
     String folder, {
+    String? messageKey,
+    bool handleNotFound = true,
     void Function(String message)? onStaleEmail,
   }) async {
+    final accountId = _currentAccountId;
     final cleanId = MailRepository.cleanUid(emailId);
     try {
       final fullEmail = await MailRepository.fetchEmail(
         cleanId,
         folder: folder,
       );
+      if (!mounted || accountId != _currentAccountId) return;
       if (fullEmail != null) {
         _updateLocal(emailId, (existing) {
+          if (messageKey != null && existing.canonicalKey != messageKey) {
+            return existing;
+          }
           final mergedAttachments = (existing.attachments.isNotEmpty)
               ? existing.attachments
               : fullEmail.attachments;
@@ -1203,7 +1216,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
         });
       }
     } on ApiException catch (e) {
-      if (e.isNotFound) {
+      if (!mounted || accountId != _currentAccountId) return;
+      if (e.isNotFound && handleNotFound) {
         _knownStaleUids.add(cleanId);
         print(
           '[STALE EMAIL] Email with UID $cleanId is no longer present on server ($folder).',
@@ -1634,6 +1648,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
     try {
       await MailRepository.scheduleEmail(
         to: existing.recipient,
+        cc: existing.cc,
+        bcc: existing.bcc,
         subject: existing.subject,
         content: existing.body,
         scheduledAt: newScheduledAt,
@@ -1663,6 +1679,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
     try {
       await MailRepository.sendEmail(
         to: email.recipient,
+        cc: email.cc,
+        bcc: email.bcc,
         subject: email.subject,
         content: email.body,
         attachments: email.attachments,

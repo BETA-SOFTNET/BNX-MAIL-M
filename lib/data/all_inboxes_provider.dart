@@ -173,11 +173,12 @@ class AllInboxesNotifier extends StateNotifier<AllInboxesState> {
     }
   }
 
-  void updateEmail(EmailModel updated) {
-    final keyToFind = '${updated.ownerEmail}_${updated.canonicalKey}';
-    final updatedList = state.emails.map((e) {
-      final key = '${e.ownerEmail}_${e.canonicalKey}';
-      return (key == keyToFind || e.id == updated.id) ? updated : e;
+  void updateEmail(EmailModel target, EmailModel Function(EmailModel) update) {
+    final updatedList = state.emails.map((email) {
+      final matches =
+          email.ownerEmail == target.ownerEmail &&
+          email.canonicalKey == target.canonicalKey;
+      return matches ? update(email) : email;
     }).toList();
     state = state.copyWith(emails: updatedList);
   }

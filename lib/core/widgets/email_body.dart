@@ -31,8 +31,6 @@ import '../../data/subscription_provider.dart';
 class EmailBody extends ConsumerStatefulWidget {
   final String emailId;
 
-  static final Set<String> _handledDetailIds = {};
-
   const EmailBody({super.key, required this.emailId});
 
   @override
@@ -43,6 +41,7 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
   bool _showInlineComposer = false;
   bool _isForwardMode = false;
   final GlobalKey _inlineComposerKey = GlobalKey();
+  (String, String, String, String)? _requestedDetails;
 
   void _openInlineComposer({required bool forward}) {
     setState(() {
@@ -131,57 +130,116 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
     );
 
     final activeAccount = ref.watch(activeAccountProvider);
+    final accountEmail = activeAccount.email.trim().toLowerCase();
+    final ownerEmail = email.ownerEmail?.trim().toLowerCase() ?? '';
+    final isAllInboxesMessage = !emails.contains(email);
+    final canViewBcc =
+        (ownerEmail.isEmpty || ownerEmail == accountEmail) &&
+        email.isSentFrom(accountEmail);
     final subscriptionState = ref.watch(subscriptionProvider);
     final senderEmailClean = email.senderEmail.trim().toLowerCase();
-    final isUnsubscribed =
-        subscriptionState.blockedEmailsSet.contains(senderEmailClean);
-    final isPending =
-        subscriptionState.pendingEmails.contains(senderEmailClean);
-    final isOwnEmail = email.isSent ||
+    final isUnsubscribed = subscriptionState.blockedEmailsSet.contains(
+      senderEmailClean,
+    );
+    final isPending = subscriptionState.pendingEmails.contains(
+      senderEmailClean,
+    );
+    final isOwnEmail =
+        email.isSent ||
         senderEmailClean == activeAccount.email.trim().toLowerCase();
 
-    final bool needsFullDetails = email.id != 'error' &&
-        !EmailBody._handledDetailIds.contains(email.id) &&
-        (email.htmlBody.isEmpty ||
-            !EmailHtmlView.looksLikeHtml(email.htmlBody));
+    final detailKey = (
+      activeAccount.id,
+      ownerEmail,
+      email.id,
+      email.canonicalKey,
+    );
+    final needsBodyDetails =
+        email.htmlBody.isEmpty || !EmailHtmlView.looksLikeHtml(email.htmlBody);
+    final bool needsFullDetails =
+        email.id != 'error' &&
+        !email.id.startsWith('local_') &&
+        _requestedDetails != detailKey &&
+        (needsBodyDetails ||
+            (canViewBcc &&
+                (email.cc.trim().isEmpty || email.bcc.trim().isEmpty)));
 
     if (needsFullDetails) {
-      EmailBody._handledDetailIds.add(email.id);
+      _requestedDetails = detailKey;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
-        final currentFolder = (email.memberOfFolders.isNotEmpty &&
-                email.memberOfFolders.first != 'All Inboxes' &&
-                email.memberOfFolders.first != 'All inboxes')
-            ? email.memberOfFolders.first
-            : (uiState.activeFolder != 'All Inboxes' &&
-                    uiState.activeFolder != 'All inboxes'
-                ? uiState.activeFolder
-                : 'Inbox');
+        if (!mounted || _requestedDetails != detailKey) return;
+        final messageFolder = email.memberOfFolders.firstOrNull;
+        final folder =
+            messageFolder == null ||
+                messageFolder.toLowerCase() == 'all inboxes' ||
+                (canViewBcc && uiState.activeFolder == 'Sent')
+            ? uiState.activeFolder
+            : messageFolder;
+        final currentFolder = folder.toLowerCase() == 'all inboxes'
+            ? 'Inbox'
+            : folder;
 
         String? ownerToken;
-        final ownerEmail = email.ownerEmail;
-        if (ownerEmail != null && ownerEmail.isNotEmpty) {
+        if (isAllInboxesMessage && ownerEmail.isNotEmpty) {
           final registry = await TokenService.getSavedAccountsFromRegistry();
           for (final item in registry) {
-            final regEmail = item['email']?.toString().trim().toLowerCase() ?? '';
-            if (regEmail == ownerEmail.trim().toLowerCase()) {
-              ownerToken = item['accessToken']?.toString();
+            final regEmail =
+                item['email']?.toString().trim().toLowerCase() ?? '';
+            if (regEmail == ownerEmail) {
+              final token = item['accessToken']?.toString().trim() ?? '';
+              ownerToken = token.isEmpty ? null : token;
               break;
             }
           }
         }
 
-        if (ownerToken != null && ownerToken.isNotEmpty) {
+        if (!mounted ||
+            _requestedDetails != detailKey ||
+            ref.read(activeAccountProvider).id != activeAccount.id) {
+          return;
+        }
+        if (isAllInboxesMessage) {
+          if (ownerEmail.isNotEmpty &&
+              ownerEmail != accountEmail &&
+              ownerToken == null) {
+            return;
+          }
           try {
             final detail = await MailRepository.fetchEmail(
               email.id,
               folder: currentFolder,
               tempToken: ownerToken,
             );
-            if (detail != null) {
-              ref.read(allInboxesProvider.notifier).updateEmail(detail);
+            if (detail != null && mounted && _requestedDetails == detailKey) {
+              ref
+                  .read(allInboxesProvider.notifier)
+                  .updateEmail(
+                    email,
+                    (existing) => existing.copyWith(
+                      recipient: detail.recipient.isNotEmpty
+                          ? detail.recipient
+                          : existing.recipient,
+                      cc: detail.cc.isNotEmpty ? detail.cc : existing.cc,
+                      bcc: detail.bcc.isNotEmpty ? detail.bcc : existing.bcc,
+                      body: detail.body.isNotEmpty
+                          ? detail.body
+                          : existing.body,
+                      htmlBody: detail.htmlBody.isNotEmpty
+                          ? detail.htmlBody
+                          : existing.htmlBody,
+                      attachments: detail.attachments.isNotEmpty
+                          ? detail.attachments
+                          : existing.attachments,
+                      hasAttachment:
+                          detail.hasAttachment || existing.hasAttachment,
+                    ),
+                  );
             }
           } on ApiException catch (e) {
-            if (e.isNotFound) {
+            if (e.isNotFound &&
+                needsBodyDetails &&
+                mounted &&
+                _requestedDetails == detailKey) {
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
@@ -196,28 +254,34 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                   Navigator.of(context).maybePop();
                 }
               }
-              ref.read(emailProvider.notifier).forceRefreshFolder(currentFolder);
+              ref
+                  .read(emailProvider.notifier)
+                  .forceRefreshFolder(currentFolder);
             }
           } catch (_) {}
-        } else {
-          ref.read(emailProvider.notifier).fetchFullEmailDetails(
-            email.id,
-            currentFolder,
-            onStaleEmail: (msg) {
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(msg),
-                    duration: const Duration(seconds: 4),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-                if (email.body.isEmpty && email.htmlBody.isEmpty) {
-                  Navigator.of(context).maybePop();
-                }
-              }
-            },
-          );
+        } else if (ownerEmail.isEmpty || ownerEmail == accountEmail) {
+          ref
+              .read(emailProvider.notifier)
+              .fetchFullEmailDetails(
+                email.id,
+                currentFolder,
+                messageKey: email.canonicalKey,
+            handleNotFound: needsBodyDetails,
+                onStaleEmail: (msg) {
+                  if (context.mounted && _requestedDetails == detailKey) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(msg),
+                        duration: const Duration(seconds: 4),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                    if (email.body.isEmpty && email.htmlBody.isEmpty) {
+                      Navigator.of(context).maybePop();
+                    }
+                  }
+                },
+              );
         }
       });
     }
@@ -899,6 +963,8 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                             ? '${email.senderName} <${email.senderEmail}>'
                             : email.senderEmail,
                         toLabel: email.recipient.isEmpty ? 'me' : email.recipient,
+                        ccLabel: email.cc.trim(),
+                        bccLabel: canViewBcc ? email.bcc.trim() : '',
                         dateLabel: _formatFullDate(email.date),
                         subjectLabel: email.subject,
                         isDark: isDark,
@@ -2257,6 +2323,8 @@ class AttachmentDownloader {
 class _RecipientDetailsDropdown extends StatefulWidget {
   final String fromLabel;
   final String toLabel;
+  final String ccLabel;
+  final String bccLabel;
   final String dateLabel;
   final String subjectLabel;
   final bool isDark;
@@ -2264,6 +2332,8 @@ class _RecipientDetailsDropdown extends StatefulWidget {
   const _RecipientDetailsDropdown({
     required this.fromLabel,
     required this.toLabel,
+    required this.ccLabel,
+    required this.bccLabel,
     required this.dateLabel,
     required this.subjectLabel,
     required this.isDark,
@@ -2285,6 +2355,15 @@ class _RecipientDetailsDropdownState extends State<_RecipientDetailsDropdown> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(covariant _RecipientDetailsDropdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_overlayEntry == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _overlayEntry?.markNeedsBuild();
+    });
+  }
+
   void _toggleOverlay() {
     if (_isOpen) {
       _closeOverlay();
@@ -2299,15 +2378,23 @@ class _RecipientDetailsDropdownState extends State<_RecipientDetailsDropdown> {
     final mediaSize = MediaQuery.of(context).size;
     final screenW = mediaSize.width;
     final screenH = mediaSize.height;
-    final cardWidth = screenW < 420 ? (screenW - 32).clamp(240.0, 340.0) : 340.0;
+    final cardWidth = screenW < 420
+        ? (screenW - 32).clamp(240.0, 340.0)
+        : 340.0;
 
     final box = context.findRenderObject() as RenderBox?;
-    final anchorPos = box != null ? box.localToGlobal(Offset.zero) : Offset.zero;
+    final anchorPos = box != null
+        ? box.localToGlobal(Offset.zero)
+        : Offset.zero;
     final anchorSize = box?.size ?? const Size(0, 20);
-    final double left = (anchorPos.dx)
-        .clamp(16.0, (screenW - cardWidth - 16.0).clamp(16.0, screenW));
-    final double top = (anchorPos.dy + anchorSize.height + 6)
-        .clamp(16.0, (screenH - 220.0).clamp(16.0, screenH));
+    final double left = (anchorPos.dx).clamp(
+      16.0,
+      (screenW - cardWidth - 16.0).clamp(16.0, screenW),
+    );
+    final double top = (anchorPos.dy + anchorSize.height + 6).clamp(
+      16.0,
+      (screenH - 220.0).clamp(16.0, screenH),
+    );
 
     _overlayEntry = OverlayEntry(
       builder: (ctx) => Stack(
@@ -2323,49 +2410,66 @@ class _RecipientDetailsDropdownState extends State<_RecipientDetailsDropdown> {
             left: left,
             top: top,
             width: cardWidth,
-            child: Material(
-              color: Colors.transparent,
-              child: Container(
-                width: cardWidth,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: widget.isDark
-                      ? const Color(0xFF1E293B)
-                      : Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: widget.isDark
-                        ? Colors.white.withValues(alpha: 0.12)
-                        : const Color(0xFFE2E8F0),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: screenH - top - 12),
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  width: cardWidth,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: widget.isDark ? 0.35 : 0.12,
+                  decoration: BoxDecoration(
+                    color: widget.isDark
+                        ? const Color(0xFF1E293B)
+                        : Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: widget.isDark
+                          ? Colors.white.withValues(alpha: 0.12)
+                          : const Color(0xFFE2E8F0),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: widget.isDark ? 0.35 : 0.12,
+                        ),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
                       ),
-                      blurRadius: 18,
-                      offset: const Offset(0, 8),
+                    ],
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _buildMetaRow(
+                          'from:',
+                          widget.fromLabel,
+                          boldValue: true,
+                        ),
+                        _buildDivider(),
+                        _buildMetaRow('to:', widget.toLabel),
+                        if (widget.ccLabel.isNotEmpty) ...[
+                          _buildDivider(),
+                          _buildMetaRow('cc:', widget.ccLabel),
+                        ],
+                        if (widget.bccLabel.isNotEmpty) ...[
+                          _buildDivider(),
+                          _buildMetaRow('bcc:', widget.bccLabel),
+                        ],
+                        _buildDivider(),
+                        _buildMetaRow('date:', widget.dateLabel),
+                        _buildDivider(),
+                        _buildMetaRow(
+                          'subject:',
+                          widget.subjectLabel,
+                          boldValue: true,
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildMetaRow('from:', widget.fromLabel, boldValue: true),
-                    _buildDivider(),
-                    _buildMetaRow('to:', widget.toLabel),
-                    _buildDivider(),
-                    _buildMetaRow('date:', widget.dateLabel),
-                    _buildDivider(),
-                    _buildMetaRow(
-                      'subject:',
-                      widget.subjectLabel,
-                      boldValue: true,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -2454,9 +2558,7 @@ class _RecipientDetailsDropdownState extends State<_RecipientDetailsDropdown> {
                     ? Icons.arrow_drop_up_rounded
                     : Icons.arrow_drop_down_rounded,
                 size: 16,
-                color: widget.isDark
-                    ? Colors.white54
-                    : const Color(0xFF64748B),
+                color: widget.isDark ? Colors.white54 : const Color(0xFF64748B),
               ),
             ],
           ),

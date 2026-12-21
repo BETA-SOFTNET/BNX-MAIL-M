@@ -1,6 +1,7 @@
 import '../../data/colab_provider.dart';
 import '../../models/account_model.dart';
 import '../../models/email_model.dart';
+import 'mail_addresses.dart';
 
 /// A deduplicated recipient suggestion derived dynamically from loaded emails,
 /// accepted contacts, logged-in mailboxes, Casbox conversations, or a newly
@@ -357,7 +358,7 @@ List<_ParsedRecipient> _parseRecipientList(String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return const [];
 
-  final segments = _splitAddressList(trimmed);
+  final segments = splitMailAddresses(trimmed);
   final out = <_ParsedRecipient>[];
   final angleRegex = RegExp(r'<([^<>]+)>');
 
@@ -379,27 +380,4 @@ List<_ParsedRecipient> _parseRecipientList(String raw) {
     }
   }
   return out;
-}
-
-List<String> _splitAddressList(String input) {
-  final result = <String>[];
-  final buf = StringBuffer();
-  bool inQuotes = false;
-
-  for (int i = 0; i < input.length; i++) {
-    final ch = input[i];
-    if (ch == '"') {
-      inQuotes = !inQuotes;
-      buf.write(ch);
-    } else if (!inQuotes && (ch == ',' || ch == ';')) {
-      final part = buf.toString().trim();
-      if (part.isNotEmpty) result.add(part);
-      buf.clear();
-    } else {
-      buf.write(ch);
-    }
-  }
-  final tail = buf.toString().trim();
-  if (tail.isNotEmpty) result.add(tail);
-  return result;
 }

@@ -1,6 +1,7 @@
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/network/token_service.dart';
+import '../../core/utils/mail_addresses.dart';
 import '../../models/email_model.dart';
 import '../../models/attachment_model.dart';
 
@@ -476,6 +477,27 @@ class MailRepository {
 
   // ── Send Email ────────────────────────────────────────────────────────────
 
+  static Map<String, List<String>> _recipientPayload(
+    String to,
+    String? cc,
+    String? bcc,
+  ) {
+    final angleAddress = RegExp(r'<([^<>]+)>');
+    List<String> addresses(String value) => splitMailAddresses(value)
+        .map(
+          (address) =>
+              (angleAddress.firstMatch(address)?.group(1) ?? address).trim(),
+        )
+        .where((address) => address.isNotEmpty)
+        .toList();
+
+    return {
+      'to': addresses(to),
+      'cc': addresses(cc ?? ''),
+      'bcc': addresses(bcc ?? ''),
+    };
+  }
+
   static Future<void> sendEmail({
     required String to,
     String? cc,
@@ -490,15 +512,13 @@ class MailRepository {
     if (hasLocalFiles) {
       // 1. Create draft
       final body = <String, dynamic>{
-        'to': to,
+        ..._recipientPayload(to, cc, bcc),
         'subject': subject,
         'content': content,
         'body': content,
         'isHtml': isHtml,
         'attachments': const [],
       };
-      if (cc != null && cc.isNotEmpty) body['cc'] = cc;
-      if (bcc != null && bcc.isNotEmpty) body['bcc'] = bcc;
 
       final res = await ApiClient.post('/api/mail/drafts', body: body);
       final draftId =
@@ -523,15 +543,13 @@ class MailRepository {
     } else {
       // Direct send
       final body = <String, dynamic>{
-        'to': to,
+        ..._recipientPayload(to, cc, bcc),
         'subject': subject,
         'content': content,
         'body': content,
         'isHtml': isHtml,
         'attachments': attachments.map((a) => a.toJson()).toList(),
       };
-      if (cc != null && cc.isNotEmpty) body['cc'] = cc;
-      if (bcc != null && bcc.isNotEmpty) body['bcc'] = bcc;
 
       await ApiClient.post('/api/mail/send', body: body);
     }
@@ -547,13 +565,11 @@ class MailRepository {
     String? bcc,
   }) async {
     final body = <String, dynamic>{
-      'to': to,
+      ..._recipientPayload(to, cc, bcc),
       'subject': subject,
       'content': content,
       'body': content, // Send both body and content
     };
-    if (cc != null && cc.isNotEmpty) body['cc'] = cc;
-    if (bcc != null && bcc.isNotEmpty) body['bcc'] = bcc;
 
     await ApiClient.post('/api/mail/drafts', body: body);
   }
@@ -838,14 +854,12 @@ class MailRepository {
     // API 3.4: POST /api/mail/schedule?sendAt=...
     final sendAt = scheduledAt.toUtc().toIso8601String();
     final body = <String, dynamic>{
-      'to': to,
+      ..._recipientPayload(to, cc, bcc),
       'subject': subject,
       'content': content,
       'sendAt': sendAt,
       'attachments': attachments.map((a) => a.toJson()).toList(),
     };
-    if (cc != null && cc.isNotEmpty) body['cc'] = cc;
-    if (bcc != null && bcc.isNotEmpty) body['bcc'] = bcc;
 
     await ApiClient.post(
       '/api/mail/schedule',
