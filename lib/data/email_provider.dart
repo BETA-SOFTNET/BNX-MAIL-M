@@ -1103,7 +1103,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     }
   }
 
-  Future<void> deleteEmail(String emailId, String folder) async {
+  Future<bool> deleteEmail(String emailId, String folder) async {
     EmailModel? target;
     for (final e in state.emails) {
       if (e.id == emailId) {
@@ -1118,8 +1118,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
             (target.isTrash || target.memberOfFolders.contains('Trash')));
 
     if (isAlreadyTrash) {
-      await permanentlyDeleteEmail(emailId, folder: 'Trash');
-      return;
+      return permanentlyDeleteEmail(emailId, folder: 'Trash');
     }
 
     String effectiveFolder = folder;
@@ -1146,6 +1145,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     final cleanId = MailRepository.cleanUid(emailId);
     try {
       await MailRepository.trashEmail(cleanId, effectiveFolder);
+      return true;
     } catch (err) {
       print(
         '[DELETE EMAIL ERROR] trashEmail failed for $cleanId ($effectiveFolder): $err',
@@ -1153,10 +1153,11 @@ class EmailNotifier extends StateNotifier<EmailState> {
       // Roll back optimistic move and expose error; do not rethrow to avoid
       // unhandled exceptions from UI gesture callbacks.
       state = state.copyWith(emails: previous, error: err.toString());
+      return false;
     }
   }
 
-  Future<void> permanentlyDeleteEmail(String emailId, {String folder = 'Trash'}) async {
+  Future<bool> permanentlyDeleteEmail(String emailId, {String folder = 'Trash'}) async {
     final previous = state.emails;
     state = state.copyWith(
       emails: state.emails.where((e) => e.id != emailId).toList(),
@@ -1165,12 +1166,14 @@ class EmailNotifier extends StateNotifier<EmailState> {
     final cleanId = MailRepository.cleanUid(emailId);
     try {
       await MailRepository.permanentlyDeleteEmail(cleanId, folder: folder);
+      return true;
     } catch (err) {
       print(
         '[PERMANENT DELETE ERROR] permanentlyDeleteEmail failed for $cleanId ($folder): $err',
       );
       // Roll back optimistic removal and expose error without crashing UI.
       state = state.copyWith(emails: previous, error: err.toString());
+      return false;
     }
   }
 
@@ -1245,7 +1248,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
     }
   }
 
-  void restoreEmail(String emailId) {
+  Future<bool> restoreEmail(String emailId) async {
+    final previous = state.emails.where((email) => email.id == emailId).firstOrNull;
     _updateLocal(emailId, (e) {
       final targetFolder = e.isDraft ? 'Draft' : 'Inbox';
       final updatedFolders = Set<String>.from(e.memberOfFolders)
@@ -1255,9 +1259,14 @@ class EmailNotifier extends StateNotifier<EmailState> {
     });
     _markFolderMutationPending();
     final cleanId = MailRepository.cleanUid(emailId);
-    MailRepository.restoreFromTrash(cleanId).catchError((err) {
+    try {
+      await MailRepository.restoreFromTrash(cleanId);
+      return true;
+    } catch (err) {
       print('[RESTORE EMAIL ERROR] restoreFromTrash failed for $cleanId: $err');
-    });
+      if (previous != null) _updateLocal(emailId, (_) => previous);
+      return false;
+    }
   }
 
   /// Moves an email to Archive, updates local state optimistically, then
@@ -1346,17 +1355,23 @@ class EmailNotifier extends StateNotifier<EmailState> {
     }
   }
 
-  void markSpam(String emailId, String folder) {
-    _updateLocal(emailId, (e) {
-      final updatedFolders = Set<String>.from(e.memberOfFolders)
-        ..add('Spam')
-        ..remove('Inbox');
-      return e.copyWith(isSpam: true, memberOfFolders: updatedFolders);
+  Future<bool> markSpam(String emailId, String folder) async {
+    final previous = state.emails.where((email) => email.id == emailId).firstOrNull;
+    _updateLocal(emailId, (email) {
+      final updatedFolders = Set<String>.from(email.memberOfFolders)
+        ..remove(folder)
+        ..remove('Inbox')
+        ..add('Spam');
+      return email.copyWith(isSpam: true, memberOfFolders: updatedFolders);
     });
     _markFolderMutationPending();
-    MailRepository.markSpam(emailId, folder).catchError((_) {
-      _updateLocal(emailId, (e) => e.copyWith(isSpam: false));
-    });
+    try {
+      await MailRepository.markSpam(emailId, folder);
+      return true;
+    } catch (_) {
+      if (previous != null) _updateLocal(emailId, (_) => previous);
+      return false;
+    }
   }
 
   Future<bool> snoozeEmail(String emailId, DateTime until, String folder) async {

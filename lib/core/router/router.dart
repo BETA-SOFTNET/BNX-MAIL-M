@@ -225,12 +225,17 @@ final goRouter = GoRouter(
           path: '/email/:id',
           pageBuilder: (context, state) {
             final id = state.pathParameters['id']!;
+            final reader = EmailBody(
+              key: ValueKey(id),
+              emailId: id,
+              navigation: EmailDetailNavigation.fromExtra(state.extra, id),
+            );
             if (defaultTargetPlatform == TargetPlatform.macOS) {
-              return NoTransitionPage(key: state.pageKey, child: EmailBody(emailId: id));
+              return NoTransitionPage(key: state.pageKey, child: reader);
             }
             return CustomTransitionPage(
               key: state.pageKey,
-              child: EmailBody(emailId: id),
+              child: reader,
               transitionDuration: BNXDurations.normal,
               reverseTransitionDuration: BNXDurations.fast,
               transitionsBuilder: (context, animation, secondaryAnimation, child) {

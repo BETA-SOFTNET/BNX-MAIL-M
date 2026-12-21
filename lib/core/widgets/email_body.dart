@@ -10,7 +10,6 @@ import 'avatar_widget.dart';
 import 'label_chip.dart';
 import '../../models/email_model.dart';
 import '../../models/attachment_model.dart';
-import '../../models/label_model.dart';
 import '../../data/email_provider.dart';
 import '../../data/all_inboxes_provider.dart';
 import '../../data/app_state_provider.dart';
@@ -19,7 +18,6 @@ import '../network/api_client.dart';
 import '../network/api_exception.dart';
 import '../network/token_service.dart';
 import '../theme/colors.dart';
-import '../theme/neumorphic.dart';
 
 import 'create_label_dialog.dart';
 import '../../features/ai/presentation/ai_smart_reply_bar.dart';
@@ -28,10 +26,64 @@ import 'email_html_view.dart';
 import '../../data/account_provider.dart';
 import '../../data/subscription_provider.dart';
 
+typedef EmailDetailMessage = ({String id, String? ownerEmail});
+
+class EmailDetailNavigation {
+  final String folder;
+  final List<EmailDetailMessage> messages;
+  final int index;
+
+  const EmailDetailNavigation({
+    required this.folder,
+    required this.messages,
+    required this.index,
+  });
+
+  Map<String, Object> toExtra() => {
+    'folder': folder,
+    'messages': [
+      for (final message in messages) [message.id, message.ownerEmail],
+    ],
+    'index': index,
+  };
+
+  static EmailDetailNavigation? fromExtra(Object? extra, String emailId) {
+    if (extra is! Map ||
+        extra['folder'] is! String ||
+        extra['messages'] is! List ||
+        extra['index'] is! int) {
+      return null;
+    }
+    final messages = <EmailDetailMessage>[];
+    for (final entry in extra['messages'] as List) {
+      if (entry is! List ||
+          entry.length != 2 ||
+          entry[0] is! String ||
+          (entry[1] != null && entry[1] is! String)) {
+        return null;
+      }
+      messages.add((id: entry[0] as String, ownerEmail: entry[1] as String?));
+    }
+    final index = extra['index'] as int;
+    if (index < 0 || index >= messages.length || messages[index].id != emailId) {
+      return null;
+    }
+    return EmailDetailNavigation(
+      folder: extra['folder'] as String,
+      messages: messages,
+      index: index,
+    );
+  }
+}
+
+typedef _EmailAction = ({String label, IconData icon, VoidCallback run});
+
 class EmailBody extends ConsumerStatefulWidget {
   final String emailId;
 
-  const EmailBody({super.key, required this.emailId});
+  final EmailDetailNavigation? navigation;
+
+  const EmailBody({super.key, required this.emailId, this.navigation});
 
   @override
   ConsumerState<EmailBody> createState() => _EmailBodyState();
@@ -40,6 +92,9 @@ class EmailBody extends ConsumerStatefulWidget {
 class _EmailBodyState extends ConsumerState<EmailBody> {
   bool _showInlineComposer = false;
   bool _isForwardMode = false;
+  bool _showSuggestedReplies = false;
+  bool _performingMove = false;
+  bool _openedFromList = false;
   final GlobalKey _inlineComposerKey = GlobalKey();
   (String, String, String, String)? _requestedDetails;
 
@@ -105,19 +160,121 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
     );
   }
 
+  void _closeDetail() {
+    final router = GoRouter.maybeOf(context);
+    if (router == null) {
+      Navigator.of(context).maybePop();
+    } else if (router.canPop()) {
+      router.pop();
+    } else {
+      router.go('/home');
+    }
+  }
+
+  Future<void> _moveMessage(
+    Future<bool> Function() move, {
+    required String success,
+    required String failure,
+  }) async {
+    if (_performingMove) return;
+    setState(() => _performingMove = true);
+    final bool moved;
+    try {
+      moved = await move();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _performingMove = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(failure)));
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _performingMove = false);
+    final messenger = ScaffoldMessenger.of(context);
+    if (moved) _closeDetail();
+    messenger.showSnackBar(SnackBar(content: Text(moved ? success : failure)));
+  }
+
+  Future<void> _showLabels(EmailModel email, String folder) async {
+    final labels = ref.read(customLabelsProvider);
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Labels'),
+        children: [
+          for (final label in labels)
+            ListTile(
+              leading: Icon(Icons.label_rounded, color: label.color),
+              title: Text(label.name),
+              trailing:
+                  email.labels.any(
+                    (value) =>
+                        value.toLowerCase() == label.name.toLowerCase() ||
+                        value == label.id,
+                  )
+                  ? const Icon(Icons.check_rounded)
+                  : null,
+              onTap: () => Navigator.of(context).pop(label.name),
+            ),
+          ListTile(
+            leading: const Icon(Icons.add_rounded),
+            title: const Text('Create New Label'),
+            onTap: () => Navigator.of(context).pop('__create_new_label__'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == '__create_new_label__') {
+      CreateLabelDialog.show(context);
+      return;
+    }
+    try {
+      await ref
+          .read(emailProvider.notifier)
+          .toggleEmailLabel(
+            email.id,
+            choice,
+            folder: folder,
+            allLabels: labels,
+          );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not update the label.')),
+        );
+      }
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) =>
+        _buildReader(context, constraints.maxWidth),
+  );
+
+  Widget _buildReader(BuildContext context, double screenWidth) {
     final uiState = ref.watch(appUiProvider);
     final isDark = uiState.isDarkMode;
     final textTheme = Theme.of(context).textTheme;
-    final double screenWidth = MediaQuery.of(context).size.width;
     final bool isMobile = screenWidth < 600;
 
     final emails = ref.watch(emailListProvider);
     final allInboxes = ref.watch(allInboxesProvider).emails;
-    final combined = [...emails, ...allInboxes];
+    final navigation = widget.navigation;
+    final reference = navigation?.messages[navigation.index];
+    final fromAllInboxes =
+        (navigation?.folder ?? uiState.activeFolder).toLowerCase() ==
+        'all inboxes';
+    final combined = fromAllInboxes
+        ? [...allInboxes, ...emails]
+        : [...emails, ...allInboxes];
     final email = combined.firstWhere(
-      (e) => e.id == widget.emailId,
+      (email) =>
+          email.id == widget.emailId &&
+          (reference?.ownerEmail == null ||
+              email.ownerEmail == reference!.ownerEmail),
       orElse: () => EmailModel(
         id: 'error',
         senderName: 'System',
@@ -148,6 +305,42 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
         email.isSent ||
         senderEmailClean == activeAccount.email.trim().toLowerCase();
 
+    const mailboxFolders = {
+      'Inbox',
+      'Sent',
+      'Draft',
+      'Trash',
+      'Spam',
+      'Archive',
+      'Snoozed',
+      'Scheduled',
+    };
+    final listFolder = navigation?.folder ?? uiState.activeFolder;
+    final folder =
+        email.memberOfFolders.contains(listFolder) &&
+            mailboxFolders.contains(listFolder)
+        ? listFolder
+        : email.memberOfFolders.where(mailboxFolders.contains).firstOrNull ??
+              (email.isSent ? 'Sent' : 'Inbox');
+    final canManage =
+        email.id != 'error' &&
+        !isAllInboxesMessage &&
+        (ownerEmail.isEmpty || ownerEmail == accountEmail);
+
+    if (!_openedFromList && navigation != null && canManage) {
+      _openedFromList = true;
+      if (!email.isRead) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              ref.read(activeAccountProvider).id == activeAccount.id) {
+            ref
+                .read(emailProvider.notifier)
+                .toggleRead(email.id, folder, forceValue: true);
+          }
+        });
+      }
+    }
+
     final detailKey = (
       activeAccount.id,
       ownerEmail,
@@ -168,16 +361,7 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
       _requestedDetails = detailKey;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted || _requestedDetails != detailKey) return;
-        final messageFolder = email.memberOfFolders.firstOrNull;
-        final folder =
-            messageFolder == null ||
-                messageFolder.toLowerCase() == 'all inboxes' ||
-                (canViewBcc && uiState.activeFolder == 'Sent')
-            ? uiState.activeFolder
-            : messageFolder;
-        final currentFolder = folder.toLowerCase() == 'all inboxes'
-            ? 'Inbox'
-            : folder;
+        final currentFolder = folder;
 
         String? ownerToken;
         if (isAllInboxesMessage && ownerEmail.isNotEmpty) {
@@ -266,7 +450,7 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                 email.id,
                 currentFolder,
                 messageKey: email.canonicalKey,
-            handleNotFound: needsBodyDetails,
+                handleNotFound: needsBodyDetails,
                 onStaleEmail: (msg) {
                   if (context.mounted && _requestedDetails == detailKey) {
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -286,910 +470,448 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
       });
     }
 
-    // Action Toolbar
-    Widget buildToolbar() {
-      final isCurrentlyArchived =
-          email.isArchive || email.memberOfFolders.contains('Archive');
-      final isCurrentlyTrash =
-          email.isTrash || email.memberOfFolders.contains('Trash') || uiState.activeFolder == 'Trash';
-      return Container(
-        height: 48,
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: isDark ? BNXColors.darkBorder : BNXColors.lightBorder,
-              width: 1,
-            ),
-          ),
-        ),
-        child: Theme(
-          data: Theme.of(context).copyWith(
-            iconButtonTheme: IconButtonThemeData(
-              style: IconButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-              ),
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: () {
-                  context.pop();
-                },
-                tooltip: 'Back to list',
-              ),
-              if (isCurrentlyTrash) ...[
-                IconButton(
-                  icon: const Icon(Icons.restore_from_trash_outlined),
-                  onPressed: () {
-                    ref.read(emailProvider.notifier).restoreEmail(email.id);
-                    context.pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Restored email to Inbox.'),
-                      ),
-                    );
-                  },
-                  tooltip: 'Restore',
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete_forever_outlined),
-                  onPressed: () {
-                    ref
-                        .read(emailProvider.notifier)
-                        .permanentlyDeleteEmail(email.id, folder: uiState.activeFolder);
-                    context.pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Permanently deleted.'),
-                      ),
-                    );
-                  },
-                  tooltip: 'Delete permanently',
-                ),
-              ] else ...[
-                IconButton(
-                  icon: Icon(
-                    isCurrentlyArchived
-                        ? Icons.unarchive_outlined
-                        : Icons.archive_outlined,
-                  ),
-                  onPressed: () {
-                    if (isCurrentlyArchived) {
-                      ref.read(emailProvider.notifier).unarchiveEmail(email.id);
-                    } else {
-                      ref
-                          .read(emailProvider.notifier)
-                          .archiveEmail(email.id, uiState.activeFolder);
-                    }
-                    context.pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          isCurrentlyArchived
-                              ? 'Email unarchived (moved to Inbox).'
-                              : 'Email archived.',
-                        ),
-                      ),
-                    );
-                  },
-                  tooltip: isCurrentlyArchived ? 'Unarchive' : 'Archive',
-                ),
-                if (uiState.activeFolder != 'All Inboxes' && uiState.activeFolder != 'All inboxes')
-                  IconButton(
-                    icon: Icon(
-                      email.isRead
-                          ? Icons.mark_email_unread_outlined
-                          : Icons.mark_email_read_outlined,
-                    ),
-                    onPressed: () {
-                      ref.read(emailProvider.notifier).toggleRead(email.id, uiState.activeFolder);
-                      context.pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            email.isRead ? 'Marked as unread.' : 'Marked as read.',
-                          ),
-                        ),
-                      );
-                    },
-                    tooltip: email.isRead ? 'Mark as unread' : 'Mark as read',
-                  ),
-                IconButton(
-                  icon: Icon(
-                    Icons.access_time_rounded,
-                    color: (email.isSnoozed ||
-                            email.memberOfFolders.contains('Snoozed'))
-                        ? const Color(0xFF2563EB)
-                        : null,
-                  ),
-                  onPressed: () {
-                    if (email.isSnoozed ||
-                        email.memberOfFolders.contains('Snoozed')) {
-                      _unsnoozeAndClose(context, ref, email);
-                    } else {
-                      SnoozeSchedulerDialog.show(
-                        context,
-                        emailIds: [email.id],
-                        emailSubject: email.subject,
-                        folder: uiState.activeFolder,
-                        onSnoozed: () {
-                          if (context.canPop()) context.pop();
-                        },
-                      );
-                    }
-                  },
-                  tooltip: (email.isSnoozed ||
-                          email.memberOfFolders.contains('Snoozed'))
-                      ? 'Unsnooze'
-                      : 'Snooze',
-                ),
-                PopupMenuButton<String>(
-                  icon: const Icon(Icons.label_outlined),
-                  tooltip: 'Labels',
-                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  offset: const Offset(0, 44),
-                  onSelected: (value) {
-                    if (value == '__create_new_label__') {
-                      CreateLabelDialog.show(context);
-                    } else {
-                      ref
-                          .read(emailProvider.notifier)
-                          .toggleEmailLabel(email.id, value);
-                    }
-                  },
-                  itemBuilder: (context) {
-                    final customLabels = ref.read(customLabelsProvider);
-                    final List<PopupMenuEntry<String>> items = [];
+    final borderColor = isDark ? BNXColors.darkBorder : BNXColors.lightBorder;
+    final surfaceColor = isDark
+        ? BNXColors.darkSurface
+        : BNXColors.lightSurface;
+    final mutedColor = isDark
+        ? BNXColors.darkTextSecondary
+        : BNXColors.lightTextSecondary;
+    final bool isTrash = email.isTrash || folder == 'Trash';
+    final bool isArchived = email.isArchive || folder == 'Archive';
+    final bool isSnoozed = email.isSnoozed || folder == 'Snoozed';
+    final bool isScheduled = email.isScheduled || folder == 'Scheduled';
+    final showSubscription =
+        !isOwnEmail &&
+        !isTrash &&
+        !isScheduled &&
+        email.senderEmail.trim().isNotEmpty;
+    EmailNotifier mail() => ref.read(emailProvider.notifier);
 
-                    for (final l in customLabels) {
-                      final isApplied = email.labels.contains(l.name);
-                      items.add(
-                        PopupMenuItem<String>(
-                          value: l.name,
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 10,
-                                height: 10,
-                                decoration: BoxDecoration(
-                                  color: l.color,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  l.name,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: isDark ? Colors.white : Colors.black87,
-                                  ),
-                                ),
-                              ),
-                              if (isApplied)
-                                const Icon(
-                                  Icons.check_rounded,
-                                  size: 16,
-                                  color: Color(0xFF2563EB),
-                                ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }
-
-                    items.add(const PopupMenuDivider(height: 8));
-                    items.add(
-                      PopupMenuItem<String>(
-                        value: '__create_new_label__',
-                        child: const Row(
-                          children: [
-                            Icon(Icons.add, size: 18, color: Color(0xFF2563EB)),
-                            SizedBox(width: 10),
-                            Text(
-                              'Create New Label',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF2563EB),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-
-                    return items;
-                  },
+    final _EmailAction reply = (
+      label: 'Reply',
+      icon: Icons.reply_rounded,
+      run: () => _openInlineComposer(forward: false),
+    );
+    final _EmailAction forward = (
+      label: 'Forward',
+      icon: Icons.forward_rounded,
+      run: () => _openInlineComposer(forward: true),
+    );
+    final _EmailAction readAction = (
+      label: email.isRead ? 'Mark as unread' : 'Mark as read',
+      icon: email.isRead
+          ? Icons.mark_email_unread_outlined
+          : Icons.mark_email_read_outlined,
+      run: () {
+        mail().toggleRead(email.id, folder, forceValue: !email.isRead);
+        _closeDetail();
+      },
+    );
+    final _EmailAction deleteAction = (
+      label: isTrash ? 'Delete permanently' : 'Delete message',
+      icon: isTrash
+          ? Icons.delete_forever_outlined
+          : Icons.delete_outline_rounded,
+      run: () async {
+        if (isTrash) {
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Delete permanently?'),
+              content: const Text('This message will be permanently removed.'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: const Text('Cancel'),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline_rounded),
-                  onPressed: () {
-                    ref.read(emailProvider.notifier).deleteEmail(email.id, uiState.activeFolder);
-                    context.pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Moved to trash.')),
-                    );
-                  },
-                  tooltip: 'Delete',
-                ),
-              ],
-              const VerticalDivider(width: 12, indent: 12, endIndent: 12),
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert_rounded),
-              tooltip: 'More',
-              onSelected: (value) {
-                if (value == 'Mark unread') {
-                  ref
-                      .read(emailProvider.notifier)
-                      .toggleRead(email.id, 'Inbox', forceValue: false);
-                  context.pop();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Marked as unread.')),
-                  );
-                } else if (value == 'Star' || value == 'Unstar') {
-                  ref
-                      .read(emailProvider.notifier)
-                      .toggleStar(email.id, 'Inbox');
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        email.isStarred ? 'Star removed.' : 'Starred.',
-                      ),
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
-                } else if (value == 'Spam') {
-                  ref
-                      .read(emailProvider.notifier)
-                      .markSpam(email.id, uiState.activeFolder);
-                  context.pop();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Reported as spam.')),
-                  );
-                } else if (value == 'Mute') {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Muted conversation.')),
-                  );
-                } else if (value == 'Print') {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Print setup initialized.')),
-                  );
-                }
-              },
-              itemBuilder: (context) => [
-                PopupMenuItem(
-                  value: 'Mark unread',
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.mark_email_unread_outlined,
-                        size: 18,
-                        color: isDark ? Colors.white70 : Colors.black87,
-                      ),
-                      const SizedBox(width: 12),
-                      const Text('Mark as unread'),
-                    ],
-                  ),
-                ),
-                PopupMenuItem(
-                  value: email.isStarred ? 'Unstar' : 'Star',
-                  child: Row(
-                    children: [
-                      Icon(
-                        email.isStarred
-                            ? Icons.star_rounded
-                            : Icons.star_border_rounded,
-                        size: 18,
-                        color: email.isStarred
-                            ? BNXColors.starActive
-                            : (isDark ? Colors.white70 : Colors.black87),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(email.isStarred ? 'Remove star' : 'Add star'),
-                    ],
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'Spam',
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.report_gmailerrorred_rounded,
-                        size: 18,
-                        color: isDark ? Colors.white70 : Colors.black87,
-                      ),
-                      const SizedBox(width: 12),
-                      const Text('Report spam'),
-                    ],
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'Mute',
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.volume_off_rounded,
-                        size: 18,
-                        color: isDark ? Colors.white70 : Colors.black87,
-                      ),
-                      const SizedBox(width: 12),
-                      const Text('Mute'),
-                    ],
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'Print',
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.print_rounded,
-                        size: 18,
-                        color: isDark ? Colors.white70 : Colors.black87,
-                      ),
-                      const SizedBox(width: 12),
-                      const Text('Print'),
-                    ],
-                  ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: const Text('Delete'),
                 ),
               ],
             ),
-            const Spacer(),
-            // Unread count status indicator
-            IconButton(
-              icon: Icon(
-                email.isStarred
-                    ? Icons.star_rounded
-                    : Icons.star_border_rounded,
-                color: email.isStarred
-                    ? BNXColors.starActive
-                    : BNXColors.starInactive,
-              ),
-              onPressed: () {
-                ref.read(emailProvider.notifier).toggleStar(email.id, 'Inbox');
-              },
-              tooltip: email.isStarred ? 'Unstar' : 'Star',
-            ),
-          ],
-        ),
+          );
+          if (confirmed != true || !mounted) return;
+        }
+        await _moveMessage(
+          () => isTrash
+              ? mail().permanentlyDeleteEmail(email.id, folder: folder)
+              : mail().deleteEmail(email.id, folder),
+          success: isTrash ? 'Message permanently deleted.' : 'Moved to trash.',
+          failure: 'Could not delete the message.',
+        );
+      },
+    );
+    final _EmailAction star = (
+      label: email.isStarred ? 'Remove star' : 'Add star',
+      icon: email.isStarred ? Icons.star_rounded : Icons.star_border_rounded,
+      run: () => mail().toggleStar(email.id, folder),
+    );
+    final _EmailAction snooze = (
+      label: 'Snooze',
+      icon: Icons.access_time_rounded,
+      run: () => SnoozeSchedulerDialog.show(
+        context,
+        emailIds: [email.id],
+        emailSubject: email.subject,
+        folder: folder,
+        onSnoozed: _closeDetail,
       ),
     );
-  }
-    // Email Headers
-    Widget buildHeaderSection() {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (email.isScheduled || email.memberOfFolders.contains('Scheduled')) ...[
-              Container(
-                margin: const EdgeInsets.only(bottom: 16),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E3A5F) : const Color(0xFFE3F2FD),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: const Color(0xFF195BAC).withValues(alpha: 0.3),
-                  ),
+    final _EmailAction labels = (
+      label: 'Labels',
+      icon: Icons.label_outline_rounded,
+      run: () => _showLabels(email, folder),
+    );
+    final secondaryActions = <_EmailAction>[
+      star,
+      if (!isSnoozed) snooze,
+      labels,
+    ];
+
+    Widget actionButton(_EmailAction action) => IconButton(
+      tooltip: action.label,
+      color: action.label == 'Remove star' ? BNXColors.starActive : mutedColor,
+      onPressed: _performingMove ? null : action.run,
+      icon: Icon(action.icon, size: 21),
+    );
+
+    Widget buildToolbar() {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: borderColor)),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: isMobile ? 4 : 18,
+            vertical: 3,
+          ),
+          child: Row(
+            children: [
+              actionButton((
+                label: 'Back to list',
+                icon: Icons.arrow_back_rounded,
+                run: _closeDetail,
+              )),
+              if (canManage && !isScheduled) ...[
+                SizedBox(
+                  height: 22,
+                  child: VerticalDivider(width: 12, color: borderColor),
                 ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.schedule_send_rounded,
-                      color: Color(0xFF195BAC),
-                      size: 20,
+                if (isTrash)
+                  actionButton((
+                    label: 'Restore',
+                    icon: Icons.restore_from_trash_outlined,
+                    run: () => _moveMessage(
+                      () => mail().restoreEmail(email.id),
+                      success: 'Message restored.',
+                      failure: 'Could not restore the message.',
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Scheduled to send at ${email.date.day.toString().padLeft(2, '0')}-${email.date.month.toString().padLeft(2, '0')}-${email.date.year} ${email.date.hour.toString().padLeft(2, '0')}:${email.date.minute.toString().padLeft(2, '0')}',
-                        style: const TextStyle(
-                          color: Color(0xFF195BAC),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                        ),
-                      ),
+                  ))
+                else ...[
+                  actionButton((
+                    label: isArchived ? 'Unarchive' : 'Archive',
+                    icon: isArchived
+                        ? Icons.unarchive_outlined
+                        : Icons.archive_outlined,
+                    run: () => _moveMessage(
+                      () => isArchived
+                          ? mail().unarchiveEmail(email.id)
+                          : mail().archiveEmail(email.id, folder),
+                      success: isArchived
+                          ? 'Message unarchived.'
+                          : 'Message archived.',
+                      failure: isArchived
+                          ? 'Could not unarchive the message.'
+                          : 'Could not archive the message.',
                     ),
-                    TextButton.icon(
-                      onPressed: () {
-                        ref
-                            .read(emailProvider.notifier)
-                            .sendScheduledEmailNow(email);
-                        context.pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Sending scheduled mail now...'),
-                          ),
-                        );
-                      },
-                      icon: const Icon(
-                        Icons.send_rounded,
-                        size: 14,
-                        color: Color(0xFF195BAC),
-                      ),
-                      label: const Text(
-                        'Send Now',
-                        style: TextStyle(
-                          color: Color(0xFF195BAC),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.delete_outline_rounded,
-                        size: 18,
-                        color: Colors.red,
-                      ),
-                      tooltip: 'Cancel Schedule',
-                      onPressed: () {
-                        ref
-                            .read(emailProvider.notifier)
-                            .cancelScheduledEmail(email.id);
-                        context.pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Schedule cancelled.'),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      Text(
-                        email.subject,
-                        style: textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 20,
-                        ),
-                      ),
-                      if (email.isSnoozed ||
-                          email.memberOfFolders.contains('Snoozed')) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.08)
-                                : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Snoozed',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                  color: isDark
-                                      ? Colors.white70
-                                      : const Color(0xFF475569),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              InkWell(
-                                onTap: () => _unsnoozeAndClose(context, ref, email),
-                                borderRadius: BorderRadius.circular(10),
-                                child: Icon(
-                                  Icons.close_rounded,
-                                  size: 13,
-                                  color: isDark
-                                      ? Colors.white54
-                                      : const Color(0xFF64748B),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.fromLTRB(10, 3, 4, 3),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? const Color(0xFF1E3A5F)
-                                : const Color(0xFFEFF6FF),
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: isDark
-                                  ? const Color(0xFF3B82F6)
-                                  : const Color(0xFF93C5FD),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.access_time_rounded,
-                                size: 14,
-                                color: isDark
-                                    ? const Color(0xFF93C5FD)
-                                    : const Color(0xFF2563EB),
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                'Snoozed',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: isDark
-                                      ? const Color(0xFF93C5FD)
-                                      : const Color(0xFF2563EB),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Material(
-                                color: const Color(0xFF2563EB),
-                                borderRadius: BorderRadius.circular(14),
-                                child: InkWell(
-                                  onTap: () => _unsnoozeAndClose(context, ref, email),
-                                  borderRadius: BorderRadius.circular(14),
-                                  child: const Padding(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.notifications_off_outlined,
-                                          size: 13,
-                                          color: Colors.white,
-                                        ),
-                                        SizedBox(width: 4),
-                                        Text(
-                                          'Unsnooze',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (email.labels.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  () {
-                    final customLabels = ref.watch(customLabelsProvider);
-                    return Wrap(
-                      spacing: 4,
-                      children: email.labels.map((l) {
-                        final matched = customLabels.firstWhere(
-                          (cl) =>
-                              cl.name.trim().toLowerCase() == l.trim().toLowerCase() ||
-                              cl.id.trim().toLowerCase() == l.trim().toLowerCase(),
-                          orElse: () => LabelModel(
-                            id: l,
-                            name: l,
-                            color: const Color(0xFF195BAC),
-                          ),
-                        );
-                        return LabelChip(
-                          labelName: matched.name,
-                          customColor: matched.color,
-                        );
-                      }).toList(),
-                    );
-                  }(),
+                  )),
+                  actionButton(readAction),
                 ],
+                if (isTrash || !isMobile) actionButton(deleteAction),
+                const Spacer(),
+                if (!isTrash && !isMobile)
+                  ...secondaryActions.map(actionButton),
               ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AvatarWidget(name: email.senderName, size: 40),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              email.senderName,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              '<${email.senderEmail}>',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: isDark
-                                    ? BNXColors.darkTextSecondary
-                                    : BNXColors.lightTextSecondary,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          if (!isOwnEmail &&
-                              email.senderEmail.trim().isNotEmpty) ...[
-                            const SizedBox(width: 8),
-                            _buildUnsubscribeBadge(
-                              context: context,
-                              ref: ref,
-                              email: email,
-                              isUnsubscribed: isUnsubscribed,
-                              isPending: isPending,
-                              isDark: isDark,
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      _RecipientDetailsDropdown(
-                        fromLabel: email.senderName.isNotEmpty
-                            ? '${email.senderName} <${email.senderEmail}>'
-                            : email.senderEmail,
-                        toLabel: email.recipient.isEmpty ? 'me' : email.recipient,
-                        ccLabel: email.cc.trim(),
-                        bccLabel: canViewBcc ? email.bcc.trim() : '',
-                        dateLabel: _formatFullDate(email.date),
-                        subjectLabel: email.subject,
-                        isDark: isDark,
-                      ),
-                      if (isMobile) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          _formatFullDate(email.date),
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: isDark
-                                ? BNXColors.darkTextSecondary
-                                : BNXColors.lightTextSecondary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!isMobile) ...[
-                      Text(
-                        _formatFullDate(email.date),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: isDark
-                              ? BNXColors.darkTextSecondary
-                              : BNXColors.lightTextSecondary,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    PopupMenuButton<String>(
-                      icon: const Icon(Icons.more_vert, size: 20),
-                      onSelected: (value) {
-                        if (value == 'Reply') {
-                          _openInlineComposer(forward: false);
-                        } else if (value == 'Forward') {
-                          _openInlineComposer(forward: true);
-                        } else if (value == 'Add star' ||
-                            value == 'Remove star') {
-                          ref
-                              .read(emailProvider.notifier)
-                              .toggleStar(email.id, 'Inbox');
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                email.isStarred ? 'Star removed.' : 'Starred.',
-                              ),
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        } else if (value == 'Mark unread from here') {
-                          ref
-                              .read(emailProvider.notifier)
-                              .toggleRead(email.id, 'Inbox', forceValue: false);
-                          context.pop();
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Marked as unread.'),
-                              duration: Duration(seconds: 2),
-                            ),
-                          );
-                        } else if (value == 'Translate') {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Translate option is not fully integrated yet.',
-                              ),
-                              duration: Duration(seconds: 2),
-                            ),
-                          );
-                        } else if (value == 'Print') {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Print layout generated.'),
-                              duration: Duration(seconds: 2),
-                            ),
-                          );
-                        } else if (value == 'Block') {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Sender "${email.senderName}" has been blocked.',
-                              ),
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        } else if (value == 'Report spam') {
-                          ref
-                              .read(emailProvider.notifier)
-                              .markSpam(email.id, uiState.activeFolder);
-                          context.pop();
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Email reported as spam and archived.',
-                              ),
-                              duration: Duration(seconds: 2),
-                            ),
-                          );
-                        }
-                      },
-                      itemBuilder: (context) => [
-                        const PopupMenuItem(
-                          value: 'Reply',
-                          child: Row(
-                            children: [
-                              Icon(Icons.reply_rounded, size: 18),
-                              SizedBox(width: 12),
-                              Text('Reply'),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          value: 'Forward',
-                          child: Row(
-                            children: [
-                              Icon(Icons.forward_rounded, size: 18),
-                              SizedBox(width: 12),
-                              Text('Forward'),
-                            ],
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: email.isStarred ? 'Remove star' : 'Add star',
-                          child: Row(
-                            children: [
-                              Icon(
-                                email.isStarred
-                                    ? Icons.star_rounded
-                                    : Icons.star_border_rounded,
-                                size: 18,
-                                color: email.isStarred
-                                    ? BNXColors.starActive
-                                    : null,
-                              ),
-                              const SizedBox(width: 12),
-                              Text(
-                                email.isStarred ? 'Remove star' : 'Add star',
-                              ),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          value: 'Mark unread from here',
-                          child: Row(
-                            children: [
-                              Icon(Icons.mark_as_unread_rounded, size: 18),
-                              SizedBox(width: 12),
-                              Text('Mark unread from here'),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          value: 'Translate',
-                          child: Row(
-                            children: [
-                              Icon(Icons.g_translate_rounded, size: 18),
-                              SizedBox(width: 12),
-                              Text('Translate'),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          value: 'Print',
-                          child: Row(
-                            children: [
-                              Icon(Icons.print_rounded, size: 18),
-                              SizedBox(width: 12),
-                              Text('Print'),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuDivider(),
-                        PopupMenuItem(
-                          value: 'Block',
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.block_rounded,
-                                size: 18,
-                                color: Colors.red,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  'Block "${email.senderName}"',
-                                  style: const TextStyle(color: Colors.red),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          value: 'Report spam',
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.report_gmailerrorred_rounded,
-                                size: 18,
-                                color: Colors.red,
-                              ),
-                              SizedBox(width: 12),
-                              Text(
-                                'Report spam',
-                                style: TextStyle(color: Colors.red),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
+
+    Widget buildMessageMenu() {
+      final actions = <_EmailAction>[
+        reply,
+        forward,
+        if (showSubscription)
+          (
+            label: _showSuggestedReplies
+                ? 'Hide suggested replies'
+                : 'Suggested replies',
+            icon: Icons.auto_awesome_outlined,
+            run: () => setState(() {
+              _showSuggestedReplies = !_showSuggestedReplies;
+              if (_showSuggestedReplies) _showInlineComposer = false;
+            }),
+          ),
+        if (canManage && isMobile && !isTrash) ...secondaryActions,
+      ];
+      final canReportSpam =
+          canManage &&
+          !isTrash &&
+          !email.isSpam &&
+          folder != 'Spam' &&
+          !isOwnEmail;
+      final destructiveActions = <_EmailAction>[
+        if (canManage && isMobile && !isTrash) deleteAction,
+        if (canReportSpam)
+          (
+            label: 'Report spam',
+            icon: Icons.report_gmailerrorred_rounded,
+            run: () => _moveMessage(
+              () => mail().markSpam(email.id, folder),
+              success: 'Reported as spam.',
+              failure: 'Could not report the message as spam.',
+            ),
+          ),
+      ];
+
+      PopupMenuItem<_EmailAction> item(
+        _EmailAction action, {
+        bool destructive = false,
+      }) {
+        final color = destructive
+            ? Theme.of(context).colorScheme.error
+            : mutedColor;
+        return PopupMenuItem<_EmailAction>(
+          value: action,
+          child: Row(
+            children: [
+              Icon(action.icon, color: color, size: 19),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text(
+                  action.label,
+                  style: TextStyle(color: destructive ? color : null),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+
+      return PopupMenuButton<_EmailAction>(
+        tooltip: 'Message actions',
+        enabled: !_performingMove,
+        icon: Icon(Icons.more_vert_rounded, color: mutedColor, size: 22),
+        position: PopupMenuPosition.under,
+        color: surfaceColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: borderColor),
+        ),
+        onSelected: (action) => action.run(),
+        itemBuilder: (context) => [
+          ...actions.map(item),
+          if (destructiveActions.isNotEmpty) const PopupMenuDivider(),
+          ...destructiveActions.map(
+            (action) => item(action, destructive: true),
+          ),
+        ],
+      );
+    }
+
+    Widget buildSubject() {
+      final status = isTrash
+          ? 'Trash'
+          : isScheduled
+          ? 'Scheduled'
+          : isSnoozed
+          ? 'Snoozed'
+          : isArchived
+          ? 'Archived'
+          : email.isSent && isOwnEmail
+          ? 'Sent'
+          : null;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    email.subject.isEmpty ? '(No Subject)' : email.subject,
+                    style: textTheme.titleLarge?.copyWith(
+                      fontSize: isMobile ? 21 : 24,
+                      fontWeight: FontWeight.w700,
+                      height: 1.22,
+                    ),
+                  ),
+                ),
+              ),
+              if (status != null) ...[
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDark ? BNXColors.darkBg : BNXColors.lightBg,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      status,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: mutedColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (email.labels.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final label in email.labels)
+                  LabelChip(
+                    labelName: label,
+                    customColor:
+                        ref
+                            .watch(customLabelsProvider)
+                            .where(
+                              (item) =>
+                                  item.name.toLowerCase() ==
+                                      label.toLowerCase() ||
+                                  item.id.toLowerCase() == label.toLowerCase(),
+                            )
+                            .firstOrNull
+                            ?.color ??
+                        BNXColors.lightPrimary,
+                  ),
+              ],
+            ),
+          ],
+        ],
+      );
+    }
+
+    Widget buildSender() {
+      final date = Text(
+        _formatFullDate(email.date),
+        style: TextStyle(color: mutedColor, fontSize: 12),
+      );
+
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AvatarWidget(
+            name: email.senderName,
+            avatarUrl: email.avatar,
+            size: 42,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 3,
+                    children: [
+                      Text(
+                        email.senderName,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (email.senderEmail.isNotEmpty)
+                        Text(
+                          '<${email.senderEmail}>',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: mutedColor, fontSize: 12),
+                        ),
+                      if (showSubscription)
+                        _buildUnsubscribeBadge(
+                          context: context,
+                          ref: ref,
+                          email: email,
+                          isUnsubscribed: isUnsubscribed,
+                          isPending: isPending,
+                          isDark: isDark,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  _RecipientDetailsDropdown(
+                    fromLabel: email.senderName.isNotEmpty
+                        ? '${email.senderName} <${email.senderEmail}>'
+                        : email.senderEmail,
+                    toLabel: email.recipient.isEmpty ? 'me' : email.recipient,
+                    ccLabel: email.cc.trim(),
+                    bccLabel: canViewBcc ? email.bcc.trim() : '',
+                    dateLabel: _formatFullDate(email.date),
+                    subjectLabel: email.subject,
+                    isDark: isDark,
+                  ),
+                  if (isMobile) ...[const SizedBox(height: 4), date],
+                ],
+              ),
+            ),
+          ),
+          if (!isMobile) ...[
+            const SizedBox(width: 12),
+            Padding(padding: const EdgeInsets.only(top: 8), child: date),
+          ],
+          if (!isScheduled) buildMessageMenu(),
+        ],
+      );
+    }
+
+    Widget buildScheduleActions() => Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          'Scheduled for ${_formatFullDate(email.date)}',
+          style: TextStyle(color: mutedColor),
+        ),
+        if (canManage) ...[
+          TextButton.icon(
+            onPressed: () {
+              mail().sendScheduledEmailNow(email);
+              _closeDetail();
+            },
+            icon: const Icon(Icons.send_outlined, size: 17),
+            label: const Text('Send Now'),
+          ),
+          TextButton(
+            onPressed: () {
+              mail().cancelScheduledEmail(email.id);
+              _closeDetail();
+            },
+            child: const Text('Cancel schedule'),
+          ),
+        ],
+      ],
+    );
 
     Widget buildPlaceholderPreview(AttachmentModel att, bool isDark) {
       final isPdf = att.fileType == 'PDF' || att.fileName.toLowerCase().endsWith('.pdf');
@@ -1400,9 +1122,8 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
     Widget buildAttachments() {
       if (email.attachments.isEmpty) return const SizedBox.shrink();
 
-      final isMobile = screenWidth < 600;
       final cardWidth = isMobile
-          ? (screenWidth < 420 ? (screenWidth - 48) / 2 : 180.0)
+          ? ((screenWidth - 72) / 2).clamp(112.0, 180.0)
           : 210.0;
 
       return Padding(
@@ -1614,132 +1335,172 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
       );
     }
 
-    // Bottom Reply/Forward buttons
-    Widget buildBottomActions() {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16.0),
-        child: Row(
-          children: [
-            NeumorphicButton(
-              onPressed: () => _openInlineComposer(forward: false),
-              borderRadius: 24,
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.reply,
-                    size: 16,
-                    color: isDark ? Colors.white70 : Colors.black87,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Reply',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white70 : Colors.black87,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 16),
-            NeumorphicButton(
-              onPressed: () => _openInlineComposer(forward: true),
-              borderRadius: 24,
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.forward,
-                    size: 16,
-                    color: isDark ? Colors.white70 : Colors.black87,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Forward',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white70 : Colors.black87,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+    void openAdjacent(int offset) {
+      if (navigation == null) return;
+      final index = navigation.index + offset;
+      final target = navigation.messages[index];
+      context.pushReplacement(
+        '/email/${Uri.encodeComponent(target.id)}',
+        extra: EmailDetailNavigation(
+          folder: navigation.folder,
+          messages: navigation.messages,
+          index: index,
+        ).toExtra(),
       );
     }
 
-    // ── build the widget tree ─────────────────────────────────────────
+    Widget buildBottomActions() => Container(
+      decoration: BoxDecoration(
+        color: isDark
+            ? BNXColors.darkBg.withValues(alpha: 0.35)
+            : BNXColors.lightBg,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      padding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 14, vertical: 6),
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (!isScheduled)
+            for (final action in [reply, forward])
+              OutlinedButton.icon(
+                onPressed: action.run,
+                icon: Icon(action.icon, size: 18),
+                label: Text(action.label),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: isDark
+                      ? BNXColors.darkTextPrimary
+                      : BNXColors.lightTextPrimary,
+                  backgroundColor: surfaceColor,
+                  side: BorderSide(color: borderColor),
+                ),
+              ),
+          if (navigation != null && navigation.messages.length > 1)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${navigation.index + 1} of ${navigation.messages.length}',
+                  style: TextStyle(color: mutedColor),
+                ),
+                IconButton(
+                  tooltip: 'Previous message',
+                  onPressed: navigation.index > 0
+                      ? () => openAdjacent(-1)
+                      : null,
+                  icon: const Icon(Icons.chevron_left_rounded),
+                ),
+                IconButton(
+                  tooltip: 'Next message',
+                  onPressed: navigation.index + 1 < navigation.messages.length
+                      ? () => openAdjacent(1)
+                      : null,
+                  icon: const Icon(Icons.chevron_right_rounded),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
 
+    final contentInset = isMobile ? 14.0 : 28.0;
     return Column(
       children: [
         buildToolbar(),
         Expanded(
           child: ListView(
+            key: ValueKey(email.id),
             padding: EdgeInsets.fromLTRB(
-              isMobile ? 12 : 28,
-              isMobile ? 8 : 10,
-              isMobile ? 12 : 28,
-              isMobile ? 110 : 24,
+              isMobile ? 10 : 28,
+              isMobile ? 12 : 30,
+              isMobile ? 10 : 28,
+              MediaQuery.paddingOf(context).bottom + 24,
             ),
             children: [
               Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 920),
+                  constraints: const BoxConstraints(maxWidth: 1060),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: isMobile ? 16 : 24,
-                          vertical: isMobile ? 14 : 18,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.08)
-                                : const Color(0xFFE2E8F0),
+                      Card(
+                        color: surfaceColor,
+                        surfaceTintColor: Colors.transparent,
+                        shadowColor: isDark
+                            ? Colors.black
+                            : const Color(0x24334460),
+                        elevation: isMobile ? 0 : 2,
+                        margin: EdgeInsets.zero,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            isMobile ? 14 : 22,
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(
-                                alpha: isDark ? 0.2 : 0.04,
-                              ),
-                              blurRadius: 16,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
+                          side: BorderSide(color: borderColor),
                         ),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            buildHeaderSection(),
-                            const SizedBox(height: 12),
-                            // Email Body Content
-                            EmailHtmlView(
-                              html: email.htmlBody,
-                              text: email.body,
-                              isDark: isDark,
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: contentInset,
+                                vertical: isMobile ? 14 : 20,
+                              ),
+                              child: buildSubject(),
                             ),
-                            if (email.attachments.isNotEmpty) ...[
-                              const SizedBox(height: 10),
-                              const Divider(height: 1),
-                              const SizedBox(height: 10),
-                              buildAttachments(),
-                            ],
+                            Divider(height: 1, color: borderColor),
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                contentInset,
+                                16,
+                                contentInset,
+                                isMobile ? 18 : 26,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  buildSender(),
+                                  if (isSnoozed && canManage)
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: TextButton.icon(
+                                        onPressed: () => _unsnoozeAndClose(
+                                          context,
+                                          ref,
+                                          email,
+                                        ),
+                                        icon: const Icon(
+                                          Icons.notifications_off_outlined,
+                                          size: 16,
+                                        ),
+                                        label: const Text('Unsnooze'),
+                                      ),
+                                    ),
+                                  if (isScheduled) buildScheduleActions(),
+                                  const SizedBox(height: 12),
+                                  Divider(height: 1, color: borderColor),
+                                  const SizedBox(height: 16),
+                                  EmailHtmlView(
+                                    html: email.htmlBody,
+                                    text: email.body,
+                                    isDark: isDark,
+                                  ),
+                                  if (email.attachments.isNotEmpty) ...[
+                                    const SizedBox(height: 16),
+                                    Divider(height: 1, color: borderColor),
+                                    const SizedBox(height: 12),
+                                    buildAttachments(),
+                                  ],
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      // Feature 1: AI Smart Reply bar
-                      AiSmartReplyBar(email: email),
+                      if (_showSuggestedReplies &&
+                          !_showInlineComposer &&
+                          showSubscription)
+                        AiSmartReplyBar(email: email),
                       if (_showInlineComposer)
                         Padding(
                           key: _inlineComposerKey,
@@ -1756,8 +1517,11 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                                 setState(() => _showInlineComposer = false),
                           ),
                         )
-                      else
+                      else if (!isScheduled ||
+                          (navigation?.messages.length ?? 0) > 1) ...[
+                        const SizedBox(height: 10),
                         buildBottomActions(),
+                      ],
                     ],
                   ),
                 ),
@@ -2599,11 +2363,18 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
   bool _isUnderline = false;
   bool _isSending = false;
 
+  String get _replyRecipient {
+    final account = ref.read(activeAccountProvider);
+    return widget.email.isSentFrom(account.email)
+        ? widget.email.recipient
+        : widget.email.senderEmail;
+  }
+
   @override
   void initState() {
     super.initState();
     _toCtrl = TextEditingController(
-      text: widget.isForward ? '' : widget.email.senderEmail,
+      text: widget.isForward ? '' : _replyRecipient,
     );
     _bodyCtrl = TextEditingController(
       text: widget.isForward
@@ -2620,11 +2391,11 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isForward != widget.isForward) {
       if (widget.isForward) {
-        if (_toCtrl.text.trim() == widget.email.senderEmail) {
+        if (_toCtrl.text.trim() == _replyRecipient) {
           _toCtrl.clear();
         }
       } else if (_toCtrl.text.trim().isEmpty) {
-        _toCtrl.text = widget.email.senderEmail;
+        _toCtrl.text = _replyRecipient;
       }
     }
   }
@@ -2810,7 +2581,7 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
                         ),
                       )
                     : Text(
-                        widget.email.senderEmail,
+                        _replyRecipient,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

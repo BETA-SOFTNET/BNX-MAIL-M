@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../../data/email_provider.dart';
 import '../../../data/app_state_provider.dart';
 import '../../../data/settings_provider.dart';
+import '../../../core/widgets/email_body.dart';
 import '../../../core/widgets/email_tile.dart';
 import '../../../core/widgets/wallpaper_image.dart';
 import '../../../core/widgets/create_label_dialog.dart';
@@ -555,6 +556,29 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       '[UI RENDER DIAGNOSTIC] Active Folder: $effectiveFolder | SubTab: $currentTabIndex | Total Provider State Emails: ${emails.length} | UI Filtered Rendered Count: ${filtered.length} | Page: $safePage/$totalPages (Showing $startItem-$endItem)',
     );
 
+    void openEmailDetails(EmailModel email) {
+      final detailMessages = [
+        for (final candidate in filtered)
+          if (!candidate.isDraft &&
+              !candidate.memberOfFolders.contains('Draft'))
+            (id: candidate.id, ownerEmail: candidate.ownerEmail),
+      ];
+      final index = detailMessages.indexOf((
+        id: email.id,
+        ownerEmail: email.ownerEmail,
+      ));
+      context.push(
+        '/email/${Uri.encodeComponent(email.id)}',
+        extra: index < 0
+            ? null
+            : EmailDetailNavigation(
+                folder: effectiveFolder,
+                messages: detailMessages,
+                index: index,
+              ).toExtra(),
+      );
+    }
+
     // 4. HANDLE VIEW TOGGLING: DETAIL VIEW vs. LIST VIEW
     final Widget mainBody;
 
@@ -740,18 +764,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                                   }
                                   context.push('/draft/${email.id}');
                                 } else {
-                                  if (!email.isRead &&
-                                      effectiveFolder != 'All Inboxes' &&
-                                      effectiveFolder != 'All inboxes') {
-                                    ref
-                                        .read(emailProvider.notifier)
-                                        .toggleRead(
-                                          email.id,
-                                          effectiveFolder,
-                                          forceValue: true,
-                                        );
-                                  }
-                                  context.push('/email/${email.id}');
+                                  openEmailDetails(email);
                                 }
                               },
                             );
@@ -916,20 +929,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                                           }
                                           context.push('/draft/${email.id}');
                                         } else {
-                                          if (!email.isRead &&
-                                              effectiveFolder !=
-                                                  'All Inboxes' &&
-                                              effectiveFolder !=
-                                                  'All inboxes') {
-                                            ref
-                                                .read(emailProvider.notifier)
-                                                .toggleRead(
-                                                  email.id,
-                                                  effectiveFolder,
-                                                  forceValue: true,
-                                                );
-                                          }
-                                          context.push('/email/${email.id}');
+                                          openEmailDetails(email);
                                         }
                                       },
                                     ),
