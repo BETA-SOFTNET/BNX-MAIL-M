@@ -1141,8 +1141,9 @@ class EmailNotifier extends StateNotifier<EmailState> {
       print(
         '[DELETE EMAIL ERROR] trashEmail failed for $cleanId ($effectiveFolder): $err',
       );
+      // Roll back optimistic move and expose error; do not rethrow to avoid
+      // unhandled exceptions from UI gesture callbacks.
       state = state.copyWith(emails: previous, error: err.toString());
-      rethrow;
     }
   }
 
@@ -1159,8 +1160,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
       print(
         '[PERMANENT DELETE ERROR] permanentlyDeleteEmail failed for $cleanId ($folder): $err',
       );
+      // Roll back optimistic removal and expose error without crashing UI.
       state = state.copyWith(emails: previous, error: err.toString());
-      rethrow;
     }
   }
 
