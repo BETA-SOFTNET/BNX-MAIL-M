@@ -125,6 +125,8 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
   /// Loads full settings for the active account.
   /// Safe to call multiple times; guards against duplicate and stale responses.
   Future<void> loadAllSettings({bool force = false}) async {
+    // Cold-start guard: do not fetch protected settings before login resolves.
+    if (!await TokenService.hasActiveSession()) return;
     final accountEmail = _activeAccountEmail;
     if (accountEmail.isEmpty) return;
 

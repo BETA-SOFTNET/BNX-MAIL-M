@@ -1,39 +1,61 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/token_service.dart';
 import 'repositories/storage_repository.dart';
 import 'account_provider.dart';
 
 class StorageQuotaNotifier extends StateNotifier<AsyncValue<StorageQuota>> {
   static StorageQuotaNotifier? instance;
+
+  // Guards are set synchronously (before any await) so multiple triggers in
+  // the same tick — constructor, login, account-switch and the email listener
+  // — coalesce into a single HTTP request.
   bool _isFetching = false;
+  bool _pendingRefresh = false;
+  String? _loadedEmail;
 
   StorageQuotaNotifier() : super(const AsyncValue.loading()) {
     instance = this;
-    StorageDebug.log('[STORAGE NOTIFIER] Initialized in constructor');
-    fetchQuota();
+    // Defer the initial fetch off the first frame so startup is not blocked.
+    scheduleMicrotask(() {
+      if (mounted) fetchQuota();
+    });
   }
 
   @override
   void dispose() {
-    StorageDebug.log('[STORAGE NOTIFIER] DISPOSE CALLED, mounted=$mounted');
     if (instance == this) instance = null;
     super.dispose();
   }
 
-  Future<void> fetchQuota() async {
+  /// Resolves the active account and fetches its quota once per account.
+  Future<void> fetchQuota({bool force = false}) async {
     if (_isFetching) {
-      StorageDebug.log('[STORAGE] Duplicate request prevented');
+      if (force) _pendingRefresh = true;
       return;
     }
     _isFetching = true;
-    if (state.hasValue && state.valueOrNull != null) {
-      state = AsyncLoading<StorageQuota>().copyWithPrevious(state);
-    } else {
-      state = const AsyncValue.loading();
-    }
     try {
+      // Cold-start guard: never hit the protected quota endpoint before login.
+      if (!await TokenService.hasActiveSession()) return;
+      final email = (await TokenService.getUserEmail() ?? '')
+          .trim()
+          .toLowerCase();
+      if (email.isEmpty) return;
+
+      // Already displaying this account's data — skip the duplicate request.
+      if (!force && _loadedEmail == email && state.hasValue) return;
+
+      if (state.hasValue && state.valueOrNull != null) {
+        state = AsyncLoading<StorageQuota>().copyWithPrevious(state);
+      } else {
+        state = const AsyncValue.loading();
+      }
+
       final quota = await StorageRepository.fetchStorageQuota();
       if (mounted) {
         state = AsyncValue.data(quota);
+        _loadedEmail = email;
       }
     } catch (e, st) {
       if (mounted) {
@@ -41,37 +63,34 @@ class StorageQuotaNotifier extends StateNotifier<AsyncValue<StorageQuota>> {
       }
     } finally {
       _isFetching = false;
+      // An account switch landed while a fetch was in flight — refetch for the
+      // latest account instead of leaving stale data on screen.
+      if (_pendingRefresh) {
+        _pendingRefresh = false;
+        if (mounted) unawaited(fetchQuota(force: true));
+      }
     }
   }
 
-  Future<void> refresh() async {
-    if (_isFetching) {
-      StorageDebug.log('[STORAGE] Duplicate request prevented');
-      return;
-    }
-    await fetchQuota();
-  }
+  /// Explicit user refresh: bypass the "already loaded" check but still
+  /// respect an in-flight request.
+  Future<void> refresh() => fetchQuota(force: true);
 
-  /// Called when the active email account changes.
-  /// Immediately clears old account quota state so stale values are never shown for the new account.
-  Future<void> onAccountSwitched() async {
-    StorageDebug.log('[STORAGE] Account switch detected, resetting quota');
-    state = const AsyncValue.loading();
-    _isFetching = false;
-    StorageRepository.resetInFlight();
-    await fetchQuota();
-  }
+  /// Coalesced entry point for the many login / account-switch / listener
+  /// triggers. All callers funnel through [fetchQuota]'s synchronous guard.
+  Future<void> onAccountSwitched() => fetchQuota(force: true);
 }
 
 final storageQuotaProvider =
     StateNotifierProvider<StorageQuotaNotifier, AsyncValue<StorageQuota>>((ref) {
   final notifier = StorageQuotaNotifier();
 
-  // Automatically reset and refresh quota when the active account's email changes
+  // Automatically refresh quota when the active account's email changes.
+  // Duplicate triggers are coalesced inside [onAccountSwitched].
   ref.listen<String>(
     activeAccountProvider.select((a) => a.email),
     (previous, next) {
-      if (previous != null && previous != next && next.isNotEmpty) {
+      if (previous != next && next.isNotEmpty) {
         notifier.onAccountSwitched();
       }
     },

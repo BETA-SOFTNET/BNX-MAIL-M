@@ -90,6 +90,9 @@ class EmailNotifier extends StateNotifier<EmailState> {
   /// Fetches all folders in parallel so sidebar badge counts work.
   /// Fetches Inbox immediately so user sees Primary Inbox in <150ms, then hydrates remaining folders in background.
   Future<void> initialLoad({bool background = false}) async {
+    // Cold-start guard: never hit protected mail endpoints until the user
+    // session (access token + email) has resolved.
+    if (!await TokenService.hasActiveSession()) return;
     if (!background) {
       state = state.copyWith(isLoading: true, error: null);
     }
@@ -1561,7 +1564,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
           to: to,
           subject: subject.isEmpty ? '(No Subject)' : subject,
           content: body,
-          scheduledAt: scheduledAt!,
+          scheduledAt: scheduledAt,
           cc: cc,
           bcc: bcc,
           attachments: attachments,

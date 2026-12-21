@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/network/api_exception.dart';
+import '../core/network/token_service.dart';
 import '../models/blocked_contact_model.dart';
 import 'account_provider.dart';
 import 'repositories/subscription_repository.dart';
@@ -48,6 +49,7 @@ class SubscriptionNotifier extends StateNotifier<SubscriptionState> {
 
   /// Loads the list of blocked/unsubscribed contacts from GET /api/blocked-contacts.
   Future<void> loadBlockedContacts({bool force = false}) async {
+    if (!await TokenService.hasActiveSession()) return;
     final activeAcc = _ref.read(activeAccountProvider);
     final activeId = activeAcc.id;
 

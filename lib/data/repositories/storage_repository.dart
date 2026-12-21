@@ -24,13 +24,23 @@ class StorageQuota {
   static const int oneGbBytes = 1073741824;
 
   factory StorageQuota.fromJson(Map<String, dynamic> json) {
-    const int limit = oneGbBytes; // 1 GB storage limit
+    // The backend is the source of truth for the quota (it can be 5 GB, 15 GB,
+    // etc.). Only fall back to 1 GB when the field is missing/invalid.
+    int parseLimit(dynamic v) =>
+        v is num && v.toInt() > 0 ? v.toInt() : oneGbBytes;
+    final int limit = parseLimit(json['storageLimit'] ?? json['storage_limit']);
 
     final used = json['storageUsed'] is num
         ? (json['storageUsed'] as num).toInt()
-        : 0;
+        : (json['storage_used'] is num
+            ? (json['storage_used'] as num).toInt()
+            : 0);
 
-    double pct = limit > 0 ? ((used / limit) * 100) : 0.0;
+    // Prefer the server-reported percentage; compute from limit/used otherwise.
+    final rawPct = json['storagePercentage'] ?? json['storage_percentage'];
+    double pct = rawPct is num
+        ? rawPct.toDouble()
+        : (limit > 0 ? (used / limit) * 100 : 0.0);
 
     // Clamp between 0.0 and 100.0, protect against NaN / Infinity / negative.
     if (pct.isNaN || pct.isInfinite || pct < 0.0) {

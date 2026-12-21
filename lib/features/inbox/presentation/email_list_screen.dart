@@ -178,6 +178,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
   }
 
   bool _isIncomingOrSelf(EmailModel e, AccountModel activeAccount) {
+    // Assert folder provenance before any inbox/unread classification: the
+    // merged cache also holds Sent/Draft rows which must never render here.
+    if (!e.memberOfFolders.contains('Inbox')) return false;
     final userEmail = activeAccount.email.trim().toLowerCase();
     if (userEmail.isEmpty) return true;
     final senderEmail = e.senderEmail.trim().toLowerCase();

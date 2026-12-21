@@ -29,6 +29,8 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
   }
 
   Future<void> loadMailboxes() async {
+    // Cold-start guard: never hit protected endpoints before login resolves.
+    if (!await TokenService.hasActiveSession()) return;
     final loggedInEmail = (await TokenService.getUserEmail() ?? '')
         .trim()
         .toLowerCase();

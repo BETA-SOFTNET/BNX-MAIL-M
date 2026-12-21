@@ -45,6 +45,9 @@ class TokenRefreshService with WidgetsBindingObserver {
     if (!_started || !_isForeground || _isTickRunning) return;
     _isTickRunning = true;
     try {
+      // If the backend explicitly rejected the refresh token, stop hammering
+      // /api/auth/refresh every 10s. The latch is reset on the next login.
+      if (ApiClient.lastRefreshTokenRejected) return;
       final refreshToken = await TokenService.getRefreshToken();
       if (refreshToken == null || refreshToken.isEmpty) return;
       await ApiClient.refreshSessionSilently();

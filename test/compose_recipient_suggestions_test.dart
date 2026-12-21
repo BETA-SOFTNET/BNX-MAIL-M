@@ -25,7 +25,7 @@ class _TestConnectionsNotifier extends CasboxConnectionsNotifier {
   }
 
   @override
-  Future<void> fetchConnections([String? userEmail]) async {}
+  Future<void> fetchConnections([String? userEmail, bool force = false]) async {}
 }
 
 void main() {

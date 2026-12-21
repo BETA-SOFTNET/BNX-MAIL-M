@@ -78,6 +78,11 @@ class ApiClient {
 
   static Future<bool>? _inFlightRefresh;
 
+  /// True only when the backend explicitly rejected the refresh token
+  /// (401/403 from /api/auth/refresh). Transient failures (offline, timeout,
+  /// 5xx) must never cause a full logout or registry wipe.
+  static bool lastRefreshTokenRejected = false;
+
   /// Silently refreshes the access token using `/api/auth/refresh`.
   /// Concurrent calls share the same in-flight request to protect rotated tokens.
   static Future<bool> refreshSessionSilently() {
@@ -92,7 +97,10 @@ class ApiClient {
   }
 
   static Future<bool> _performSilentRefresh() async {
+    lastRefreshTokenRejected = false;
     final refresh = await TokenService.getRefreshToken();
+    // No refresh token means there is no session to refresh. This is not a
+    // "rejected" token, so keep any registry entries intact.
     if (refresh == null || refresh.isEmpty) return false;
     try {
       final r = await http
@@ -127,12 +135,100 @@ class ApiClient {
           }
           return true;
         }
+      } else if (r.statusCode == 401 || r.statusCode == 403) {
+        // The backend explicitly says the refresh token is invalid/revoked.
+        lastRefreshTokenRejected = true;
       }
-    } catch (_) {}
+      // Other non-200 statuses are transient — do not mark as rejected.
+    } catch (_) {
+      // Offline / timeout: transient, never a token revocation.
+    }
     return false;
   }
 
   static Future<bool> _tryRefresh() => refreshSessionSilently();
+
+  /// Handles a failed authenticated request after a refresh attempt.
+  ///
+  /// Only clears the *active* session when the refresh token was explicitly
+  /// rejected. A transient failure (offline/5xx/timeout) keeps the saved
+  /// account registry so the user is not logged out of every account because
+  /// of one bad network moment on cold start.
+  static Future<void> _handleAuthFailure() async {
+    if (lastRefreshTokenRejected) {
+      await TokenService.clearActiveSessionPreservingAccounts();
+    }
+  }
+
+  /// Resets the rejected-token latch after a fresh login so the background
+  /// refresh timer resumes for the new session.
+  static void resetRefreshState() {
+    lastRefreshTokenRejected = false;
+    _inFlightRefresh = null;
+  }
+
+  /// Masks credential-bearing fields before a request body is printed.
+  static Map<String, dynamic> _redactBody(Map<String, dynamic>? body) {
+    if (body == null) return {};
+    const sensitive = {
+      'password',
+      'newPassword',
+      'currentPassword',
+      'refreshToken',
+      'accessToken',
+      'deviceToken',
+      'token',
+      'otp',
+    };
+    return body.map((key, value) {
+      if (sensitive.contains(key.toLowerCase())) {
+        return MapEntry(key, value == null ? null : '<redacted>');
+      }
+      if (value is Map<String, dynamic>) {
+        return MapEntry(key, _redactBody(value));
+      }
+      if (value is List) {
+        return MapEntry(
+          key,
+          value
+              .map(
+                (v) => v is Map<String, dynamic> ? _redactBody(v) : v,
+              )
+              .toList(),
+        );
+      }
+      return MapEntry(key, value);
+    });
+  }
+
+  static String _logBody(Map<String, dynamic>? body) {
+    if (!kDebugMode) return '<hidden>';
+    return _redactBody(body).toString();
+  }
+
+  /// Redacts credential-bearing fields from a raw JSON response string before
+  /// it is printed (login/refresh responses contain access & refresh tokens).
+  static String _logResponseBody(String body) {
+    if (!kDebugMode) return '<hidden>';
+    try {
+      final decoded = json.decode(body);
+      if (decoded is Map<String, dynamic>) {
+        return _redactBody(decoded).toString();
+      }
+      if (decoded is List) {
+        return decoded
+            .map((v) => v is Map<String, dynamic> ? _redactBody(v) : v)
+            .toList()
+            .toString();
+      }
+      return decoded.toString();
+    } catch (_) {
+      return '<non-json body, ${body.length} chars>';
+    }
+  }
+
+  static String _trimLog(String value) =>
+      value.length > 300 ? '${value.substring(0, 300)}...' : value;
 
   /// Sends binary/multipart requests with the same 401-refresh-and-retry policy
   /// used by the JSON helpers. The builder is invoked again for the retry so a
@@ -185,7 +281,7 @@ class ApiClient {
           );
         }
       } else {
-        await TokenService.clearAll();
+        await _handleAuthFailure();
         throw const ApiException(
           statusCode: 401,
           message: 'Session expired. Please log in again.',
@@ -239,7 +335,7 @@ class ApiClient {
           );
         }
       } else {
-        await TokenService.clearAll();
+        await _handleAuthFailure();
         throw const ApiException(
           statusCode: 401,
           message: 'Session expired. Please log in again.',
@@ -286,7 +382,7 @@ class ApiClient {
       r = await http.get(uri, headers: headers).timeout(_timeout);
       ConnectivityService.instance.markOnline();
       print(
-        '[API RESPONSE] GET $uri | Status: ${r.statusCode} | Body: ${r.body.length > 300 ? "${r.body.substring(0, 300)}..." : r.body}',
+        '[API RESPONSE] GET $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
       );
     } on SocketException catch (e) {
       ConnectivityService.instance.markOffline();
@@ -308,7 +404,7 @@ class ApiClient {
         try {
           r = await http.get(uri, headers: retryHeaders).timeout(_timeout);
           print(
-            '[API RESPONSE RETRY] GET $uri | Status: ${r.statusCode} | Body: ${r.body.length > 300 ? "${r.body.substring(0, 300)}..." : r.body}',
+            '[API RESPONSE RETRY] GET $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
           );
         } catch (e) {
           print('[API ERROR RETRY] GET $uri | Exception: $e');
@@ -318,8 +414,8 @@ class ApiClient {
           );
         }
       } else {
-        print('[API ERROR] Token refresh failed. Clearing tokens.');
-        await TokenService.clearAll();
+        print('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
+        await _handleAuthFailure();
         throw const ApiException(
           statusCode: 401,
           message: 'Session expired. Please log in again.',
@@ -344,7 +440,7 @@ class ApiClient {
     final loggedHeaders = Map<String, String>.from(headers)
       ..remove('Authorization');
 
-    print('[API REQUEST] POST $uri | Headers: $loggedHeaders | Body: $body');
+    print('[API REQUEST] POST $uri | Headers: $loggedHeaders | Body: ${_logBody(body)}');
 
     http.Response r;
     try {
@@ -353,7 +449,7 @@ class ApiClient {
           .timeout(_timeout);
       ConnectivityService.instance.markOnline();
       print(
-        '[API RESPONSE] POST $uri | Status: ${r.statusCode} | Body: ${r.body.length > 300 ? "${r.body.substring(0, 300)}..." : r.body}',
+        '[API RESPONSE] POST $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
       );
     } on SocketException catch (e) {
       ConnectivityService.instance.markOffline();
@@ -377,7 +473,7 @@ class ApiClient {
               .post(uri, headers: retryHeaders, body: json.encode(body ?? {}))
               .timeout(_timeout);
           print(
-            '[API RESPONSE RETRY] POST $uri | Status: ${r.statusCode} | Body: ${r.body.length > 300 ? "${r.body.substring(0, 300)}..." : r.body}',
+            '[API RESPONSE RETRY] POST $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
           );
         } catch (e) {
           print('[API ERROR RETRY] POST $uri | Exception: $e');
@@ -387,8 +483,8 @@ class ApiClient {
           );
         }
       } else {
-        print('[API ERROR] Token refresh failed. Clearing tokens.');
-        await TokenService.clearAll();
+        print('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
+        await _handleAuthFailure();
         throw const ApiException(
           statusCode: 401,
           message: 'Session expired. Please log in again.',
@@ -412,7 +508,7 @@ class ApiClient {
     final loggedHeaders = Map<String, String>.from(headers)
       ..remove('Authorization');
 
-    print('[API REQUEST] PUT $uri | Headers: $loggedHeaders | Body: $body');
+    print('[API REQUEST] PUT $uri | Headers: $loggedHeaders | Body: ${_logBody(body)}');
 
     http.Response r;
     try {
@@ -421,7 +517,7 @@ class ApiClient {
           .timeout(_timeout);
       ConnectivityService.instance.markOnline();
       print(
-        '[API RESPONSE] PUT $uri | Status: ${r.statusCode} | Body: ${r.body.length > 300 ? "${r.body.substring(0, 300)}..." : r.body}',
+        '[API RESPONSE] PUT $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
       );
     } on SocketException catch (e) {
       ConnectivityService.instance.markOffline();
@@ -444,11 +540,11 @@ class ApiClient {
             .put(uri, headers: retryHeaders, body: json.encode(body ?? {}))
             .timeout(_timeout);
         print(
-          '[API RESPONSE RETRY] PUT $uri | Status: ${r.statusCode} | Body: ${r.body.length > 300 ? "${r.body.substring(0, 300)}..." : r.body}',
+          '[API RESPONSE RETRY] PUT $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
         );
       } else {
-        print('[API ERROR] Token refresh failed. Clearing tokens.');
-        await TokenService.clearAll();
+        print('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
+        await _handleAuthFailure();
         throw const ApiException(statusCode: 401, message: 'Session expired.');
       }
     }
@@ -467,7 +563,7 @@ class ApiClient {
     final loggedHeaders = Map<String, String>.from(headers)
       ..remove('Authorization');
 
-    print('[API REQUEST] PATCH $uri | Headers: $loggedHeaders | Body: $body');
+    print('[API REQUEST] PATCH $uri | Headers: $loggedHeaders | Body: ${_logBody(body)}');
 
     http.Response r;
     try {
@@ -476,7 +572,7 @@ class ApiClient {
           .timeout(_timeout);
       ConnectivityService.instance.markOnline();
       print(
-        '[API RESPONSE] PATCH $uri | Status: ${r.statusCode} | Body: ${r.body.length > 300 ? "${r.body.substring(0, 300)}..." : r.body}',
+        '[API RESPONSE] PATCH $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
       );
     } on SocketException catch (e) {
       ConnectivityService.instance.markOffline();
@@ -499,11 +595,11 @@ class ApiClient {
             .patch(uri, headers: retryHeaders, body: json.encode(body ?? {}))
             .timeout(_timeout);
         print(
-          '[API RESPONSE RETRY] PATCH $uri | Status: ${r.statusCode} | Body: ${r.body.length > 300 ? "${r.body.substring(0, 300)}..." : r.body}',
+          '[API RESPONSE RETRY] PATCH $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
         );
       } else {
-        print('[API ERROR] Token refresh failed. Clearing tokens.');
-        await TokenService.clearAll();
+        print('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
+        await _handleAuthFailure();
         throw const ApiException(statusCode: 401, message: 'Session expired.');
       }
     }
@@ -529,7 +625,7 @@ class ApiClient {
       r = await http.delete(uri, headers: headers).timeout(_timeout);
       ConnectivityService.instance.markOnline();
       print(
-        '[API RESPONSE] DELETE $uri | Status: ${r.statusCode} | Body: ${r.body.length > 300 ? "${r.body.substring(0, 300)}..." : r.body}',
+        '[API RESPONSE] DELETE $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
       );
     } on SocketException catch (e) {
       ConnectivityService.instance.markOffline();
@@ -550,11 +646,11 @@ class ApiClient {
         final retryHeaders = await _headers(auth: auth);
         r = await http.delete(uri, headers: retryHeaders).timeout(_timeout);
         print(
-          '[API RESPONSE RETRY] DELETE $uri | Status: ${r.statusCode} | Body: ${r.body.length > 300 ? "${r.body.substring(0, 300)}..." : r.body}',
+          '[API RESPONSE RETRY] DELETE $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
         );
       } else {
-        print('[API ERROR] Token refresh failed. Clearing tokens.');
-        await TokenService.clearAll();
+        print('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
+        await _handleAuthFailure();
         throw const ApiException(statusCode: 401, message: 'Session expired.');
       }
     }
@@ -677,7 +773,7 @@ class ApiClient {
       timeout: const Duration(seconds: 45),
     );
     print(
-      '[API RESPONSE] POST /api/users/profile-picture | Status: ${response.statusCode} | Body: ${response.body}',
+      '[API RESPONSE] POST /api/users/profile-picture | Status: ${response.statusCode} | Body: ${_trimLog(_logResponseBody(response.body))}',
     );
     return _parseBody(response);
   }

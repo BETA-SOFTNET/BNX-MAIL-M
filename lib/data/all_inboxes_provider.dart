@@ -64,6 +64,8 @@ class AllInboxesNotifier extends StateNotifier<AllInboxesState> {
     bool forceRefresh = false,
     bool silent = false,
   }) async {
+    // Cold-start guard: this aggregates authenticated accounts.
+    if (!await TokenService.hasActiveSession()) return;
     if (_isFetching) return;
 
     _isFetching = true;

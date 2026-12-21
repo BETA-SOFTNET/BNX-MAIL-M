@@ -107,7 +107,7 @@ class TemplateRepository {
     );
 
     final data = (res['data'] as Map<String, dynamic>?) ?? res;
-    final result = (data is Map<String, dynamic> && data.isNotEmpty)
+    final result = data.isNotEmpty
         ? TemplateModel.fromJson(data)
         : TemplateModel(
             id: DateTime.now().millisecondsSinceEpoch.toString(),

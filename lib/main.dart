@@ -16,13 +16,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await dotenv.load(fileName: '.env');
 
-  // Initialize Notification Service and FCM
-  try {
-    await NotificationService.instance.initialize();
-  } catch (e) {
-    print('[NOTIFICATION] Pre-launch notification init notice: $e');
-  }
-
+  // NOTE: Notification/FCM setup is intentionally NOT awaited here. It used to
+  // block the first frame and, because it ran without a WidgetRef, made the
+  // later deferred initialize(ref) call a no-op (tap routing never worked).
+  // It is now initialized once, with ref, in MainApp's post-frame callback.
   runApp(
     ProviderScope(
       overrides: [

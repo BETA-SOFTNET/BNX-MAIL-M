@@ -188,6 +188,18 @@ class TokenService {
     await _safeDelete(key: _kName);
   }
 
+  /// Clears only the active session tokens while keeping every saved account
+  /// (and its tokens) in the multi-account registry. Used when a single
+  /// refresh fails so a transient error cannot log the user out of all
+  /// accounts.
+  static Future<void> clearActiveSessionPreservingAccounts() async {
+    cachedAccessToken = null;
+    await _safeDelete(key: _kAccess);
+    await _safeDelete(key: _kRefresh);
+    await _safeDelete(key: _kEmail);
+    await _safeDelete(key: _kName);
+  }
+
   static Future<void> saveUserInfo({
     required String email,
     required String name,
@@ -476,6 +488,16 @@ class TokenService {
   static Future<bool> hasToken() async {
     final token = await getAccessToken();
     return token != null && token.isNotEmpty;
+  }
+
+  /// Guard for authenticated providers: returns false on cold start / login
+  /// before a user session exists. Startup fetches must check this so they do
+  /// not hit protected endpoints (and trigger 401 refresh storms) pre-login.
+  static Future<bool> hasActiveSession() async {
+    final token = await getAccessToken();
+    if (token == null || token.isEmpty) return false;
+    final email = await getUserEmail();
+    return email != null && email.trim().isNotEmpty;
   }
 
   // ── Casbox Install Timestamp ─────────────────────────────────────────────

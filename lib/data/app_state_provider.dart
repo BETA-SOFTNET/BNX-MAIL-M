@@ -146,6 +146,8 @@ class AppUiNotifier extends StateNotifier<AppUiState> {
 
   Future<void> _loadInitialSettings() async {
     try {
+      // Cold-start guard: defer authenticated fetches until login resolves.
+      if (!await TokenService.hasActiveSession()) return;
       final email = await TokenService.getUserEmail();
       if (email != null && email.isNotEmpty) {
         await loadUserSettings(email);

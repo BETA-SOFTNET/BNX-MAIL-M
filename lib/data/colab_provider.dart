@@ -181,6 +181,7 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>> {
 
   /// Fetch all groups from GET /api/chat/user/{email}
   Future<void> loadGroups([String? userEmail]) async {
+    if (!await TokenService.hasActiveSession()) return;
     if (_loading) return;
     _loading = true;
     print('[COLLAB PROVIDER] Loading groups from backend...');
@@ -561,12 +562,14 @@ class ColabInvitationsNotifier extends StateNotifier<List<ColabInvitation>> {
   }
 
   bool _loading = false;
+  String? _loadedForEmail;
   final Map<String, List<ColabInvitation>> _accountCaches = {};
   String _currentAccountId = 'default';
 
   void clear() {
     state = [];
     _accountCaches.clear();
+    _loadedForEmail = null;
   }
 
   Future<void> switchAccountContext(String accountId) async {
@@ -583,14 +586,24 @@ class ColabInvitationsNotifier extends StateNotifier<List<ColabInvitation>> {
     }
   }
 
-  /// Fetch invitations from GET /api/chat/invitations
-  Future<void> loadInvitations() async {
+  /// Fetch invitations from GET /api/chat/invitations.
+  /// Coalesces duplicate triggers (constructor / login / splash / colab tab)
+  /// and skips re-fetching the same account unless [force] is set.
+  Future<void> loadInvitations({bool force = false}) async {
     if (_loading) return;
-    _loading = true;
-    print('[COLLAB PROVIDER] Loading invitations...');
+    _loading = true; // synchronous guard, set before any await
     try {
+      if (!await TokenService.hasActiveSession()) return;
+      final email = (await TokenService.getUserEmail() ?? '')
+          .trim()
+          .toLowerCase();
+      if (email.isEmpty) return;
+      if (!force && _loadedForEmail == email) return;
+
+      print('[COLLAB PROVIDER] Loading invitations...');
       final invitations = await GroupRepository.fetchInvitations();
       state = invitations;
+      _loadedForEmail = email;
       print('[COLLAB PROVIDER] Invitations loaded. Count: ${invitations.length}');
     } catch (e) {
       print('[COLLAB ERROR] Failed to load invitations: $e');
@@ -1491,13 +1504,23 @@ class CasboxBlockedContactsNotifier extends StateNotifier<List<String>> {
   }
 
   bool isLoading = false;
+  String? _loadedForEmail;
 
-  Future<void> fetchBlockedContacts() async {
-    isLoading = true;
+  Future<void> fetchBlockedContacts({bool force = false}) async {
+    if (isLoading) return;
+    isLoading = true; // synchronous guard, set before any await
     try {
+      if (!await TokenService.hasActiveSession()) return;
+      final email = (await TokenService.getUserEmail() ?? '')
+          .trim()
+          .toLowerCase();
+      if (email.isEmpty) return;
+      if (!force && _loadedForEmail == email) return;
+
       final contacts = await CasboxRepository.getBlockedContacts();
       if (mounted) {
         state = {...state, ...contacts}.toList();
+        _loadedForEmail = email;
       }
     } catch (e) {
       print('[BLOCKED CONTACTS] fetch error: $e');
@@ -1506,7 +1529,8 @@ class CasboxBlockedContactsNotifier extends StateNotifier<List<String>> {
     }
   }
 
-  Future<void> loadBlockedContacts() => fetchBlockedContacts();
+  Future<void> loadBlockedContacts({bool force = false}) =>
+      fetchBlockedContacts(force: force);
 
   Future<void> blockContact(String email, {String reason = 'Spam'}) async {
     final clean = email.trim().toLowerCase();
@@ -1545,13 +1569,18 @@ class CasboxConnectionsNotifier
   }
 
   bool isLoading = false;
+  String? _loadedForEmail;
 
-  Future<void> fetchConnections([String? userEmail]) async {
-    isLoading = true;
+  Future<void> fetchConnections([String? userEmail, bool force = false]) async {
+    if (isLoading) return;
+    isLoading = true; // synchronous guard, set before any await
     try {
+      if (!await TokenService.hasActiveSession()) return;
       final myEmail = (userEmail ?? await TokenService.getUserEmail() ?? '')
           .trim()
           .toLowerCase();
+      if (myEmail.isEmpty) return;
+      if (!force && _loadedForEmail == myEmail) return;
       final myHandle = myEmail.contains('@') ? myEmail.split('@').first.toLowerCase() : myEmail;
 
       // API 12: GET /api/connections/accepted - exactly matching web Casbox.jsx
@@ -1722,6 +1751,7 @@ class CasboxConnectionsNotifier
 
       if (mounted) {
         state = merged.values.toList();
+        _loadedForEmail = myEmail;
         print('[CASBOX CONNECTIONS] fetchConnections loaded ${state.length} unique connections (no duplicates)');
       }
     } catch (e) {
@@ -1801,14 +1831,29 @@ class CasboxAliasesNotifier extends StateNotifier<Map<String, String>> {
     fetchAliases();
   }
 
-  Future<void> fetchAliases() async {
+  bool _isFetching = false;
+  String? _loadedForEmail;
+
+  Future<void> fetchAliases({bool force = false}) async {
+    if (_isFetching) return;
+    _isFetching = true; // synchronous guard, set before any await
     try {
+      if (!await TokenService.hasActiveSession()) return;
+      final email = (await TokenService.getUserEmail() ?? '')
+          .trim()
+          .toLowerCase();
+      if (email.isEmpty) return;
+      if (!force && _loadedForEmail == email) return;
+
       final aliases = await CasboxRepository.getContactAliases();
       if (mounted) {
         state = {...state, ...aliases};
+        _loadedForEmail = email;
       }
     } catch (e) {
       print('[CASBOX ALIASES] fetch error: $e');
+    } finally {
+      _isFetching = false;
     }
   }
 

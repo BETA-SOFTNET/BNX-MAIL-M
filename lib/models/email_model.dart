@@ -146,6 +146,11 @@ class EmailModel {
   }
 
   bool isInInboxCategory(String category, String accountEmail) =>
+      // Folder provenance assertion: the global email cache is a merged store
+      // containing every folder. Without this guard, Sent/Draft rows whose
+      // sender is an alias (so isSentFrom() returns false) leak into the
+      // Inbox/Primary view once those folders are hydrated.
+      memberOfFolders.contains('Inbox') &&
       !isTrash &&
       !isDraft &&
       !isScheduled &&

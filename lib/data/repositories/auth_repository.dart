@@ -27,6 +27,9 @@ class AuthRepository {
       throw const ApiException(statusCode: 401, message: 'Invalid credentials');
     }
 
+    // Fresh credentials: clear any stale rejected-refresh latch from a prior
+    // session so the background refresh timer resumes.
+    ApiClient.resetRefreshState();
     await TokenService.saveTokens(
       accessToken: accessToken,
       refreshToken: refreshToken,
@@ -253,6 +256,7 @@ class AuthRepository {
     final accessToken = data['accessToken']?.toString() ?? '';
     final refreshToken = data['refreshToken']?.toString() ?? '';
     if (accessToken.isNotEmpty) {
+      ApiClient.resetRefreshState();
       await TokenService.saveTokens(
         accessToken: accessToken,
         refreshToken: refreshToken,

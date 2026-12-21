@@ -13,7 +13,7 @@ class _MockCasboxNotifier extends CasboxMessagesNotifier {
 class _MockCasboxConnectionsNotifier extends CasboxConnectionsNotifier {
   _MockCasboxConnectionsNotifier() : super();
   @override
-  Future<void> fetchConnections([String? userEmail]) async {}
+  Future<void> fetchConnections([String? userEmail, bool force = false]) async {}
 }
 
 void main() {
