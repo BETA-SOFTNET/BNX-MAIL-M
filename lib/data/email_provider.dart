@@ -1094,11 +1094,14 @@ class EmailNotifier extends StateNotifier<EmailState> {
     }
   }
 
-  void deleteEmail(String emailId, String folder) {
+  Future<void> deleteEmail(String emailId, String folder) async {
     EmailModel? target;
-    try {
-      target = state.emails.firstWhere((e) => e.id == emailId);
-    } catch (_) {}
+    for (final e in state.emails) {
+      if (e.id == emailId) {
+        target = e;
+        break;
+      }
+    }
 
     final bool isAlreadyTrash =
         (folder == 'Trash') ||
@@ -1106,7 +1109,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
             (target.isTrash || target.memberOfFolders.contains('Trash')));
 
     if (isAlreadyTrash) {
-      permanentlyDeleteEmail(emailId);
+      await permanentlyDeleteEmail(emailId, folder: 'Trash');
       return;
     }
 
@@ -1116,6 +1119,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       effectiveFolder = 'Draft';
     }
 
+    final previous = state.emails;
     _updateLocal(emailId, (e) {
       final updatedFolders = Set<String>.from(e.memberOfFolders)
         ..add('Trash')
@@ -1131,26 +1135,33 @@ class EmailNotifier extends StateNotifier<EmailState> {
 
     _markFolderMutationPending();
     final cleanId = MailRepository.cleanUid(emailId);
-    MailRepository.trashEmail(cleanId, effectiveFolder).catchError((err) {
+    try {
+      await MailRepository.trashEmail(cleanId, effectiveFolder);
+    } catch (err) {
       print(
         '[DELETE EMAIL ERROR] trashEmail failed for $cleanId ($effectiveFolder): $err',
       );
-    });
+      state = state.copyWith(emails: previous, error: err.toString());
+      rethrow;
+    }
   }
 
-  void permanentlyDeleteEmail(String emailId, {String folder = 'Trash'}) {
+  Future<void> permanentlyDeleteEmail(String emailId, {String folder = 'Trash'}) async {
+    final previous = state.emails;
     state = state.copyWith(
       emails: state.emails.where((e) => e.id != emailId).toList(),
     );
     _markFolderMutationPending();
     final cleanId = MailRepository.cleanUid(emailId);
-    MailRepository.permanentlyDeleteEmail(cleanId, folder: folder).catchError((
-      err,
-    ) {
+    try {
+      await MailRepository.permanentlyDeleteEmail(cleanId, folder: folder);
+    } catch (err) {
       print(
         '[PERMANENT DELETE ERROR] permanentlyDeleteEmail failed for $cleanId ($folder): $err',
       );
-    });
+      state = state.copyWith(emails: previous, error: err.toString());
+      rethrow;
+    }
   }
 
   Future<void> fetchFullEmailDetails(
@@ -1542,14 +1553,14 @@ class EmailNotifier extends StateNotifier<EmailState> {
     print('[INFO] Adding optimistic local email tile: $tempId');
     state = state.copyWith(emails: [newEmail, ...state.emails]);
 
-    // 2. Perform server API send/draft/schedule save
+    // 2. Perform server API send/draft/schedule save. Surface failures so UI can show them.
     try {
       if (isScheduled) {
         await MailRepository.scheduleEmail(
           to: to,
           subject: subject.isEmpty ? '(No Subject)' : subject,
           content: body,
-          scheduledAt: scheduledAt,
+          scheduledAt: scheduledAt!,
           cc: cc,
           bcc: bcc,
           attachments: attachments,
@@ -1574,13 +1585,16 @@ class EmailNotifier extends StateNotifier<EmailState> {
         );
       }
     } catch (e) {
-      print('[ERROR] Server API call failed for $tempId: $e');
+      // Roll back optimistic item on failure so state stays truthful.
+      state = state.copyWith(
+        emails: state.emails.where((e) => e.id != tempId).toList(),
+      );
+      rethrow;
     }
 
-    // 3. Immediately refresh folders so that the real server state updates
+    // 3. Refresh affected folders so local state matches server state.
     if (isScheduled) {
       await forceRefreshFolder('Scheduled');
-      await forceRefreshFolder('Snoozed');
     } else if (!isDraft) {
       await forceRefreshFolder('Sent');
       await forceRefreshFolder('Inbox');

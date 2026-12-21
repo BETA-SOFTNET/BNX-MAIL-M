@@ -89,45 +89,38 @@ class TemplateRepository {
     String category = 'Personal',
   }) async {
     final email = userEmail.isNotEmpty ? userEmail : (await TokenService.getUserEmail() ?? '');
-    TemplateModel? result;
+    final queryParams = email.isNotEmpty ? {'userEmail': email} : null;
+    final body = {
+      'title': name,
+      'name': name,
+      'subject': subject,
+      'body': content,
+      'content': content,
+      'category': category,
+      'isDefault': false,
+    };
 
-    try {
-      final queryParams = email.isNotEmpty ? {'userEmail': email} : null;
-      final body = {
-        'title': name,
-        'name': name,
-        'subject': subject,
-        'body': content,
-        'content': content,
-        'category': category,
-        'isDefault': false,
-      };
-
-      final res = await ApiClient.post(
-        '/api/templates',
-        queryParams: queryParams,
-        body: body,
-      );
-
-      final data = (res['data'] as Map<String, dynamic>?) ?? (res);
-      if (data.isNotEmpty) {
-        result = TemplateModel.fromJson(data);
-      }
-    } catch (e) {
-      print('[TEMPLATES API LOG] Create error: $e');
-    }
-
-    result ??= TemplateModel(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      title: name,
-      category: category,
-      type: 'CUSTOM',
-      subject: subject,
-      body: content,
+    final res = await ApiClient.post(
+      '/api/templates',
+      queryParams: queryParams,
+      body: body,
     );
+
+    final data = (res['data'] as Map<String, dynamic>?) ?? res;
+    final result = (data is Map<String, dynamic> && data.isNotEmpty)
+        ? TemplateModel.fromJson(data)
+        : TemplateModel(
+            id: DateTime.now().millisecondsSinceEpoch.toString(),
+            title: name,
+            category: category,
+            type: 'CUSTOM',
+            subject: subject,
+            body: content,
+          );
 
     if (email.isNotEmpty) {
       final existing = await TokenService.getUserTemplates(email);
+      existing.removeWhere((item) => item['id']?.toString() == result.id);
       existing.add(result.toJson());
       await TokenService.saveUserTemplates(email, existing);
     }
@@ -144,42 +137,33 @@ class TemplateRepository {
     required String content,
     String category = 'Personal',
   }) async {
-    try {
-      final email = userEmail.isNotEmpty ? userEmail : (await TokenService.getUserEmail() ?? '');
-      final body = {
-        'title': name,
-        'name': name,
-        'subject': subject,
-        'body': content,
-        'content': content,
-        'category': category,
-        'isDefault': false,
-      };
-      final path = email.isNotEmpty
-          ? '/api/templates/$id?userEmail=${Uri.encodeComponent(email)}'
-          : '/api/templates/$id';
-      await ApiClient.put(path, body: body);
-    } catch (e) {
-      print('[TEMPLATES API LOG] Update error: $e');
-    }
+    final email = userEmail.isNotEmpty ? userEmail : (await TokenService.getUserEmail() ?? '');
+    final body = {
+      'title': name,
+      'name': name,
+      'subject': subject,
+      'body': content,
+      'content': content,
+      'category': category,
+      'isDefault': false,
+    };
+    final path = email.isNotEmpty
+        ? '/api/templates/$id?userEmail=${Uri.encodeComponent(email)}'
+        : '/api/templates/$id';
+    await ApiClient.put(path, body: body);
   }
 
   /// DELETE /api/templates/{id}?userEmail={email}
   static Future<void> deleteTemplate(String id, String userEmail) async {
     final email = userEmail.isNotEmpty ? userEmail : (await TokenService.getUserEmail() ?? '');
+    final path = email.isNotEmpty
+        ? '/api/templates/$id?userEmail=${Uri.encodeComponent(email)}'
+        : '/api/templates/$id';
+    await ApiClient.delete(path);
     if (email.isNotEmpty) {
       final existing = await TokenService.getUserTemplates(email);
       existing.removeWhere((item) => item['id']?.toString() == id);
       await TokenService.saveUserTemplates(email, existing);
-    }
-
-    try {
-      final path = email.isNotEmpty
-          ? '/api/templates/$id?userEmail=${Uri.encodeComponent(email)}'
-          : '/api/templates/$id';
-      await ApiClient.delete(path);
-    } catch (e) {
-      print('[TEMPLATES API LOG] Delete error: $e');
     }
   }
 }

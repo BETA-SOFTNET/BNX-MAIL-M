@@ -792,9 +792,7 @@ class UserRepository {
     return Map<String, dynamic>.from(res);
   }
 
-  /// 5.4 Create Sub-ID Account
-  /// Tries the Thunder-documented endpoints first, then the alternate `/api/sub-ids`
-  /// family from COMPLETE_API_DOCUMENTATION.md.
+  /// 5.4 Create Sub-ID Account (API doc: POST /api/sub-ids)
   static Future<Map<String, dynamic>?> createSubId({
     required String prefix,
     required String password,
@@ -803,53 +801,33 @@ class UserRepository {
     String accountType = 'BUSINESS',
     List<int> permissions = const [],
   }) async {
-    final fullBody = {
-      'prefix': prefix.trim(),
+    final body = <String, dynamic>{
+      'name': prefix.trim(),
+      'email': prefix.trim(),
       'password': password,
+      'role': accountType.toUpperCase().contains('PERSONAL')
+          ? 'MEMBER'
+          : (accountType.toUpperCase().contains('CHILD') ? 'CHILD' : 'MEMBER'),
+      // Keep extra fields for backend compatibility; ignored if unsupported.
+      'prefix': prefix.trim(),
       'firstName': firstName.trim(),
       'lastName': lastName.trim(),
       'accountType': accountType.toUpperCase().contains('PERSONAL')
           ? 'PERSONAL'
-          : (accountType.toUpperCase().contains('CHILD')
-                ? 'CHILD'
-                : 'BUSINESS'),
+          : (accountType.toUpperCase().contains('CHILD') ? 'CHILD' : 'BUSINESS'),
       'permissions': permissions,
     };
-    final minimalBody = {'prefix': prefix.trim(), 'password': password};
-    final alternateBody = {
-      'name': prefix.trim(),
-      'email': prefix.trim(),
-      'password': password,
-      'role': fullBody['accountType'] == 'BUSINESS' ? 'MEMBER' : 'CHILD',
-    };
 
-    for (final candidate in [
-      ('/api/subid/create', fullBody),
-      ('/api/subid/create', minimalBody),
-      ('/api/sub-ids', alternateBody),
-    ]) {
-      try {
-        final res = await ApiClient.post(candidate.$1, body: candidate.$2);
-        final data = res['data'];
-        if (data is Map) return Map<String, dynamic>.from(data);
-        return Map<String, dynamic>.from(res);
-      } catch (e) {
-        print('[CREATE SUBID WARNING] ${candidate.$1} failed: $e');
-      }
-    }
-    throw const ApiException(
-      statusCode: 500,
-      message: 'All Sub-ID create endpoints failed',
-    );
+    final res = await ApiClient.post('/api/sub-ids', body: body);
+    final data = res['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return Map<String, dynamic>.from(res);
   }
 
-  /// 5.5 List Sub-ID Accounts (GET /api/subid/list, fallback /api/sub-ids)
+  /// 5.5 List Sub-ID Accounts (GET /api/sub-ids, fallback /api/users/sub-accounts)
   static Future<List<Map<String, dynamic>>> listSubIds() async {
-    for (final path in [
-      '/api/subid/list',
-      '/api/sub-ids',
-      '/api/users/sub-accounts',
-    ]) {
+    Object? lastError;
+    for (final path in ['/api/sub-ids', '/api/users/sub-accounts']) {
       try {
         final res = await ApiClient.get(path);
         final data = res['data'];
@@ -869,24 +847,21 @@ class UserRepository {
               .map((item) => Map<String, dynamic>.from(item))
               .toList();
         }
+        return const [];
       } catch (e) {
-        print('[LIST SUB-IDS WARNING] $path failed: $e');
+        lastError = e;
       }
     }
-    return [];
+    if (lastError != null) {
+      throw ApiException(statusCode: 500, message: 'Failed to load Sub-IDs: $lastError');
+    }
+    return const [];
   }
 
-  /// Delete Sub-ID Account, trying both documented families.
+  /// Delete Sub-ID Account (API doc: DELETE /api/sub-ids/{id})
   static Future<bool> deleteSubId(dynamic id) async {
-    for (final path in ['/api/subid/$id', '/api/sub-ids/$id']) {
-      try {
-        final res = await ApiClient.delete(path);
-        if (res['success'] == true || res['error'] == null) return true;
-      } catch (e) {
-        print('[SUBID DELETE WARNING] $path failed: $e');
-      }
-    }
-    throw const ApiException(statusCode: 500, message: 'Sub-ID delete failed');
+    final res = await ApiClient.delete('/api/sub-ids/$id');
+    return res['success'] == true || res['error'] == null;
   }
 
   /// 5.6 Parent Approval for Child Accounts (PATCH /api/users/{id}/approve)

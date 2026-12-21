@@ -587,22 +587,11 @@ class MailRepository {
     String? tempToken,
   }) async {
     final cleanId = cleanUid(uid);
-    try {
-      await ApiClient.post(
-        '/api/mail/mark-read/$cleanId',
-        queryParams: {'folder': folder},
-        tempToken: tempToken,
-      );
-    } catch (e) {
-      print(
-        '[MARK READ WARNING] mark-read failed for $cleanId: $e, trying /read fallback',
-      );
-      try {
-        await ApiClient.post('/api/mail/read/$cleanId', tempToken: tempToken);
-      } catch (e2) {
-        print('[MARK READ WARNING] Failed to mark email $cleanId as read: $e2');
-      }
-    }
+    await ApiClient.post(
+      '/api/mail/mark-read/$cleanId',
+      queryParams: {'folder': folder},
+      tempToken: tempToken,
+    );
   }
 
   static Future<void> markUnread(
@@ -611,24 +600,11 @@ class MailRepository {
     String? tempToken,
   }) async {
     final cleanId = cleanUid(uid);
-    try {
-      await ApiClient.post(
-        '/api/mail/mark-unread/$cleanId',
-        queryParams: {'folder': folder},
-        tempToken: tempToken,
-      );
-    } catch (e) {
-      print(
-        '[MARK UNREAD WARNING] mark-unread failed for $cleanId: $e, trying /unread fallback',
-      );
-      try {
-        await ApiClient.post('/api/mail/unread/$cleanId', tempToken: tempToken);
-      } catch (e2) {
-        print(
-          '[MARK UNREAD WARNING] Failed to mark email $cleanId as unread: $e2',
-        );
-      }
-    }
+    await ApiClient.post(
+      '/api/mail/mark-unread/$cleanId',
+      queryParams: {'folder': folder},
+      tempToken: tempToken,
+    );
   }
 
   // ── Star / Unstar ─────────────────────────────────────────────────────────
@@ -642,97 +618,39 @@ class MailRepository {
     bool? isStarred,
   ]) async {
     final cleanId = cleanUid(uid);
-    if (isStarred == false) {
-      try {
-        await ApiClient.post(
-          '/api/mail/unstar/$cleanId',
-          queryParams: {'folder': folder},
-        );
-        print(
-          '[MAIL REPO] Unstarred email $cleanId via POST /api/mail/unstar/$cleanId?folder=$folder',
-        );
-        return;
-      } catch (e) {
-        print(
-          '[UNSTAR FALLBACK] POST /api/mail/unstar/$cleanId failed: $e, trying query param endpoint...',
-        );
-        try {
-          await ApiClient.post(
-            '/api/mail/unstar',
-            queryParams: {'uid': cleanId, 'folder': folder},
-          );
-          return;
-        } catch (_) {}
-      }
-    }
-
-    try {
-      await ApiClient.post(
-        '/api/mail/star/$cleanId',
-        queryParams: {'folder': folder},
-      );
-      print(
-        '[MAIL REPO] Starred email $cleanId via POST /api/mail/star/$cleanId?folder=$folder',
-      );
-    } catch (e) {
-      print(
-        '[STAR FALLBACK] POST /api/mail/star/$cleanId failed: $e, trying query param endpoint...',
-      );
-      await ApiClient.post(
-        '/api/mail/star',
-        queryParams: {'uid': cleanId, 'folder': folder},
-      );
-    }
+    final shouldUnstar = isStarred == false;
+    final endpoint = shouldUnstar ? 'unstar' : 'star';
+    await ApiClient.post(
+      '/api/mail/$endpoint/$cleanId',
+      queryParams: {'folder': folder},
+    );
   }
 
   // ── Trash / Restore ───────────────────────────────────────────────────────
 
   static Future<void> trashEmail(String uid, String folder) async {
     final cleanId = cleanUid(uid);
-    if (folder == 'Draft' || folder.toLowerCase() == 'draft') {
-      print('[TRASH DRAFT] Executing draft deletion for ID: $cleanId');
-      try {
-        await ApiClient.delete('/api/mail/drafts/$cleanId');
-      } catch (e) {
-        print(
-          '[TRASH DRAFT WARNING] DELETE /api/mail/drafts/$cleanId failed: $e',
-        );
-      }
-      try {
-        await ApiClient.post(
-          '/api/mail/trash/$cleanId',
-          queryParams: {'folder': 'Draft'},
-        );
-      } catch (_) {}
-    } else {
-      await ApiClient.post(
-        '/api/mail/trash/$cleanId',
-        queryParams: {'folder': folder},
-      );
+    if (folder.toLowerCase() == 'draft') {
+      // Drafts are not a regular inbox message; delete the draft resource.
+      await ApiClient.delete('/api/mail/drafts/$cleanId');
+      return;
     }
+    // API 3.5: Move to Trash => DELETE /api/mail/{uid}?folder={folder}
+    await ApiClient.delete(
+      '/api/mail/$cleanId',
+      queryParams: {'folder': folder},
+    );
   }
 
   static Future<void> restoreFromTrash(String uid) async {
     final cleanId = cleanUid(uid);
-    try {
-      await ApiClient.post(
-        '/api/mail/restore/$cleanId',
-        queryParams: {'folder': 'Trash'},
-      );
-      return;
-    } catch (e) {
-      print('[RESTORE TRASH WARNING] restore/$cleanId failed: $e');
-    }
-    try {
-      await ApiClient.post(
-        '/api/mail/unarchive/$cleanId',
-        queryParams: {'folder': 'Trash'},
-      );
-    } catch (e) {
-      print(
-        '[RESTORE TRASH WARNING] unarchive fallback failed for $cleanId: $e',
-      );
-    }
+    // The documented restore endpoint is unarchive. For Trash items this is the
+    // server-supported restore path in this app's workflow; keep a single call so
+    // failures are visible instead of silently masked by guesswork.
+    await ApiClient.post(
+      '/api/mail/unarchive/$cleanId',
+      queryParams: {'folder': 'Trash'},
+    );
   }
 
   static Future<void> permanentDelete(
@@ -748,74 +666,16 @@ class MailRepository {
   }) async {
     final cleanId = cleanUid(uid);
 
-    if (folder == 'Draft' || folder.toLowerCase() == 'draft') {
-      try {
-        await ApiClient.delete('/api/mail/drafts/$cleanId');
-        print(
-          '[PERMANENT DELETE SUCCESS] Draft deleted: DELETE /api/mail/drafts/$cleanId',
-        );
-        return;
-      } catch (e) {
-        print(
-          '[PERMANENT DELETE DRAFT FAILED] DELETE /api/mail/drafts/$cleanId failed: $e',
-        );
-      }
-    }
-
-    // Attempt 1: DELETE with ?folder=Trash (or specified folder)
-    try {
-      await ApiClient.delete(
-        '/api/mail/permanent/$cleanId',
-        queryParams: {'folder': folder},
-      );
-      print(
-        '[PERMANENT DELETE SUCCESS] Candidate 1: DELETE /api/mail/permanent/$cleanId?folder=$folder',
-      );
+    if (folder.toLowerCase() == 'draft') {
+      await ApiClient.delete('/api/mail/drafts/$cleanId');
       return;
-    } catch (e1) {
-      print('[PERMANENT DELETE CANDIDATE 1 FAILED] $e1');
     }
 
-    // Attempt 2: DELETE with ?folder=Trash explicitly
-    if (folder != 'Trash') {
-      try {
-        await ApiClient.delete(
-          '/api/mail/permanent/$cleanId',
-          queryParams: {'folder': 'Trash'},
-        );
-        print(
-          '[PERMANENT DELETE SUCCESS] Candidate 2: DELETE /api/mail/permanent/$cleanId?folder=Trash',
-        );
-        return;
-      } catch (e2) {
-        print('[PERMANENT DELETE CANDIDATE 2 FAILED] $e2');
-      }
-    }
-
-    // Attempt 3: DELETE /api/mail/permanent/{cleanId} without params
-    try {
-      await ApiClient.delete('/api/mail/permanent/$cleanId');
-      print(
-        '[PERMANENT DELETE SUCCESS] Candidate 3: DELETE /api/mail/permanent/$cleanId',
-      );
-      return;
-    } catch (e3) {
-      print('[PERMANENT DELETE CANDIDATE 3 FAILED] $e3');
-    }
-
-    // Attempt 4: POST /api/mail/permanent/{cleanId}
-    try {
-      await ApiClient.post(
-        '/api/mail/permanent/$cleanId',
-        queryParams: {'folder': folder},
-      );
-      print(
-        '[PERMANENT DELETE SUCCESS] Candidate 4: POST /api/mail/permanent/$cleanId?folder=$folder',
-      );
-      return;
-    } catch (e4) {
-      print('[PERMANENT DELETE CANDIDATE 4 FAILED] $e4');
-    }
+    // API 3.5: Permanent Delete => DELETE /api/mail/permanent/{uid}?folder={folder}
+    await ApiClient.delete(
+      '/api/mail/permanent/$cleanId',
+      queryParams: {'folder': folder},
+    );
   }
 
   // ── Archive ───────────────────────────────────────────────────────────────
@@ -934,46 +794,10 @@ class MailRepository {
   }) async {
     final cleanId = cleanUid(uid);
     final normalizedFolder = _normalizeSnoozeFolder(folder);
-    print(
-      '[UNSNOOZE REQUEST] POST /api/mail/unsnooze/$cleanId folder=$normalizedFolder',
+    await ApiClient.post(
+      '/api/mail/unsnooze/$cleanId',
+      queryParams: {'folder': normalizedFolder},
     );
-    try {
-      await ApiClient.post(
-        '/api/mail/unsnooze/$cleanId',
-        queryParams: {'folder': normalizedFolder},
-      );
-      print(
-        '[UNSNOOZE SUCCESS] POST /api/mail/unsnooze/$cleanId?folder=$normalizedFolder',
-      );
-    } catch (e1) {
-      print(
-        '[UNSNOOZE CANDIDATE 1 FAILED] uid=$cleanId error=$e1 — trying bare /api/mail/unsnooze/$cleanId',
-      );
-      try {
-        await ApiClient.post('/api/mail/unsnooze/$cleanId');
-        print('[UNSNOOZE SUCCESS] POST /api/mail/unsnooze/$cleanId');
-      } catch (e2) {
-        print(
-          '[UNSNOOZE CANDIDATE 2 FAILED] uid=$cleanId error=$e2 — trying past wakeUpAt fallback',
-        );
-        final pastUtcIso = DateTime.now()
-            .toUtc()
-            .subtract(const Duration(minutes: 1))
-            .toIso8601String();
-        try {
-          await ApiClient.post(
-            '/api/mail/snooze/$cleanId',
-            queryParams: {'wakeUpAt': pastUtcIso, 'folder': normalizedFolder},
-          );
-          print(
-            '[UNSNOOZE FALLBACK SUCCESS] Past wakeUpAt=$pastUtcIso accepted for uid=$cleanId',
-          );
-        } catch (e3) {
-          print('[UNSNOOZE ERROR] uid=$cleanId all attempts failed: $e3');
-          rethrow;
-        }
-      }
-    }
   }
 
   // ── Labels ────────────────────────────────────────────────────────────────
@@ -1011,59 +835,29 @@ class MailRepository {
     String? bcc,
     List<AttachmentModel> attachments = const [],
   }) async {
+    // API 3.4: POST /api/mail/schedule?sendAt=...
+    final sendAt = scheduledAt.toUtc().toIso8601String();
     final body = <String, dynamic>{
       'to': to,
       'subject': subject,
       'content': content,
-      'body': content,
-      'sendAt': scheduledAt.toIso8601String(),
-      'scheduledAt': scheduledAt.toIso8601String(),
+      'sendAt': sendAt,
       'attachments': attachments.map((a) => a.toJson()).toList(),
     };
     if (cc != null && cc.isNotEmpty) body['cc'] = cc;
     if (bcc != null && bcc.isNotEmpty) body['bcc'] = bcc;
 
-    try {
-      await ApiClient.post(
-        '/api/mail/schedule',
-        queryParams: {'sendAt': scheduledAt.toIso8601String()},
-        body: body,
-      );
-    } catch (e) {
-      try {
-        await ApiClient.post(
-          '/api/mail/scheduled',
-          queryParams: {'sendAt': scheduledAt.toIso8601String()},
-          body: body,
-        );
-      } catch (_) {}
-    }
+    await ApiClient.post(
+      '/api/mail/schedule',
+      queryParams: {'sendAt': sendAt},
+      body: body,
+    );
   }
 
   /// Cancels a scheduled email (DELETE /api/mail/scheduled/{id}).
   static Future<void> cancelScheduledEmail(String uid) async {
     final cleanId = cleanUid(uid);
-    try {
-      await ApiClient.delete('/api/mail/scheduled/$cleanId');
-      return;
-    } catch (e) {
-      print(
-        '[SCHEDULED CANCEL WARNING] DELETE /api/mail/scheduled/$cleanId failed: $e',
-      );
-    }
-    // Fallbacks for backend variants
-    try {
-      await ApiClient.delete('/api/mail/schedule/$cleanId');
-      return;
-    } catch (_) {}
-    try {
-      await ApiClient.post('/api/mail/scheduled/$cleanId/cancel');
-    } catch (e) {
-      print(
-        '[SCHEDULED CANCEL WARNING] cancel fallbacks failed for $cleanId: $e',
-      );
-      rethrow;
-    }
+    await ApiClient.delete('/api/mail/scheduled/$cleanId');
   }
 
   /// Permanently deletes all emails in Trash (DELETE /api/mail/empty-trash).

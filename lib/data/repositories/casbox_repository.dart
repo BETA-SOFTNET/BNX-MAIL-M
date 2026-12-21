@@ -108,27 +108,8 @@ class CasboxRepository {
         ? userEmail.trim()
         : (await TokenService.getUserEmail() ?? '');
 
-    dynamic res;
-    final candidateEndpoints = [
-      '/api/casbox',
-      '/api/casbox/',
-      '/api/casbox/threads',
-      '/api/casbox/messages',
-      '/api/mail/casbox',
-    ];
-    for (final path in candidateEndpoints) {
-      try {
-        res = await ApiClient.get(path);
-        break;
-      } catch (e) {
-        print('[CASBOX REPO] GET "$path" attempt error: $e');
-      }
-    }
-
-    if (res != null) {
-      return _parseMessagesFromResponse(res, curEmail);
-    }
-    return [];
+    final res = await ApiClient.get('/api/casbox');
+    return _parseMessagesFromResponse(res, curEmail);
   }
 
   /// API 2: Fetch Conversation Thread: GET /api/casbox/thread/{contactEmail}
@@ -142,26 +123,8 @@ class CasboxRepository {
         : (await TokenService.getUserEmail() ?? '');
 
     final encoded = Uri.encodeComponent(cleanContact);
-    dynamic res;
-    final candidateEndpoints = [
-      '/api/casbox/thread/$encoded',
-      '/api/casbox/thread/$cleanContact',
-      '/api/casbox/$encoded',
-      '/api/mail/casbox/thread/$encoded',
-    ];
-    for (final path in candidateEndpoints) {
-      try {
-        res = await ApiClient.get(path);
-        break;
-      } catch (e) {
-        print('[CASBOX REPO] GET "$path" attempt error: $e');
-      }
-    }
-
-    if (res != null) {
-      return _parseMessagesFromResponse(res, curEmail);
-    }
-    return [];
+    final res = await ApiClient.get('/api/casbox/thread/$encoded');
+    return _parseMessagesFromResponse(res, curEmail);
   }
 
   /// API 3: Send Message: POST /api/casbox/send
@@ -208,139 +171,38 @@ class CasboxRepository {
         .toList();
     if (validIds.isEmpty) return;
 
-    final body = {
-      'messageIds': validIds,
-      'archived': archived,
-    };
-    try {
-      await ApiClient.patch('/api/casbox/archive', body: body);
-      print('[CASBOX REPO] batchArchiveMessages succeeded via PATCH /api/casbox/archive for ${validIds.length} ids (archived=$archived)');
-      return;
-    } catch (e) {
-      print('[CASBOX REPO WARNING] PATCH /api/casbox/archive failed ($e), trying POST...');
-    }
-
-    try {
-      await ApiClient.post('/api/casbox/archive', body: body);
-      print('[CASBOX REPO] batchArchiveMessages succeeded via POST /api/casbox/archive for ${validIds.length} ids (archived=$archived)');
-      return;
-    } catch (e2) {
-      print('[CASBOX REPO ERROR] batchArchiveMessages failed on both PATCH and POST: $e2');
-    }
-
-    // Comprehensive fallback for unarchive: try individual endpoints
-    for (final id in validIds) {
-      try {
-        await archiveMessage(id, archived);
-      } catch (_) {}
-    }
+    await ApiClient.patch(
+      '/api/casbox/archive',
+      body: {
+        'messageIds': validIds,
+        'archived': archived,
+      },
+    );
   }
 
   /// API 5: Single Message Archive / Unarchive: PATCH /api/casbox/{id}/archive?archived={bool}
-  /// Also seamless fallback to API 4: PATCH /api/casbox/archive and explicit unarchive routes
   static Future<void> archiveMessage(dynamic messageId, bool archived) async {
     final parsedId = int.tryParse(messageId.toString());
     if (parsedId == null) {
-      print('[CASBOX REPO WARNING] archiveMessage: non-numeric id "$messageId", skipping direct API');
+      print('[CASBOX REPO WARNING] archiveMessage: non-numeric id "$messageId", skipping');
       return;
     }
 
-    // 1. Try single endpoint (API 5) with query parameter as specified
-    try {
-      await ApiClient.patch(
-        '/api/casbox/$parsedId/archive?archived=$archived',
-        body: {'archived': archived},
-      );
-      print('[CASBOX REPO] archiveMessage succeeded via PATCH /api/casbox/$parsedId/archive for id=$parsedId (archived=$archived)');
-      return;
-    } catch (e) {
-      print('[CASBOX REPO WARNING] PATCH /api/casbox/$parsedId/archive failed ($e), trying batch endpoint API 4...');
-    }
-
-    // 2. Try batch endpoint (API 4)
-    try {
-      await ApiClient.patch(
-        '/api/casbox/archive',
-        body: {
-          'messageIds': [parsedId],
-          'archived': archived,
-        },
-      );
-      print('[CASBOX REPO] archiveMessage succeeded via PATCH /api/casbox/archive for id=$parsedId (archived=$archived)');
-      return;
-    } catch (e2) {
-      print('[CASBOX REPO WARNING] PATCH /api/casbox/archive failed: $e2, trying POST...');
-    }
-
-    // 3. Try POST fallback for single endpoint
-    try {
-      await ApiClient.post(
-        '/api/casbox/$parsedId/archive?archived=$archived',
-        body: {'archived': archived},
-      );
-      print('[CASBOX REPO] archiveMessage succeeded via POST /api/casbox/$parsedId/archive for id=$parsedId (archived=$archived)');
-      return;
-    } catch (_) {}
-
-    // 4. If unarchiving, also attempt explicit unarchive endpoints
-    if (!archived) {
-      try {
-        await ApiClient.patch('/api/casbox/$parsedId/unarchive');
-        print('[CASBOX REPO] archiveMessage succeeded via PATCH /api/casbox/$parsedId/unarchive');
-        return;
-      } catch (_) {}
-      try {
-        await ApiClient.post('/api/casbox/$parsedId/unarchive');
-        print('[CASBOX REPO] archiveMessage succeeded via POST /api/casbox/$parsedId/unarchive');
-        return;
-      } catch (_) {}
-      try {
-        await ApiClient.patch(
-          '/api/casbox/unarchive',
-          body: {'messageIds': [parsedId]},
-        );
-        print('[CASBOX REPO] archiveMessage succeeded via PATCH /api/casbox/unarchive');
-        return;
-      } catch (_) {}
-      try {
-        await ApiClient.post(
-          '/api/casbox/unarchive',
-          body: {'messageIds': [parsedId]},
-        );
-        print('[CASBOX REPO] archiveMessage succeeded via POST /api/casbox/unarchive');
-        return;
-      } catch (_) {}
-    }
+    await ApiClient.patch(
+      '/api/casbox/$parsedId/archive?archived=$archived',
+      body: {'archived': archived},
+    );
   }
 
   /// API 6: Update Delivery and Read Status: PATCH /api/casbox/status
-  /// Body: {"messageIds":[101,102],"status":"SEEN"}
   static Future<void> updateStatus(dynamic messageId, String status) async {
     final parsedInt = int.tryParse(messageId.toString());
     if (parsedInt == null) return;
-
-    final targetStatus = (status.toUpperCase() == 'READ' ||
-            status.toUpperCase() == 'SEEN')
-        ? 'SEEN'
-        : status.toUpperCase();
-
-    final body = {
-      'messageIds': [parsedInt],
-      'status': targetStatus,
-    };
-
-    try {
-      await ApiClient.patch('/api/casbox/status', body: body);
-    } catch (e) {
-      print('[CASBOX REPO WARNING] PATCH /api/casbox/status failed ($e), trying POST...');
-      try {
-        await ApiClient.post('/api/casbox/status', body: body);
-      } catch (_) {}
-    }
+    await updateStatusBatch([parsedInt], status);
   }
 
   /// API 6 (Batch): Update multiple message status
-  static Future<void> updateMessagesStatus(
+  static Future<void> updateStatusBatch(
       List<dynamic> messageIds, String status) async {
     if (messageIds.isEmpty) return;
     final intIds = messageIds
@@ -349,105 +211,58 @@ class CasboxRepository {
         .toList();
     if (intIds.isEmpty) return;
 
-    final targetStatus = (status.toUpperCase() == 'READ' ||
-            status.toUpperCase() == 'SEEN')
-        ? 'SEEN'
-        : status.toUpperCase();
+    final targetStatus =
+        (status.toUpperCase() == 'READ' || status.toUpperCase() == 'SEEN')
+            ? 'SEEN'
+            : status.toUpperCase();
 
-    final body = {
-      'messageIds': intIds,
-      'status': targetStatus,
-    };
+    await ApiClient.patch(
+      '/api/casbox/status',
+      body: {
+        'messageIds': intIds,
+        'status': targetStatus,
+      },
+    );
+  }
 
-    try {
-      await ApiClient.patch('/api/casbox/status', body: body);
-    } catch (e) {
-      try {
-        await ApiClient.post('/api/casbox/status', body: body);
-      } catch (_) {}
-    }
+  /// Backward-compatible alias.
+  static Future<void> updateMessagesStatus(
+      List<dynamic> messageIds, String status) async {
+    await updateStatusBatch(messageIds, status);
   }
 
   /// API 7: Mark Unseen Messages as Delivered: POST /api/casbox/delivered
   static Future<void> markAllDelivered() async {
-    try {
-      await ApiClient.post('/api/casbox/delivered');
-      print('[CASBOX REPO] markAllDelivered succeeded: POST /api/casbox/delivered');
-    } catch (e) {
-      print('[CASBOX REPO ERROR] markAllDelivered: $e');
-    }
+    await ApiClient.post('/api/casbox/delivered');
   }
 
-  /// Mark message(s) delivered. If messageId is omitted, calls POST /api/casbox/delivered (API 7)
+  /// Mark message(s) delivered. Uses documented endpoint POST /api/casbox/delivered.
   static Future<void> markDelivered([dynamic messageId]) async {
-    if (messageId == null) {
-      await markAllDelivered();
-      return;
+    if (messageId != null) {
+      final parsedId = int.tryParse(messageId.toString());
+      if (parsedId != null) {
+        await updateStatusBatch([parsedId], 'DELIVERED');
+        return;
+      }
     }
-    try {
-      await updateStatus(messageId, 'DELIVERED');
-    } catch (_) {
-      try {
-        await ApiClient.post(
-          '/api/casbox/delivered',
-          body: {'messageId': messageId},
-        );
-      } catch (_) {}
-    }
+    await ApiClient.post('/api/casbox/delivered');
   }
 
-  /// API 8, 9, 10: Edit Sent Message: PATCH/PUT /api/casbox/{id} or PATCH /api/casbox/{id}/edit
+  /// API 8: Edit Sent Message: PATCH /api/casbox/{id}
   /// Body: {"body":"New content"}
   static Future<void> editMessage(dynamic messageId, String newBody) async {
-    final body = {'body': newBody};
-    try {
-      await ApiClient.patch('/api/casbox/$messageId', body: body);
-      print('[CASBOX REPO] editMessage succeeded with PATCH /api/casbox/$messageId');
-      return;
-    } catch (e) {
-      print('[CASBOX REPO] PATCH /api/casbox/$messageId failed ($e), trying PUT...');
-    }
-
-    try {
-      await ApiClient.put('/api/casbox/$messageId', body: body);
-      print('[CASBOX REPO] editMessage succeeded with PUT /api/casbox/$messageId');
-      return;
-    } catch (e) {
-      print('[CASBOX REPO] PUT /api/casbox/$messageId failed ($e), trying /edit route...');
-    }
-
-    try {
-      await ApiClient.patch('/api/casbox/$messageId/edit', body: body);
-      print('[CASBOX REPO] editMessage succeeded with PATCH /api/casbox/$messageId/edit');
-    } catch (e) {
-      print('[CASBOX REPO ERROR] editMessage failed on all routes: $e');
-      rethrow;
-    }
+    await ApiClient.patch(
+      '/api/casbox/$messageId',
+      body: {'body': newBody},
+    );
   }
 
   /// API 11: Delete Conversation: DELETE /api/casbox/conversation/{contactEmail}
-  /// Also tries aliases: /api/casbox/messages/{contactEmail}, /api/casbox/{contactEmail}
   static Future<void> deleteConversation(String contactEmail) async {
     final cleanContact = contactEmail.trim();
     if (cleanContact.isEmpty) return;
     final encoded = Uri.encodeComponent(cleanContact);
-
-    final candidateEndpoints = [
-      '/api/casbox/conversation/$encoded',
-      '/api/casbox/conversation/$cleanContact',
-      '/api/casbox/messages/$encoded',
-      '/api/casbox/$encoded',
-    ];
-
-    for (final path in candidateEndpoints) {
-      try {
-        await ApiClient.delete(path);
-        print('[CASBOX REPO] deleteConversation succeeded via DELETE "$path"');
-        return;
-      } catch (e) {
-        print('[CASBOX REPO] deleteConversation attempt "$path" error: $e');
-      }
-    }
+    await ApiClient.delete('/api/casbox/conversation/$encoded');
   }
 
   // ── 2. Contact & Connection APIs (/api/connections) ─────────────────────────
@@ -455,62 +270,37 @@ class CasboxRepository {
   /// API 12: Get Accepted Connections: GET /api/connections/accepted
   /// Returns contacts with CONNECTED status; populates Cashbox "Accepted" list.
   static Future<List<Map<String, dynamic>>> getAcceptedConnections() async {
-    try {
-      final res = await ApiClient.get('/api/connections/accepted');
-      final rawList = _extractList(res);
-      if (rawList != null) {
-        return rawList
-            .whereType<Map>()
-            .map((m) => Map<String, dynamic>.from(m))
-            .toList();
-      }
-    } catch (e) {
-      print('[CASBOX REPO ERROR] getAcceptedConnections: $e');
-    }
-    return [];
+    final res = await ApiClient.get('/api/connections/accepted');
+    final rawList = _extractList(res) ?? const [];
+    return rawList
+        .whereType<Map>()
+        .map((m) => Map<String, dynamic>.from(m))
+        .toList();
   }
 
   /// API 13: Get All User Connections: GET /api/connections
   /// Returns all connection records (CONNECTED and DISCONNECTED).
   static Future<List<Map<String, dynamic>>> getAllConnections() async {
-    try {
-      final res = await ApiClient.get('/api/connections');
-      final rawList = _extractList(res);
-      if (rawList != null) {
-        return rawList
-            .whereType<Map>()
-            .map((m) => Map<String, dynamic>.from(m))
-            .toList();
-      }
-    } catch (e) {
-      print('[CASBOX REPO ERROR] getAllConnections: $e');
-    }
-    return [];
+    final res = await ApiClient.get('/api/connections');
+    final rawList = _extractList(res) ?? const [];
+    return rawList
+        .whereType<Map>()
+        .map((m) => Map<String, dynamic>.from(m))
+        .toList();
   }
 
-  /// API 14: Update Connection Status: PATCH or PUT /api/connections/{connectionId}/status
+  /// API 14: Update Connection Status: PATCH /api/connections/{connectionId}/status
   /// Body: {"status":"DISCONNECTED" | "CONNECTED"}
   static Future<void> updateConnectionStatus(
       dynamic connectionId, String status) async {
     final parsedId = int.tryParse(connectionId.toString());
     if (parsedId == null) {
-      print('[CASBOX REPO WARNING] updateConnectionStatus: "$connectionId" is not a numeric connectionId');
-      return;
+      throw ArgumentError('updateConnectionStatus requires numeric connectionId');
     }
-    final body = {'status': status.toUpperCase()};
-    try {
-      await ApiClient.patch('/api/connections/$parsedId/status', body: body);
-      print('[CASBOX REPO] updateConnectionStatus succeeded via PATCH /api/connections/$parsedId/status');
-      return;
-    } catch (_) {
-      try {
-        await ApiClient.put('/api/connections/$parsedId/status', body: body);
-        print('[CASBOX REPO] updateConnectionStatus succeeded via PUT /api/connections/$parsedId/status');
-      } catch (e) {
-        print('[CASBOX REPO ERROR] updateConnectionStatus: $e');
-        rethrow;
-      }
-    }
+    await ApiClient.patch(
+      '/api/connections/$parsedId/status',
+      body: {'status': status.toUpperCase()},
+    );
   }
 
   // ── 3. Contact Customization / Alias APIs (/api/contact-aliases) ───────────
@@ -519,30 +309,20 @@ class CasboxRepository {
   /// Returns custom contact names created by the user.
   static Future<Map<String, String>> getContactAliases() async {
     final result = <String, String>{};
-    try {
-      final res = await ApiClient.get('/api/contact-aliases');
-      final rawList = _extractList(res);
-      if (rawList != null) {
-        for (final item in rawList) {
-          if (item is Map) {
-            final id = item['contactUserId']?.toString() ??
-                item['email']?.toString() ??
-                item['userId']?.toString();
-            final name = item['customName']?.toString() ??
-                item['alias']?.toString() ??
-                item['name']?.toString();
-            if (id != null && name != null) {
-              result[id] = name;
-            }
-          }
-        }
-      } else {
-        res.forEach((k, v) {
-          result[k.toString()] = v.toString();
-        });
+    final res = await ApiClient.get('/api/contact-aliases');
+    final rawList = _extractList(res);
+    if (rawList == null) return result;
+    for (final item in rawList) {
+      if (item is! Map) continue;
+      final id = item['contactUserId']?.toString() ??
+          item['email']?.toString() ??
+          item['userId']?.toString();
+      final name = item['customName']?.toString() ??
+          item['alias']?.toString() ??
+          item['name']?.toString();
+      if (id != null && id.trim().isNotEmpty && name != null && name.trim().isNotEmpty) {
+        result[id.trim()] = name.trim();
       }
-    } catch (e) {
-      print('[CASBOX REPO ERROR] getContactAliases: $e');
     }
     return result;
   }
@@ -621,15 +401,15 @@ class CasboxRepository {
   static Future<bool> isBlocked(String email) async {
     final clean = email.trim().toLowerCase();
     if (clean.isEmpty) return false;
-    final encoded = Uri.encodeComponent(clean);
-    try {
-      final res =
-          await ApiClient.get('/api/blocked-contacts/check?email=$encoded');
-      return res['blocked'] == true;
-    } catch (e) {
-      print('[CASBOX REPO ERROR] isBlocked: $e');
+    final res = await ApiClient.get(
+      '/api/blocked-contacts/check',
+      queryParams: {'email': clean},
+    );
+    final data = res['data'];
+    if (data is Map) {
+      return data['blocked'] == true || data['isBlocked'] == true;
     }
-    return false;
+    return res['blocked'] == true || res['isBlocked'] == true;
   }
 
   /// API 21: Block Contact: POST /api/blocked-contacts
@@ -700,16 +480,13 @@ class CasboxRepository {
         .toSet()
         .toList();
     try {
-      await ApiClient.patch('/api/users/settings',
-          body: {'casboxAccepted': cleanEmails});
-    } catch (_) {
-      try {
-        await ApiClient.put('/api/users/settings',
-            body: {'casboxAccepted': cleanEmails});
-      } catch (e) {
-        print('[CASBOX REPO ERROR] updateAuthorizedContacts: $e');
-        if (reportFailure) rethrow;
-      }
+      await ApiClient.patch(
+        '/api/users/settings',
+        body: {'casboxAccepted': cleanEmails},
+      );
+    } catch (e) {
+      print('[CASBOX REPO ERROR] updateAuthorizedContacts: $e');
+      if (reportFailure) rethrow;
     }
   }
 }
