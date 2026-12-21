@@ -29,6 +29,10 @@ bool _looksLikeHtml(String s) => RegExp(
   caseSensitive: false,
 ).hasMatch(s);
 
+/// Returns readable text for previews of plain-text or HTML message bodies.
+String emailBodyPlainText(String body) =>
+    _looksLikeHtml(body) ? _stripHtml(body) : body;
+
 class EmailModel {
   final String id;
   final String senderName;
@@ -399,7 +403,7 @@ class EmailModel {
         nonEmptyStr(json['snippet']) ??
         nonEmptyStr(json['preview']) ??
         '';
-    final bodyText = _looksLikeHtml(bodyStr) ? _stripHtml(bodyStr) : bodyStr;
+    final bodyText = emailBodyPlainText(bodyStr);
 
     // ── Date ─────────────────────────────────────────────────────────────
     final rawDate =

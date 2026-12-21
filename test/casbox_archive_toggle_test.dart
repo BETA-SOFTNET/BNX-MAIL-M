@@ -9,8 +9,9 @@ import 'package:flutter_bnx_mail/models/email_model.dart';
 import 'package:flutter_bnx_mail/features/dashboard/presentation/colab_screen.dart';
 
 class _TestAppUiNotifier extends AppUiNotifier {
-  _TestAppUiNotifier({String activeFolder = 'Casbox'}) : super() {
-    state = state.copyWith(activeFolder: activeFolder);
+  _TestAppUiNotifier({String activeFolder = 'Casbox', bool isDark = false})
+    : super() {
+    state = state.copyWith(activeFolder: activeFolder, isDarkMode: isDark);
   }
 }
 
@@ -33,17 +34,21 @@ void main() {
       sender: 'alice@bnxmail.com',
       to: 'ravi@bnxmail.com',
       subject: 'Discussion',
-      body: 'Ok see whether it came or not?',
+      body: '<p>Ok see whether it came or not?</p>',
       timestamp: DateTime.now(),
       status: 'DELIVERED',
       isArchived: false,
     ),
   ];
 
-  Widget buildCasboxApp({double width = 1024, double height = 768}) {
+  Widget buildCasboxApp({
+    double width = 1024,
+    double height = 768,
+    bool isDark = false,
+  }) {
     return ProviderScope(
       overrides: [
-        appUiProvider.overrideWith((ref) => _TestAppUiNotifier(activeFolder: 'Casbox')),
+        appUiProvider.overrideWith((ref) => _TestAppUiNotifier(isDark: isDark)),
         casboxMessagesProvider.overrideWith((ref) => _TestCasboxNotifier(testMessages)),
         activeAccountProvider.overrideWithValue(
           const AccountModel(
@@ -56,6 +61,7 @@ void main() {
         ),
       ],
       child: MaterialApp(
+        theme: isDark ? ThemeData.dark() : ThemeData.light(),
         home: Scaffold(
           drawer: const Drawer(),
           body: SizedBox(
@@ -69,6 +75,42 @@ void main() {
   }
 
   group('Archive Collapsible Tab & Arrow Toggle Tests', () {
+    testWidgets('Search and filter controls work in a narrow dark layout', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        buildCasboxApp(width: 360, height: 640, isDark: true),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Discussion'), findsOneWidget);
+      expect(find.text('Ok see whether it came or not?'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'nonmatching search');
+      await tester.pumpAndSettle();
+      expect(find.text('No matching messages'), findsOneWidget);
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discussion'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Filter messages'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sent Only'));
+      await tester.pumpAndSettle();
+      expect(find.text('No matching messages'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Filter messages'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All Messages'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discussion'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('Archive is in hide position initially; clicking arrow reveals it; clicking again hides it', (tester) async {
       tester.view.physicalSize = const Size(1024, 768);
       tester.view.devicePixelRatio = 1.0;
@@ -127,7 +169,15 @@ void main() {
       await tester.pumpAndSettle();
 
       // Archive tab appears on mobile
-      expect(find.text('Archive'), findsOneWidget);
+      final archiveTab = find.text('Archive');
+      expect(archiveTab.hitTestable(), findsOneWidget);
+      expect(
+        tester.getCenter(archiveTab).dy,
+        closeTo(tester.getCenter(find.text('Requests')).dy, 1),
+      );
+      await tester.tap(archiveTab);
+      await tester.pumpAndSettle();
+      expect(find.text('No archived messages'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       // Tap to hide on mobile

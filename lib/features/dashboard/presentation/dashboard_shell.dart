@@ -245,6 +245,9 @@ class DashboardShell extends ConsumerWidget {
       });
     }
 
+    final isCasbox =
+        currentRoute == '/colab' && uiState.activeFolder == 'Casbox';
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -377,13 +380,13 @@ class DashboardShell extends ConsumerWidget {
                   uiState.activeFolder != 'Templates' &&
                   uiState.activeFolder != 'Settings')
               ? Padding(
-                  padding: const EdgeInsets.only(bottom: 92.0),
+                  padding: EdgeInsets.only(bottom: isCasbox ? 12.0 : 92.0),
                   child: (() {
                     final isFabExtended = ref.watch(fabExtensionProvider);
                     return isFabExtended
                         ? FloatingActionButton.extended(
                             onPressed: openMobileCompose,
-                            backgroundColor: const Color(0xFF195BAC),
+                            backgroundColor: BNXColors.lightPrimary,
                             foregroundColor: Colors.white,
                             elevation: 4,
                             icon: const Icon(Icons.edit_outlined),
@@ -394,7 +397,7 @@ class DashboardShell extends ConsumerWidget {
                           )
                         : FloatingActionButton(
                             onPressed: openMobileCompose,
-                            backgroundColor: const Color(0xFF195BAC),
+                            backgroundColor: BNXColors.lightPrimary,
                             foregroundColor: Colors.white,
                             elevation: 4,
                             child: const Icon(Icons.edit_outlined),
@@ -424,10 +427,10 @@ class DashboardShell extends ConsumerWidget {
                           .read(appUiProvider.notifier)
                           .setComposeStatus(ComposeStatus.normal);
                     },
-                    backgroundColor: isDark
-                        ? const Color(0xFF1E293B)
-                        : Colors.white,
-                    foregroundColor: isDark
+                    backgroundColor: isCasbox
+                        ? BNXColors.lightPrimary
+                        : (isDark ? const Color(0xFF1E293B) : Colors.white),
+                    foregroundColor: isCasbox || isDark
                         ? Colors.white
                         : const Color(0xFF1E293B),
                     elevation: 6,
@@ -3044,7 +3047,7 @@ class DashboardShell extends ConsumerWidget {
           vertical: 8.0,
         ),
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFF195BAC) : Colors.transparent,
+          color: isSelected ? BNXColors.lightPrimary : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Row(

@@ -4318,6 +4318,27 @@ enum CasboxFilterOption {
 
 final casboxHasSyncedOnceProvider = StateProvider<bool>((ref) => false);
 
+class _CasboxColors {
+  const _CasboxColors(this.isDark);
+
+  final bool isDark;
+
+  Color get canvas => isDark ? BNXColors.darkBg : BNXColors.lightBg;
+  Color get surface =>
+      isDark ? const Color(0xFF19273D) : BNXColors.lightSurface;
+  Color get border =>
+      isDark ? const Color(0xFF354864) : const Color(0xFFDCE6F4);
+  Color get text =>
+      isDark ? BNXColors.darkTextPrimary : BNXColors.lightTextPrimary;
+  Color get muted =>
+      isDark ? const Color(0xFFADC0DC) : BNXColors.lightTextSecondary;
+  Color get accent => isDark ? const Color(0xFFADCFFF) : BNXColors.lightPrimary;
+  Color get accentSurface =>
+      isDark ? const Color(0xFF223B60) : const Color(0xFFE1EDFF);
+  Color get received =>
+      isDark ? const Color(0xFFBDD0EE) : const Color(0xFF415C86);
+}
+
 class _CasboxInteractiveWidget extends ConsumerStatefulWidget {
   final bool isDark;
   final bool isMobile;
@@ -4336,6 +4357,9 @@ class _CasboxInteractiveWidget extends ConsumerStatefulWidget {
 
 class _CasboxInteractiveWidgetState
     extends ConsumerState<_CasboxInteractiveWidget> {
+  final _archiveTabKey = GlobalKey();
+  final _connectionsAnchor = LayerLink();
+  final _filterAnchor = LayerLink();
   final Set<String> _selectedIds = {};
   bool _isRefreshing = false;
   bool _isLoading = true;
@@ -4651,57 +4675,40 @@ class _CasboxInteractiveWidgetState
     }
   }
 
-  Widget _buildLoadingIndicator(bool isDark) {
+  Widget _buildLoadingIndicator(_CasboxColors colors) {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF195BAC).withValues(alpha: 0.15),
-                  blurRadius: 16,
-                  spreadRadius: 2,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: colors.accentSurface,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: SizedBox.square(
+                dimension: 28,
+                child: CircularProgressIndicator(
+                  color: colors.accent,
+                  strokeWidth: 3,
                 ),
-              ],
+              ),
             ),
-            child: const CircularProgressIndicator(
-              strokeWidth: 3,
-              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF195BAC)),
+            const SizedBox(height: 14),
+            Text(
+              'Syncing Casbox messages…',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: colors.text,
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Syncing Chat Messages...',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: isDark ? Colors.white70 : const Color(0xFF475569),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Fetching latest Casbox conversations',
-            style: TextStyle(
-              fontSize: 12,
-              color: isDark ? Colors.white38 : Colors.grey.shade500,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
-  }
-
-  void _clearSelection() {
-    setState(() {
-      _selectedIds.clear();
-    });
   }
 
   @override
@@ -4860,7 +4867,8 @@ class _CasboxInteractiveWidgetState
     return LayoutBuilder(
       builder: (context, constraints) {
         final double paneWidth = constraints.maxWidth;
-        final isNarrow = paneWidth < 620;
+        final colors = _CasboxColors(isDark);
+        final gutter = paneWidth < 680 ? 14.0 : 22.0;
 
         final bool hasWallpaper = WallpaperImage.isValidSource(
           ref.watch(settingsProvider.select((s) => s.wallpaper)),
@@ -4896,52 +4904,64 @@ class _CasboxInteractiveWidgetState
           );
         }
 
-        return Container(
-          color: desktopCasboxCardColor,
+        return ColoredBox(
+          color: colors.canvas.withValues(alpha: hasWallpaper ? 0.92 : 1),
           child: Stack(
             children: [
               Column(
                 children: [
-                  _buildDesktopCasboxHeader(isDark, paneWidth),
-                  _buildCasboxSearchBar(isDark, paneWidth),
-                  Expanded(
-                    child: _buildDesktopMessageList(
-                      isDark,
-                      messages,
-                      isSplit: false,
+                  ColoredBox(
+                    color: colors.surface,
+                    child: Column(
+                      children: [
+                        _buildCasboxToolbar(colors, paneWidth, gutter),
+                        _buildCasboxSearchBar(colors, gutter),
+                        _buildCasboxTabs(colors, paneWidth, gutter),
+                      ],
                     ),
+                  ),
+                  Expanded(
+                    child: _buildDesktopMessageList(colors, messages, gutter),
                   ),
                 ],
               ),
-              if (_showFilterMenu) ...[
+              if (_showFilterMenu || _showConnectionsPopup)
                 Positioned.fill(
                   child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: () => setState(() => _showFilterMenu = false),
-                    child: const SizedBox.expand(),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() {
+                      _showFilterMenu = false;
+                      _showConnectionsPopup = false;
+                    }),
                   ),
                 ),
+              if (_showFilterMenu || _showConnectionsPopup)
                 Positioned(
-                  top: isNarrow ? 98 : 64,
-                  right: isNarrow ? 12 : 20,
-                  child: _buildFilterDropdownMenu(isDark, paneWidth),
-                ),
-              ],
-              if (_showConnectionsPopup) ...[
-                Positioned.fill(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: () => setState(() => _showConnectionsPopup = false),
-                    child: const SizedBox.expand(),
+                  top: 0,
+                  left: 0,
+                  child: CompositedTransformFollower(
+                    link: _showConnectionsPopup
+                        ? _connectionsAnchor
+                        : _filterAnchor,
+                    showWhenUnlinked: false,
+                    targetAnchor: Alignment.bottomRight,
+                    followerAnchor: Alignment.topRight,
+                    offset: const Offset(0, 6),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: paneWidth - 2 * gutter,
+                        maxHeight:
+                            constraints.maxHeight *
+                            (_showConnectionsPopup ? 0.68 : 0.55),
+                      ),
+                      child: SingleChildScrollView(
+                        child: _showConnectionsPopup
+                            ? _buildConnectionsPopup(isDark, paneWidth)
+                            : _buildFilterDropdownMenu(colors),
+                      ),
+                    ),
                   ),
                 ),
-                Positioned(
-                  top: isNarrow ? 94 : 52,
-                  right: isNarrow ? 12 : 80,
-                  left: isNarrow ? 12 : null,
-                  child: _buildConnectionsPopup(isDark, paneWidth),
-                ),
-              ],
             ],
           ),
         );
@@ -4949,45 +4969,100 @@ class _CasboxInteractiveWidgetState
     );
   }
 
-  Widget _buildArchiveToggleArrow({
-    required bool isExpanded,
-    required bool isDark,
-    required VoidCallback onTap,
-  }) {
-    return Tooltip(
-      message: isExpanded ? 'Hide Archive' : 'Show Archive',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          hoverColor: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-            child: Icon(
-              isExpanded
-                  ? Icons.chevron_left_rounded
-                  : Icons.chevron_right_rounded,
-              size: 20,
-              color: isExpanded
-                  ? const Color(0xFF195BAC)
-                  : (isDark ? Colors.white70 : const Color(0xFF64748B)),
+  Widget _buildCasboxToolbar(
+    _CasboxColors colors,
+    double paneWidth,
+    double gutter,
+  ) {
+    final hasDrawer = Scaffold.maybeOf(context)?.hasDrawer ?? false;
+    final connectionsIcon = const Icon(
+      Icons.person_add_alt_1_rounded,
+      size: 19,
+    );
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(gutter, 5, gutter, 3),
+      child: CompositedTransformTarget(
+        link: _connectionsAnchor,
+        child: Row(
+          children: [
+            if (hasDrawer && widget.isMobile) ...[
+              IconButton(
+                tooltip: 'Open menu',
+                onPressed: () => Scaffold.of(context).openDrawer(),
+                color: colors.muted,
+                icon: const Icon(Icons.menu_rounded),
+              ),
+              const SizedBox(width: 4),
+            ],
+            Expanded(
+              child: Text(
+                'Casbox',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: colors.text,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
-          ),
+            if (paneWidth < 620)
+              IconButton.filledTonal(
+                tooltip: 'Connections',
+                onPressed: _toggleConnectionsPopup,
+                style: IconButton.styleFrom(
+                  foregroundColor: colors.accent,
+                  backgroundColor: colors.accentSurface,
+                ),
+                icon: connectionsIcon,
+              )
+            else
+              TextButton.icon(
+                onPressed: _toggleConnectionsPopup,
+                style: TextButton.styleFrom(
+                  foregroundColor: colors.accent,
+                  backgroundColor: colors.accentSurface,
+                ),
+                icon: connectionsIcon,
+                label: const Text('+ Connections'),
+              ),
+            const SizedBox(width: 4),
+            IconButton(
+              tooltip: 'Blocked Users',
+              onPressed: () => _showBlockedUsersDialog(context, colors.isDark),
+              color: colors.muted,
+              icon: const Icon(Icons.block_outlined, size: 20),
+            ),
+            IconButton(
+              tooltip: 'Refresh',
+              onPressed: _triggerRefresh,
+              color: colors.muted,
+              icon: _isRefreshing
+                  ? SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(
+                        color: colors.accent,
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : const Icon(Icons.refresh_rounded, size: 21),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildDesktopCasboxHeader(bool isDark, double paneWidth) {
-    final bool isMobileDevice =
-        !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS);
-    final isCompactButtons = paneWidth < 620;
-    final isVeryNarrow = paneWidth < 430;
-    final isArchiveVisible =
-        _showArchiveTab || _activeTab == 'Archive' || _activeTab == 'Archived';
+  Widget _buildCasboxTabs(
+    _CasboxColors colors,
+    double paneWidth,
+    double gutter,
+  ) {
+    final isArchiveSelected =
+        _activeTab == 'Archive' || _activeTab == 'Archived';
+    final isArchiveVisible = _showArchiveTab || isArchiveSelected;
+    final tabInset = isArchiveVisible && paneWidth < 420 ? 4.0 : 9.0;
     final currentUserEmail = ref
         .read(activeAccountProvider)
         .email
@@ -4997,403 +5072,109 @@ class _CasboxInteractiveWidgetState
     final pendingRequestsCount = ref
         .watch(casboxMessagesProvider)
         .where(
-          (m) =>
-              !_checkIsSentByMe(m, currentUserEmail, mailboxEmails) &&
-              m.isPendingRequest &&
-              !m.isArchived,
+          (message) =>
+              !_checkIsSentByMe(message, currentUserEmail, mailboxEmails) &&
+              message.isPendingRequest &&
+              !message.isArchived,
         )
         .length;
 
-    final segmentedTabs = Container(
-      padding: const EdgeInsets.all(4),
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: gutter),
       decoration: BoxDecoration(
-        color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-          width: 0.5,
-        ),
+        border: Border(bottom: BorderSide(color: colors.border)),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          _buildDesktopSegment(
-            'Messages',
-            _activeTab == 'Received' || _activeTab == 'Messages',
-            () {
-              setState(() {
-                _activeTab = 'Messages';
-                _selectedDesktopMessage = null;
-                _clearSelection();
-              });
-              ref.read(selectedCasboxThreadProvider.notifier).state = null;
-            },
-            isDark,
-            isCompact: isCompactButtons,
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _buildCasboxTab(
+                    'Messages',
+                    _activeTab == 'Received' || _activeTab == 'Messages',
+                    colors,
+                    tabInset,
+                  ),
+                  _buildCasboxTab(
+                    'Combine',
+                    _activeTab == 'Combine' || _activeTab == 'Combined Chat',
+                    colors,
+                    tabInset,
+                  ),
+                  _buildCasboxTab(
+                    'Requests',
+                    _activeTab == 'Requests',
+                    colors,
+                    tabInset,
+                    badgeCount: pendingRequestsCount,
+                  ),
+                  if (isArchiveVisible)
+                    KeyedSubtree(
+                      key: _archiveTabKey,
+                      child: _buildCasboxTab(
+                        'Archive',
+                        isArchiveSelected,
+                        colors,
+                        tabInset,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
-          _buildDesktopSegment(
-            'Combine',
-            _activeTab == 'Combine' || _activeTab == 'Combined Chat',
-            () {
+          IconButton(
+            tooltip: isArchiveVisible ? 'Hide Archive' : 'Show Archive',
+            isSelected: isArchiveVisible,
+            color: colors.muted,
+            selectedIcon: Icon(
+              Icons.archive_rounded,
+              size: 20,
+              color: colors.accent,
+            ),
+            icon: const Icon(Icons.archive_outlined, size: 20),
+            onPressed: () {
               setState(() {
-                _activeTab = 'Combine';
-                _selectedDesktopMessage = null;
-                _clearSelection();
-              });
-              ref.read(selectedCasboxThreadProvider.notifier).state = null;
-            },
-            isDark,
-            isCompact: isCompactButtons,
-          ),
-          _buildDesktopSegment(
-            'Requests',
-            _activeTab == 'Requests',
-            () {
-              setState(() {
-                _activeTab = 'Requests';
-                _activeFilter = CasboxFilterOption.all;
-                _selectedDesktopMessage = null;
-                _clearSelection();
-              });
-              ref.read(selectedCasboxThreadProvider.notifier).state = null;
-            },
-            isDark,
-            isCompact: isCompactButtons,
-            badgeCount: pendingRequestsCount,
-            showDot: pendingRequestsCount > 0,
-          ),
-          _buildArchiveToggleArrow(
-            isExpanded: isArchiveVisible,
-            isDark: isDark,
-            onTap: () {
-              setState(() {
-                if (isArchiveVisible) {
-                  _showArchiveTab = false;
-                  if (_activeTab == 'Archive' || _activeTab == 'Archived') {
-                    _activeTab = 'Messages';
-                  }
-                } else {
-                  _showArchiveTab = true;
+                _showArchiveTab = !isArchiveVisible;
+                if (isArchiveVisible && isArchiveSelected) {
+                  _activeTab = 'Messages';
+                  _selectedIds.clear();
                 }
               });
-            },
-          ),
-          if (isArchiveVisible)
-            _buildDesktopSegment(
-              'Archive',
-              _activeTab == 'Archive' || _activeTab == 'Archived',
-              () {
-                setState(() {
-                  _activeTab = 'Archive';
-                  _selectedDesktopMessage = null;
-                  _clearSelection();
+              if (!isArchiveVisible) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  final archiveContext = _archiveTabKey.currentContext;
+                  if (archiveContext != null) {
+                    Scrollable.ensureVisible(
+                      archiveContext,
+                      alignmentPolicy:
+                          ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+                      duration: const Duration(milliseconds: 180),
+                    );
+                  }
                 });
-                ref.read(selectedCasboxThreadProvider.notifier).state = null;
-              },
-              isDark,
-              isCompact: isCompactButtons,
-            ),
-        ],
-      ),
-    );
-
-    if (isMobileDevice) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: isDark ? BNXColors.darkSurface : Colors.white,
-          border: Border(
-            bottom: BorderSide(
-              color: isDark ? Colors.white12 : const Color(0xFFF1F5F9),
-              width: 1,
-            ),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.menu_rounded),
-                  onPressed: () => Scaffold.of(context).openDrawer(),
-                  tooltip: 'Open menu',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 32,
-                  ),
-                  visualDensity: VisualDensity.compact,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  'Casbox',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : BNXColors.lightTextPrimary,
-                  ),
-                ),
-                const Spacer(),
-                MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    onTap: _toggleConnectionsPopup,
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: _showConnectionsPopup
-                            ? const Color(0xFFDBEAFE)
-                            : (isDark
-                                  ? Colors.white10
-                                  : const Color(0xFFEFF6FF)),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.person_add_alt_1_rounded,
-                        size: 16,
-                        color: Color(0xFF195BAC),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-                  ),
-                  child: IconButton(
-                    icon: Icon(
-                      Icons.block_outlined,
-                      size: 17,
-                      color: isDark ? Colors.white70 : const Color(0xFF475569),
-                    ),
-                    tooltip: 'Blocked Users',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    onPressed: () => _showBlockedUsersDialog(context, isDark),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-                  ),
-                  child: IconButton(
-                    icon: _isRefreshing
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Color(0xFF195BAC),
-                            ),
-                          )
-                        : Icon(
-                            Icons.refresh_rounded,
-                            size: 17,
-                            color: isDark
-                                ? Colors.white70
-                                : const Color(0xFF475569),
-                          ),
-                    tooltip: 'Refresh',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    onPressed: _triggerRefresh,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: segmentedTabs,
-            ),
-          ],
-        ),
-      );
-    }
-
-    // Desktop / Web single-row adaptive Casbox header (matches Web Images 2 & 3)
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: isCompactButtons ? 12 : 20,
-        vertical: 10,
-      ),
-      decoration: BoxDecoration(
-        color: isDark ? BNXColors.darkSurface : Colors.white,
-        border: Border(
-          bottom: BorderSide(
-            color: isDark ? Colors.white12 : const Color(0xFFF1F5F9),
-            width: 1,
-          ),
-        ),
-      ),
-      child: Row(
-        children: [
-          // Scrollable segmented tabs so they never overflow on narrow widths
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                child: segmentedTabs,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          // Button 1: + Connections pill (wide) or circular icon (compact)
-          if (!isCompactButtons)
-            MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                onTap: _toggleConnectionsPopup,
-                child: Container(
-                  height: 38,
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF195BAC),
-                    borderRadius: BorderRadius.circular(19),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF195BAC).withValues(alpha: 0.3),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.person_add_alt_1_rounded,
-                        size: 16,
-                        color: Colors.white,
-                      ),
-                      SizedBox(width: 7),
-                      Text(
-                        '+ Connections',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                          letterSpacing: 0.2,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            )
-          else
-            Tooltip(
-              message: 'Connections',
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  onTap: _toggleConnectionsPopup,
-                  child: Container(
-                    width: isVeryNarrow ? 30 : 34,
-                    height: isVeryNarrow ? 30 : 34,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Color(0xFF195BAC),
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      Icons.person_add_alt_1_rounded,
-                      size: isVeryNarrow ? 15 : 17,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          SizedBox(width: isCompactButtons ? 6 : 10),
-          // Button 2: Block icon button
-          Container(
-            width: isVeryNarrow ? 30 : (isCompactButtons ? 34 : 36),
-            height: isVeryNarrow ? 30 : (isCompactButtons ? 34 : 36),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-            ),
-            child: IconButton(
-              icon: Icon(
-                Icons.block_outlined,
-                size: isVeryNarrow ? 16 : 18,
-                color: isDark ? Colors.white70 : const Color(0xFF475569),
-              ),
-              tooltip: 'Blocked Users',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              onPressed: () => _showBlockedUsersDialog(context, isDark),
-            ),
-          ),
-          SizedBox(width: isCompactButtons ? 6 : 10),
-          // Button 3: Refresh icon button
-          Container(
-            width: isVeryNarrow ? 30 : (isCompactButtons ? 34 : 36),
-            height: isVeryNarrow ? 30 : (isCompactButtons ? 34 : 36),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-            ),
-            child: IconButton(
-              icon: _isRefreshing
-                  ? const SizedBox(
-                      width: 15,
-                      height: 15,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Color(0xFF195BAC),
-                      ),
-                    )
-                  : Icon(
-                      Icons.refresh_rounded,
-                      size: isVeryNarrow ? 16 : 18,
-                      color: isDark ? Colors.white70 : const Color(0xFF475569),
-                    ),
-              tooltip: 'Refresh',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              onPressed: _triggerRefresh,
-            ),
+              }
+            },
           ),
         ],
       ),
     );
   }
 
-  Widget _buildCasboxSearchBar(bool isDark, double screenWidth) {
-    final isNarrow = screenWidth < 680;
+  Widget _buildCasboxSearchBar(_CasboxColors colors, double gutter) {
     if (_selectedIds.isNotEmpty) {
       final isArchiveTab = _activeTab == 'Archive' || _activeTab == 'Archived';
       return Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: isNarrow ? 12 : 16,
-          vertical: 8,
-        ),
+        padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 10),
         child: Container(
-          height: 42,
+          constraints: const BoxConstraints(minHeight: 48),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-            ),
+            color: colors.accentSurface,
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: colors.border),
           ),
-          padding: EdgeInsets.symmetric(horizontal: isNarrow ? 10 : 16),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
               Text(
@@ -5401,7 +5182,7 @@ class _CasboxInteractiveWidgetState
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  color: colors.text,
                 ),
               ),
               const Spacer(),
@@ -5453,15 +5234,15 @@ class _CasboxInteractiveWidgetState
                             ? Icons.unarchive_outlined
                             : Icons.archive_outlined,
                         size: 15,
-                        color: const Color(0xFF195BAC),
+                        color: colors.accent,
                       ),
                       const SizedBox(width: 4),
                       Text(
                         isArchiveTab ? 'Unarchive' : 'Archive',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF195BAC),
+                          color: colors.accent,
                         ),
                       ),
                     ],
@@ -5477,7 +5258,7 @@ class _CasboxInteractiveWidgetState
                   child: Icon(
                     Icons.close_rounded,
                     size: 18,
-                    color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                    color: colors.muted,
                   ),
                 ),
               ),
@@ -5486,133 +5267,95 @@ class _CasboxInteractiveWidgetState
         ),
       );
     }
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: isNarrow ? 12 : 16,
-        vertical: 8,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Container(
-              height: 42,
-              decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0xFF1E293B)
-                    : const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: isDark ? Colors.white12 : const Color(0xFFF1F5F9),
-                ),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                children: [
-                  Icon(
+    final filterActive =
+        _showFilterMenu || _activeFilter != CasboxFilterOption.all;
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 6),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.canvas,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: colors.border),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _casboxSearchController,
+                style: TextStyle(fontSize: 14, color: colors.text),
+                cursorColor: colors.accent,
+                decoration: InputDecoration(
+                  hintText:
+                      _activeTab == 'Combine' || _activeTab == 'Combined Chat'
+                      ? 'Search all messages...'
+                      : 'Search messages...',
+                  hintStyle: TextStyle(fontSize: 14, color: colors.muted),
+                  prefixIcon: Icon(
                     Icons.search_rounded,
-                    size: 19,
-                    color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+                    color: colors.muted,
+                    size: 20,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _casboxSearchController,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
-                      ),
-                      decoration: InputDecoration(
-                        hintText:
-                            (_activeTab == 'Combine' ||
-                                _activeTab == 'Combined Chat')
-                            ? 'Search all messages...'
-                            : 'Search messages...',
-                        hintStyle: TextStyle(
-                          fontSize: 13.5,
-                          color: isDark
-                              ? Colors.white38
-                              : const Color(0xFF94A3B8),
+                  suffixIcon: _casboxSearchQuery.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          icon: Icon(
+                            Icons.close_rounded,
+                            size: 18,
+                            color: colors.muted,
+                          ),
+                          onPressed: () => setState(() {
+                            _casboxSearchController.clear();
+                            _casboxSearchQuery = '';
+                          }),
                         ),
-                        border: InputBorder.none,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 10,
-                        ),
-                      ),
-                      onChanged: (val) {
-                        setState(() {
-                          _casboxSearchQuery = val;
-                        });
-                      },
-                    ),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    vertical: 14,
+                    horizontal: 4,
                   ),
-                  if (_casboxSearchQuery.isNotEmpty)
-                    GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _casboxSearchController.clear();
-                          _casboxSearchQuery = '';
-                        });
-                      },
-                      child: Icon(
-                        Icons.close_rounded,
-                        size: 16,
-                        color: isDark
-                            ? Colors.white38
-                            : const Color(0xFF94A3B8),
-                      ),
-                    ),
-                ],
+                ),
+                onChanged: (value) =>
+                    setState(() => _casboxSearchQuery = value),
               ),
             ),
-          ),
-          const SizedBox(width: 10),
-          // Filter Funnel Button matching Image 1 & Image 2
-          MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              onTap: () {
-                setState(() {
-                  _showFilterMenu = !_showFilterMenu;
-                });
-              },
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _showFilterMenu
-                      ? const Color(0xFFDBEAFE)
-                      : (isDark
-                            ? const Color(0xFF1E3A5F)
-                            : const Color(0xFFEFF6FF)),
+            Container(width: 1, height: 22, color: colors.border),
+            CompositedTransformTarget(
+              link: _filterAnchor,
+              child: IconButton(
+                tooltip: 'Filter messages',
+                isSelected: filterActive,
+                onPressed: () =>
+                    setState(() => _showFilterMenu = !_showFilterMenu),
+                style: IconButton.styleFrom(
+                  foregroundColor: filterActive ? colors.accent : colors.muted,
+                  backgroundColor: filterActive ? colors.accentSurface : null,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.filter_alt_rounded,
-                  size: 20,
-                  color: Color(0xFF2563EB),
-                ),
+                icon: const Icon(Icons.tune_rounded, size: 21),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildFilterDropdownMenu(bool isDark, double screenWidth) {
+  Widget _buildFilterDropdownMenu(_CasboxColors colors) {
     return Container(
       width: 210,
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-        ),
+        border: Border.all(color: colors.border),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.12),
+            color: Colors.black.withValues(alpha: colors.isDark ? 0.35 : 0.12),
             blurRadius: 24,
             offset: const Offset(0, 8),
           ),
@@ -5632,7 +5375,7 @@ class _CasboxInteractiveWidgetState
                 _showFilterMenu = false;
               });
             },
-            isDark: isDark,
+            colors: colors,
           ),
           _buildFilterMenuItem(
             icon: Icons.arrow_downward_rounded,
@@ -5644,7 +5387,7 @@ class _CasboxInteractiveWidgetState
                 _showFilterMenu = false;
               });
             },
-            isDark: isDark,
+            colors: colors,
           ),
           _buildFilterMenuItem(
             icon: Icons.arrow_upward_rounded,
@@ -5656,14 +5399,11 @@ class _CasboxInteractiveWidgetState
                 _showFilterMenu = false;
               });
             },
-            isDark: isDark,
+            colors: colors,
           ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Divider(
-              height: 1,
-              color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-            ),
+            child: Divider(height: 1, color: colors.border),
           ),
           _buildFilterMenuItem(
             icon: Icons.calendar_today_outlined,
@@ -5675,7 +5415,7 @@ class _CasboxInteractiveWidgetState
                 _showFilterMenu = false;
               });
             },
-            isDark: isDark,
+            colors: colors,
           ),
           _buildFilterMenuItem(
             icon: Icons.calendar_today_outlined,
@@ -5687,7 +5427,7 @@ class _CasboxInteractiveWidgetState
                 _showFilterMenu = false;
               });
             },
-            isDark: isDark,
+            colors: colors,
           ),
           _buildFilterMenuItem(
             icon: Icons.calendar_month_outlined,
@@ -5699,7 +5439,7 @@ class _CasboxInteractiveWidgetState
                 _showFilterMenu = false;
               });
             },
-            isDark: isDark,
+            colors: colors,
           ),
         ],
       ),
@@ -5711,7 +5451,7 @@ class _CasboxInteractiveWidgetState
     required String title,
     required bool isSelected,
     required VoidCallback onTap,
-    required bool isDark,
+    required _CasboxColors colors,
   }) {
     return InkWell(
       onTap: onTap,
@@ -5722,9 +5462,7 @@ class _CasboxInteractiveWidgetState
             Icon(
               icon,
               size: 16,
-              color: isSelected
-                  ? const Color(0xFF2563EB)
-                  : (isDark ? Colors.white70 : const Color(0xFF475569)),
+              color: isSelected ? colors.accent : colors.muted,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -5733,18 +5471,12 @@ class _CasboxInteractiveWidgetState
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                  color: isSelected
-                      ? const Color(0xFF2563EB)
-                      : (isDark ? Colors.white : const Color(0xFF0F172A)),
+                  color: isSelected ? colors.accent : colors.text,
                 ),
               ),
             ),
             if (isSelected)
-              const Icon(
-                Icons.check_rounded,
-                size: 16,
-                color: Color(0xFF2563EB),
-              ),
+              Icon(Icons.check_rounded, size: 16, color: colors.accent),
           ],
         ),
       ),
@@ -6274,81 +6006,78 @@ class _CasboxInteractiveWidgetState
     );
   }
 
-  Widget _buildDesktopSegment(
+  Widget _buildCasboxTab(
     String label,
     bool isSelected,
-    VoidCallback onTap,
-    bool isDark, {
-    bool isCompact = false,
+    _CasboxColors colors,
+    double horizontalInset, {
     int badgeCount = 0,
-    bool showDot = false,
   }) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: isCompact ? 10 : 16,
-            vertical: isCompact ? 5 : 7,
-          ),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? (isDark ? const Color(0xFF334155) : Colors.white)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-            border: isSelected
-                ? Border.all(
-                    color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-                    width: 0.6,
-                  )
-                : null,
-            boxShadow: isSelected
-                ? [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.05),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: isCompact ? 12 : 13,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                  color: isSelected
-                      ? const Color(0xFF195BAC)
-                      : (isDark ? Colors.white70 : const Color(0xFF64748B)),
+    final foreground = isSelected ? colors.accent : colors.muted;
+
+    return Semantics(
+      selected: isSelected,
+      button: true,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            setState(() {
+              _activeTab = label;
+              if (label == 'Requests') _activeFilter = CasboxFilterOption.all;
+              _selectedDesktopMessage = null;
+              _selectedIds.clear();
+            });
+            ref.read(selectedCasboxThreadProvider.notifier).state = null;
+          },
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: isSelected ? colors.accent : Colors.transparent,
+                  width: 2,
                 ),
               ),
-              if (badgeCount > 0) ...[
-                const SizedBox(width: 4),
+            ),
+            padding: EdgeInsets.symmetric(
+              horizontal: horizontalInset,
+              vertical: 8,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Text(
-                  '($badgeCount)',
+                  label,
                   style: TextStyle(
-                    fontSize: isCompact ? 11 : 12,
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFF2563EB),
+                    color: foreground,
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
-              ],
-              if (showDot) ...[
-                const SizedBox(width: 5),
-                Container(
-                  width: 5,
-                  height: 5,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFEF4444),
-                    shape: BoxShape.circle,
+                if (badgeCount > 0) ...[
+                  const SizedBox(width: 5),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.accentSurface,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '$badgeCount',
+                      style: TextStyle(
+                        color: colors.accent,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -6369,8 +6098,8 @@ class _CasboxInteractiveWidgetState
     return PopupMenuButton<String>(
       icon: Icon(
         Icons.more_vert_rounded,
-        size: 16,
-        color: isDark ? Colors.white38 : Colors.grey.shade400,
+        size: 19,
+        color: _CasboxColors(isDark).muted,
       ),
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(),
@@ -6506,72 +6235,67 @@ class _CasboxInteractiveWidgetState
   }
 
   Widget _buildDesktopMessageList(
-    bool isDark,
-    List<CasboxMessage> messages, {
-    required bool isSplit,
-  }) {
+    _CasboxColors colors,
+    List<CasboxMessage> messages,
+    double gutter,
+  ) {
+    final isDark = colors.isDark;
+    final isCombineTab =
+        _activeTab == 'Combine' || _activeTab == 'Combined Chat';
+    final isRequestsTab = _activeTab == 'Requests';
+
     if (_isLoading && messages.isEmpty) {
-      return _buildLoadingIndicator(isDark);
+      return _buildLoadingIndicator(colors);
     }
     if (messages.isEmpty) {
-      if (_activeTab == 'Requests') {
-        return Center(
+      final filtered =
+          _casboxSearchQuery.trim().isNotEmpty ||
+          _activeFilter != CasboxFilterOption.all;
+      final (icon, title) = filtered
+          ? (Icons.search_off_rounded, 'No matching messages')
+          : switch (_activeTab) {
+              'Requests' => (
+                Icons.mark_email_unread_outlined,
+                'No message requests',
+              ),
+              'Starred' ||
+              'Star' => (Icons.star_border_rounded, 'No starred messages'),
+              'Combine' || 'Combined Chat' => (
+                Icons.forum_outlined,
+                'No incoming messages in Combine',
+              ),
+              'Archive' ||
+              'Archived' => (Icons.archive_outlined, 'No archived messages'),
+              _ => (Icons.mail_outline_rounded, 'No messages in Casbox'),
+            };
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Transform.rotate(
-                angle: -0.25,
-                child: const Icon(
-                  Icons.near_me_outlined,
-                  size: 48,
-                  color: Color(0xFFCBD5E1),
+              Container(
+                width: 68,
+                height: 68,
+                decoration: BoxDecoration(
+                  color: colors.accentSurface,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: colors.border),
                 ),
+                child: Icon(icon, color: colors.accent, size: 30),
               ),
               const SizedBox(height: 14),
               Text(
-                'No message requests',
+                title,
+                textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: isDark ? Colors.white54 : const Color(0xFF94A3B8),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
+                  color: colors.text,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
-        );
-      }
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              _activeTab == 'Starred' || _activeTab == 'Star'
-                  ? Icons.star_border_rounded
-                  : (_activeTab == 'Combine' || _activeTab == 'Combined Chat'
-                        ? Icons.mark_email_read_outlined
-                        : (_activeTab == 'Archive' || _activeTab == 'Archived'
-                              ? Icons.archive_outlined
-                              : Icons.mail_outline_rounded)),
-              size: 40,
-              color: (_activeTab == 'Starred' || _activeTab == 'Star')
-                  ? const Color(0xFFF59E0B)
-                  : (isDark ? Colors.white24 : Colors.grey.shade300),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _activeTab == 'Starred' || _activeTab == 'Star'
-                  ? 'No starred messages'
-                  : (_activeTab == 'Combine' || _activeTab == 'Combined Chat'
-                        ? 'No incoming messages in Combine'
-                        : (_activeTab == 'Archive' || _activeTab == 'Archived'
-                              ? 'No archived messages'
-                              : 'No messages in Casbox')),
-              style: TextStyle(
-                color: isDark ? Colors.white54 : Colors.grey.shade600,
-                fontSize: 13,
-              ),
-            ),
-          ],
         ),
       );
     }
@@ -6592,471 +6316,211 @@ class _CasboxInteractiveWidgetState
     final sortedMessages = List<CasboxMessage>.from(messages)
       ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
 
-    final isCombineTab =
-        _activeTab == 'Combine' || _activeTab == 'Combined Chat';
-    final isRequestsTab = _activeTab == 'Requests';
+    return ListView.separated(
+      itemCount: sortedMessages.length,
+      padding: EdgeInsets.fromLTRB(
+        gutter,
+        12,
+        gutter,
+        widget.isMobile ? MediaQuery.paddingOf(context).bottom + 84 : 20,
+      ),
+      separatorBuilder: (context, index) =>
+          Divider(height: 1, thickness: 1, color: colors.border),
+      itemBuilder: (context, idx) {
+        final msg = sortedMessages[idx];
+        final sentByMe = isSentByMe(msg);
+        final isSelected = _selectedDesktopMessage?.id == msg.id;
+        final isChecked = _selectedIds.contains(msg.id);
+        final contactEmail = getContactEmail(msg);
+        final rawHandle = contactEmail.contains('@')
+            ? contactEmail.split('@').first
+            : (contactEmail.isNotEmpty ? contactEmail : 'Unknown');
+        final contactName =
+            aliases[rawHandle] ??
+            aliases[contactEmail] ??
+            (msg.contactDisplayName != null &&
+                    msg.contactDisplayName!.trim().isNotEmpty
+                ? msg.contactDisplayName!.trim()
+                : (msg.contactUsername != null &&
+                          msg.contactUsername!.trim().isNotEmpty
+                      ? msg.contactUsername!.trim()
+                      : rawHandle));
 
-    return LayoutBuilder(
-      builder: (context, listConstraints) {
-        final double listWidth = listConstraints.maxWidth;
-        final bool isMobile = listWidth < 600;
-        final bool isTightDesktop = listWidth < 760;
+        final avatarLetter = contactName.isNotEmpty
+            ? contactName[0].toUpperCase()
+            : 'C';
 
-        return ListView.separated(
-          itemCount: sortedMessages.length,
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          separatorBuilder: (context, idx) => Divider(
-            height: 1,
-            thickness: 0.6,
-            color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-          ),
-          itemBuilder: (context, idx) {
-            final msg = sortedMessages[idx];
-            final sentByMe = isSentByMe(msg);
-            final isSelected = _selectedDesktopMessage?.id == msg.id;
-            final isChecked = _selectedIds.contains(msg.id);
-            final contactEmail = getContactEmail(msg);
-            final rawHandle = contactEmail.contains('@')
-                ? contactEmail.split('@').first
-                : (contactEmail.isNotEmpty ? contactEmail : 'Unknown');
-            final contactName =
-                aliases[rawHandle] ??
-                aliases[contactEmail] ??
-                (msg.contactDisplayName != null &&
-                        msg.contactDisplayName!.trim().isNotEmpty
-                    ? msg.contactDisplayName!.trim()
-                    : (msg.contactUsername != null &&
-                              msg.contactUsername!.trim().isNotEmpty
-                          ? msg.contactUsername!.trim()
-                          : rawHandle));
+        final int hour = msg.timestamp.toLocal().hour;
+        final int hour12 = hour % 12 == 0 ? 12 : hour % 12;
+        final String ampm = hour >= 12 ? 'PM' : 'AM';
+        final timeStr =
+            '$hour12:${msg.timestamp.toLocal().minute.toString().padLeft(2, '0')} $ampm';
 
-            final (avatarBg, avatarFg) = _getAvatarColors(contactName, isDark);
-            final avatarLetter = contactName.isNotEmpty
-                ? contactName[0].toUpperCase()
-                : 'C';
+        final cleanBody = emailBodyPlainText(
+          msg.body,
+        ).replaceAll(RegExp(r'\s+'), ' ').trim();
+        final highlighted = isSelected || isChecked;
+        final previewStyle = TextStyle(color: colors.muted, fontSize: 12);
+        final subject = msg.subject.isNotEmpty ? msg.subject : 'No Subject';
+        final radius = BorderRadius.vertical(
+          top: idx == 0 ? const Radius.circular(13) : Radius.zero,
+          bottom: idx == sortedMessages.length - 1
+              ? const Radius.circular(13)
+              : Radius.zero,
+        );
 
-            final int hour = msg.timestamp.toLocal().hour;
-            final int hour12 = hour % 12 == 0 ? 12 : hour % 12;
-            final String ampm = hour >= 12 ? 'PM' : 'AM';
-            final timeStr =
-                '$hour12:${msg.timestamp.toLocal().minute.toString().padLeft(2, '0')} $ampm';
-
-            final cleanBody = msg.body.replaceAll('\n', ' ').trim();
-
-            return MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: InkWell(
-                onTap: () => _openCasboxThreadPage(context, msg, isDark),
-                child: Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: isMobile ? 14 : 16,
-                    vertical: isMobile ? 12 : 10,
+        return Material(
+          color: highlighted ? colors.accentSurface : colors.surface,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => _openCasboxThreadPage(context, msg, isDark),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
+              child: Row(
+                children: [
+                  if (!isCombineTab)
+                    SizedBox(
+                      width: 40,
+                      child: Checkbox(
+                        value: isChecked,
+                        visualDensity: VisualDensity.compact,
+                        activeColor: BNXColors.lightPrimary,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        side: BorderSide(color: colors.muted, width: 1.2),
+                        onChanged: (value) => setState(() {
+                          if (value == true) {
+                            _selectedIds.add(msg.id);
+                          } else {
+                            _selectedIds.remove(msg.id);
+                          }
+                        }),
+                      ),
+                    )
+                  else
+                    const SizedBox(width: 10),
+                  CircleAvatar(
+                    radius: 18,
+                    backgroundColor: colors.accentSurface,
+                    foregroundColor: colors.accent,
+                    child: Text(
+                      avatarLetter,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? (isDark
-                              ? const Color(0xFF1E293B)
-                              : const Color(0xFFEFF6FF))
-                        : (isChecked
-                              ? (isDark
-                                    ? const Color(
-                                        0xFF1E293B,
-                                      ).withValues(alpha: 0.5)
-                                    : const Color(0xFFF8FAFC))
-                              : Colors.transparent),
-                  ),
-                  child: isMobile
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
-                            if (!isCombineTab) ...[
-                              SizedBox(
-                                width: 28,
-                                height: 28,
-                                child: Transform.scale(
-                                  scale: 0.8,
-                                  child: Checkbox(
-                                    value: isChecked,
-                                    materialTapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    visualDensity: VisualDensity.compact,
-                                    activeColor: const Color(0xFF2563EB),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    side: BorderSide(
-                                      color: isDark
-                                          ? Colors.white24
-                                          : const Color(0xFFCBD5E1),
-                                      width: 1.2,
-                                    ),
-                                    onChanged: (val) {
-                                      setState(() {
-                                        if (val == true) {
-                                          _selectedIds.add(msg.id);
-                                        } else {
-                                          _selectedIds.remove(msg.id);
-                                        }
-                                      });
-                                    },
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                            ],
-                            Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: avatarBg,
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                avatarLetter,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12.5,
-                                  color: avatarFg,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Wrap(
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    spacing: 6,
-                                    runSpacing: 2,
-                                    children: [
-                                      ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxWidth: 130,
-                                        ),
-                                        child: Text(
-                                          contactName,
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.bold,
-                                            color: isDark
-                                                ? Colors.white
-                                                : const Color(0xFF0F172A),
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                      if (!isRequestsTab)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: sentByMe
-                                                ? (isDark
-                                                      ? const Color(0xFF064E3B)
-                                                      : const Color(0xFFDCFCE7))
-                                                : (isDark
-                                                      ? const Color(0xFF1E3A5F)
-                                                      : const Color(
-                                                          0xFFDBEAFE,
-                                                        )),
-                                            borderRadius: BorderRadius.circular(
-                                              6,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            sentByMe ? 'Sent' : 'Received',
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w600,
-                                              color: sentByMe
-                                                  ? const Color(0xFF16A34A)
-                                                  : const Color(0xFF2563EB),
-                                            ),
-                                          ),
-                                        ),
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            timeStr,
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              color: isDark
-                                                  ? Colors.white38
-                                                  : Colors.grey.shade500,
-                                            ),
-                                          ),
-                                          if (sentByMe) ...[
-                                            const SizedBox(width: 4),
-                                            _buildStatusTick(msg, isDark),
-                                          ],
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 3),
-                                  if (isCombineTab) ...[
-                                    Text(
-                                      cleanBody.isNotEmpty
-                                          ? cleanBody
-                                          : 'No text',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: isDark
-                                            ? Colors.white70
-                                            : const Color(0xFF334155),
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ] else ...[
-                                    Text.rich(
-                                      TextSpan(
-                                        children: [
-                                          TextSpan(
-                                            text: msg.subject.isNotEmpty
-                                                ? msg.subject
-                                                : 'No Subject',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 12,
-                                              color: isDark
-                                                  ? Colors.white70
-                                                  : const Color(0xFF1E293B),
-                                            ),
-                                          ),
-                                          if (cleanBody.isNotEmpty) ...[
-                                            TextSpan(
-                                              text: ' — ',
-                                              style: TextStyle(
-                                                color: isDark
-                                                    ? Colors.white38
-                                                    : Colors.grey.shade400,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                            TextSpan(
-                                              text: cleanBody,
-                                              style: TextStyle(
-                                                color: isDark
-                                                    ? Colors.white54
-                                                    : Colors.grey.shade600,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            _buildMessageRowPopupMenu(
-                              msg: msg,
-                              isDark: isDark,
-                              contactEmail: contactEmail,
-                              displayName: contactName,
-                            ),
-                          ],
-                        )
-                      : Row(
-                          children: [
-                            if (!isCombineTab) ...[
-                              Transform.scale(
-                                scale: 0.9,
-                                child: Checkbox(
-                                  value: isChecked,
-                                  activeColor: const Color(0xFF2563EB),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  side: BorderSide(
-                                    color: isDark
-                                        ? Colors.white24
-                                        : const Color(0xFFCBD5E1),
-                                    width: 1.2,
-                                  ),
-                                  onChanged: (val) {
-                                    setState(() {
-                                      if (val == true) {
-                                        _selectedIds.add(msg.id);
-                                      } else {
-                                        _selectedIds.remove(msg.id);
-                                      }
-                                    });
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                            ],
-                            Container(
-                              width: 30,
-                              height: 30,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: avatarBg,
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                avatarLetter,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                  color: avatarFg,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            SizedBox(
-                              width: isTightDesktop ? 105 : 130,
+                              flex: 3,
                               child: Text(
                                 contactName,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13.5,
-                                  color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF0F172A),
-                                ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            SizedBox(width: isTightDesktop ? 8 : 12),
-                            if (!isRequestsTab) ...[
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: sentByMe
-                                      ? (isDark
-                                            ? const Color(0xFF064E3B)
-                                            : const Color(0xFFDCFCE7))
-                                      : (isDark
-                                            ? const Color(0xFF1E3A5F)
-                                            : const Color(0xFFDBEAFE)),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  sentByMe ? 'Sent' : 'Received',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: sentByMe
-                                        ? const Color(0xFF16A34A)
-                                        : const Color(0xFF2563EB),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                            ],
-                            if (isCombineTab) ...[
-                              Text(
-                                '|',
                                 style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w300,
-                                  color: isDark
-                                      ? Colors.white24
-                                      : const Color(0xFFCBD5E1),
+                                  color: colors.text,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
                                 ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Text(
-                                  cleanBody.isNotEmpty ? cleanBody : 'No text',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: isDark
-                                        ? Colors.white70
-                                        : const Color(0xFF334155),
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ] else ...[
-                              Expanded(
-                                child: Text.rich(
-                                  TextSpan(
-                                    children: [
-                                      TextSpan(
-                                        text: msg.subject.isNotEmpty
-                                            ? msg.subject
-                                            : 'No Subject',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 13,
-                                          color: isDark
-                                              ? Colors.white
-                                              : const Color(0xFF0F172A),
-                                        ),
-                                      ),
-                                      if (cleanBody.isNotEmpty) ...[
-                                        TextSpan(
-                                          text: ' — ',
-                                          style: TextStyle(
-                                            color: isDark
-                                                ? Colors.white38
-                                                : Colors.grey.shade400,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                        TextSpan(
-                                          text: cleanBody,
-                                          style: TextStyle(
-                                            color: isDark
-                                                ? Colors.white54
-                                                : Colors.grey.shade600,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                            const SizedBox(width: 16),
-                            Text(
-                              timeStr,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: isDark
-                                    ? Colors.white38
-                                    : Colors.grey.shade500,
                               ),
                             ),
-                            if (sentByMe) ...[
-                              const SizedBox(width: 12),
-                              _buildStatusTick(msg, isDark),
-                            ],
-                            const SizedBox(width: 10),
-                            _buildMessageRowPopupMenu(
-                              msg: msg,
-                              isDark: isDark,
-                              contactEmail: contactEmail,
-                              displayName: contactName,
+                            const SizedBox(width: 6),
+                            Flexible(
+                              flex: 2,
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: Wrap(
+                                  spacing: 4,
+                                  alignment: WrapAlignment.end,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      timeStr,
+                                      style: previewStyle.copyWith(
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                    if (sentByMe) _buildStatusTick(msg, isDark),
+                                  ],
+                                ),
+                              ),
                             ),
                           ],
                         ),
-                ),
+                        if (!isCombineTab) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            subject,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: previewStyle.copyWith(
+                              color: colors.text,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                        if (isCombineTab ||
+                            cleanBody.isNotEmpty ||
+                            !isRequestsTab) ...[
+                          SizedBox(height: isCombineTab ? 4 : 2),
+                          Row(
+                            children: [
+                              Expanded(
+                                flex: 2,
+                                child: Text(
+                                  isCombineTab && cleanBody.isEmpty
+                                      ? 'No text'
+                                      : cleanBody,
+                                  maxLines: isCombineTab ? 2 : 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: previewStyle,
+                                ),
+                              ),
+                              if (!isRequestsTab) ...[
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    child: Text(
+                                      sentByMe ? 'Sent' : 'Received',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: sentByMe
+                                            ? colors.accent
+                                            : colors.received,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  _buildMessageRowPopupMenu(
+                    msg: msg,
+                    isDark: isDark,
+                    contactEmail: contactEmail,
+                    displayName: contactName,
+                  ),
+                ],
               ),
-            );
-          },
+            ),
+          ),
         );
       },
     );
