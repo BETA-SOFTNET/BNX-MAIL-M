@@ -1880,81 +1880,6 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                 ),
               ),
               const Spacer(),
-              Tooltip(
-                message: 'Unstar message',
-                child: InkWell(
-                  onTap: () async {
-                    await ref
-                        .read(casboxMessagesProvider.notifier)
-                        .toggleStar(msg.id);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Removed from starred.'),
-                          duration: Duration(seconds: 2),
-                        ),
-                      );
-                    }
-                  },
-                  borderRadius: BorderRadius.circular(6),
-                  child: Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Icon(
-                      Icons.star_rounded,
-                      color: Color(0xFFF59E0B),
-                      size: 17,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              PopupMenuButton<String>(
-                icon: Icon(
-                  Icons.more_vert_rounded,
-                  size: 18,
-                  color: isDark ? Colors.white60 : const Color(0xFF64748B),
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                itemBuilder: (ctx) => [
-                  const PopupMenuItem<String>(
-                    value: 'unstar',
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.star_border_rounded,
-                          size: 16,
-                          color: Color(0xFFF59E0B),
-                        ),
-                        SizedBox(width: 8),
-                        Text('Unstar'),
-                      ],
-                    ),
-                  ),
-                ],
-                onSelected: (val) async {
-                  if (val == 'unstar') {
-                    await ref
-                        .read(casboxMessagesProvider.notifier)
-                        .toggleStar(msg.id);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Removed from starred.'),
-                          duration: Duration(seconds: 2),
-                        ),
-                      );
-                    }
-                  }
-                },
-              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -6421,19 +6346,6 @@ class _CasboxInteractiveWidgetState
           }
         } else if (val == 'edit_name') {
           _showEditContactNameDialog(rawHandle, displayName);
-        } else if (val == 'star' || val == 'unstar') {
-          final wasStarred = msg.isStarred;
-          await ref.read(casboxMessagesProvider.notifier).toggleStar(msg.id);
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  wasStarred ? 'Removed from starred' : 'Added to starred',
-                ),
-                duration: const Duration(seconds: 2),
-              ),
-            );
-          }
         } else if (val == 'archive') {
           await ref
               .read(casboxMessagesProvider.notifier)
@@ -6487,25 +6399,6 @@ class _CasboxInteractiveWidgetState
               ),
               const SizedBox(width: 10),
               const Text('Edit Name', style: TextStyle(fontSize: 13)),
-            ],
-          ),
-        ),
-        PopupMenuItem(
-          value: msg.isStarred ? 'unstar' : 'star',
-          child: Row(
-            children: [
-              Icon(
-                msg.isStarred ? Icons.star_rounded : Icons.star_border_rounded,
-                size: 16,
-                color: msg.isStarred
-                    ? const Color(0xFFF59E0B)
-                    : (isDark ? Colors.white70 : const Color(0xFF64748B)),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                msg.isStarred ? 'Unstar' : 'Star',
-                style: const TextStyle(fontSize: 13),
-              ),
             ],
           ),
         ),
@@ -6917,45 +6810,6 @@ class _CasboxInteractiveWidgetState
                                 ],
                               ),
                             ),
-                            Tooltip(
-                              message: msg.isStarred ? 'Unstar' : 'Star',
-                              child: InkWell(
-                                onTap: () async {
-                                  final wasStarred = msg.isStarred;
-                                  await ref
-                                      .read(casboxMessagesProvider.notifier)
-                                      .toggleStar(msg.id);
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          wasStarred
-                                              ? 'Removed from starred'
-                                              : 'Added to starred',
-                                        ),
-                                        duration: const Duration(seconds: 2),
-                                      ),
-                                    );
-                                  }
-                                },
-                                borderRadius: BorderRadius.circular(6),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(2.0),
-                                  child: Icon(
-                                    msg.isStarred
-                                        ? Icons.star_rounded
-                                        : Icons.star_border_rounded,
-                                    size: 16,
-                                    color: msg.isStarred
-                                        ? const Color(0xFFF59E0B)
-                                        : (isDark
-                                              ? Colors.white38
-                                              : const Color(0xFF94A3B8)),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 2),
                             _buildMessageRowPopupMenu(
                               msg: msg,
                               isDark: isDark,
@@ -7139,45 +6993,6 @@ class _CasboxInteractiveWidgetState
                               _buildStatusTick(msg, isDark),
                             ],
                             const SizedBox(width: 10),
-                            Tooltip(
-                              message: msg.isStarred ? 'Unstar' : 'Star',
-                              child: InkWell(
-                                onTap: () async {
-                                  final wasStarred = msg.isStarred;
-                                  await ref
-                                      .read(casboxMessagesProvider.notifier)
-                                      .toggleStar(msg.id);
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          wasStarred
-                                              ? 'Removed from starred'
-                                              : 'Added to starred',
-                                        ),
-                                        duration: const Duration(seconds: 2),
-                                      ),
-                                    );
-                                  }
-                                },
-                                borderRadius: BorderRadius.circular(6),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(2.0),
-                                  child: Icon(
-                                    msg.isStarred
-                                        ? Icons.star_rounded
-                                        : Icons.star_border_rounded,
-                                    size: 16,
-                                    color: msg.isStarred
-                                        ? const Color(0xFFF59E0B)
-                                        : (isDark
-                                              ? Colors.white38
-                                              : const Color(0xFF94A3B8)),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 2),
                             _buildMessageRowPopupMenu(
                               msg: msg,
                               isDark: isDark,
@@ -7340,36 +7155,6 @@ class _CasboxInteractiveWidgetState
                 ),
               ),
               const Spacer(),
-              IconButton(
-                icon: Icon(
-                  selectedMsg.isStarred
-                      ? Icons.star_rounded
-                      : Icons.star_outline_rounded,
-                  size: 20,
-                  color: selectedMsg.isStarred
-                      ? const Color(0xFFF59E0B)
-                      : (isDark ? Colors.white70 : const Color(0xFF475569)),
-                ),
-                tooltip: selectedMsg.isStarred ? 'Unstar' : 'Star',
-                onPressed: () async {
-                  final wasStarred = selectedMsg.isStarred;
-                  await ref
-                      .read(casboxMessagesProvider.notifier)
-                      .toggleStar(selectedMsg.id);
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          wasStarred
-                              ? 'Conversation unstarred'
-                              : 'Conversation starred',
-                        ),
-                        duration: const Duration(seconds: 2),
-                      ),
-                    );
-                  }
-                },
-              ),
               IconButton(
                 icon: Icon(
                   isArchivedMsg
