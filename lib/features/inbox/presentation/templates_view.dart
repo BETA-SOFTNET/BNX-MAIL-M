@@ -7,6 +7,7 @@ import '../../../data/account_provider.dart';
 import '../../../data/app_state_provider.dart';
 import '../../../data/repositories/template_repository.dart';
 import '../../../core/theme/colors.dart';
+import '../../../core/widgets/compose_dialog.dart';
 
 class BNXTemplate {
   final String id;
@@ -1021,7 +1022,8 @@ class _TemplatesViewState extends ConsumerState<TemplatesView> {
   }) {
     final formKey = GlobalKey<FormState>();
     final subjectController = TextEditingController();
-    final bodyController = TextEditingController();
+    final bodyController = RichTextEditingController();
+    final bodyFocusNode = FocusNode();
     String? selectedCategory = 'Business';
     bool isSaving = false;
 
@@ -1256,17 +1258,10 @@ class _TemplatesViewState extends ConsumerState<TemplatesView> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // Rich Editor Toolbar
-                              _buildEditorToolbar(
-                                context,
-                                bodyController,
-                                isDark,
-                              ),
-                              Divider(height: 1, color: borderClr),
-
                               // Text Area
                               TextFormField(
                                 controller: bodyController,
+                                focusNode: bodyFocusNode,
                                 maxLines: 6,
                                 minLines: 4,
                                 validator: (val) {
@@ -1292,6 +1287,16 @@ class _TemplatesViewState extends ConsumerState<TemplatesView> {
                                   border: InputBorder.none,
                                   contentPadding: const EdgeInsets.all(12),
                                 ),
+                              ),
+                              Divider(height: 1, color: borderClr),
+
+                              // Compose Rich Editor Toolbar (below text area so selection menu doesn't block it)
+                              ComposeRichTextToolbar(
+                                controller: bodyController,
+                                focusNode: bodyFocusNode,
+                                isDark: isDark,
+                                roundedTop: false,
+                                roundedBottom: true,
                               ),
                             ],
                           ),
@@ -1334,7 +1339,9 @@ class _TemplatesViewState extends ConsumerState<TemplatesView> {
                                         final subjectText =
                                             subjectController.text.trim();
                                         final bodyText =
-                                            bodyController.text.trim();
+                                            bodyController.formats.isNotEmpty
+                                            ? bodyController.toHtml()
+                                            : bodyController.text.trim();
                                         final categoryText =
                                             selectedCategory ?? 'Personal';
 
@@ -1445,231 +1452,12 @@ class _TemplatesViewState extends ConsumerState<TemplatesView> {
           );
         },
       ),
-    );
-  }
-
-  // ── 7. RICH FORMATTING TOOLBAR ────────────────────────────────────────────
-  Widget _buildEditorToolbar(
-    BuildContext context,
-    TextEditingController controller,
-    bool isDark,
-  ) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Arial dropdown
-          _buildToolbarPill('Arial', isDark, () {}),
-          const SizedBox(width: 4),
-
-          // 12px dropdown
-          _buildToolbarPill('12px', isDark, () {}),
-          const SizedBox(width: 8),
-
-          // B (Bold)
-          _buildToolbarIcon(
-            icon: Icons.format_bold_rounded,
-            tooltip: 'Bold',
-            isDark: isDark,
-            onTap: () => _wrapSelection(controller, '**', '**'),
-          ),
-
-          // I (Italic)
-          _buildToolbarIcon(
-            icon: Icons.format_italic_rounded,
-            tooltip: 'Italic',
-            isDark: isDark,
-            onTap: () => _wrapSelection(controller, '*', '*'),
-          ),
-
-          // U (Underline)
-          _buildToolbarIcon(
-            icon: Icons.format_underlined_rounded,
-            tooltip: 'Underline',
-            isDark: isDark,
-            onTap: () => _wrapSelection(controller, '<u>', '</u>'),
-          ),
-
-          // S (Strikethrough)
-          _buildToolbarIcon(
-            icon: Icons.format_strikethrough_rounded,
-            tooltip: 'Strikethrough',
-            isDark: isDark,
-            onTap: () => _wrapSelection(controller, '~~', '~~'),
-          ),
-          const SizedBox(width: 4),
-
-          // Text Color (A)
-          _buildToolbarIcon(
-            icon: Icons.format_color_text_rounded,
-            tooltip: 'Text Color',
-            isDark: isDark,
-            onTap: () {},
-          ),
-
-          // Highlight / Background Color
-          _buildToolbarIcon(
-            icon: Icons.format_color_fill_rounded,
-            tooltip: 'Background Color',
-            isDark: isDark,
-            onTap: () {},
-          ),
-          const SizedBox(width: 4),
-
-          // Alignment
-          _buildToolbarIcon(
-            icon: Icons.format_align_left_rounded,
-            tooltip: 'Align',
-            isDark: isDark,
-            onTap: () {},
-          ),
-
-          // Bullets List
-          _buildToolbarIcon(
-            icon: Icons.format_list_bulleted_rounded,
-            tooltip: 'Bullet List',
-            isDark: isDark,
-            onTap: () => _insertTextAtCursor(controller, '\n• '),
-          ),
-
-          // Numbers List
-          _buildToolbarIcon(
-            icon: Icons.format_list_numbered_rounded,
-            tooltip: 'Numbered List',
-            isDark: isDark,
-            onTap: () => _insertTextAtCursor(controller, '\n1. '),
-          ),
-          const SizedBox(width: 4),
-
-          // Link
-          _buildToolbarIcon(
-            icon: Icons.link_rounded,
-            tooltip: 'Insert Link',
-            isDark: isDark,
-            onTap: () => _wrapSelection(controller, '[', '](https://)'),
-          ),
-
-          // Image
-          _buildToolbarIcon(
-            icon: Icons.image_outlined,
-            tooltip: 'Insert Image',
-            isDark: isDark,
-            onTap: () => _insertTextAtCursor(controller, '[Image]'),
-          ),
-
-          // Clear Formatting (Tx)
-          _buildToolbarIcon(
-            icon: Icons.format_clear_rounded,
-            tooltip: 'Clear Formatting',
-            isDark: isDark,
-            onTap: () {
-              final clean = controller.text
-                  .replaceAll('**', '')
-                  .replaceAll('*', '')
-                  .replaceAll('~~', '')
-                  .replaceAll('<u>', '')
-                  .replaceAll('</u>', '');
-              controller.text = clean;
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildToolbarPill(String label, bool isDark, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white70 : const Color(0xFF334155),
-              ),
-            ),
-            const SizedBox(width: 2),
-            Icon(
-              Icons.keyboard_arrow_down_rounded,
-              size: 13,
-              color: isDark ? Colors.white54 : const Color(0xFF64748B),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildToolbarIcon({
-    required IconData icon,
-    required String tooltip,
-    required bool isDark,
-    required VoidCallback onTap,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(5),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-          child: Icon(
-            icon,
-            size: 16,
-            color: isDark ? Colors.white70 : const Color(0xFF475569),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _wrapSelection(
-    TextEditingController controller,
-    String prefix,
-    String suffix,
-  ) {
-    final text = controller.text;
-    final selection = controller.selection;
-    if (!selection.isValid || selection.isCollapsed) {
-      final cursor = selection.isValid ? selection.start : text.length;
-      final newText = text.replaceRange(cursor, cursor, '$prefix$suffix');
-      controller.value = TextEditingValue(
-        text: newText,
-        selection: TextSelection.collapsed(offset: cursor + prefix.length),
-      );
-    } else {
-      final selectedText = text.substring(selection.start, selection.end);
-      final newText = text.replaceRange(
-        selection.start,
-        selection.end,
-        '$prefix$selectedText$suffix',
-      );
-      controller.value = TextEditingValue(
-        text: newText,
-        selection: TextSelection(
-          baseOffset: selection.start + prefix.length,
-          extentOffset: selection.end + prefix.length,
-        ),
-      );
-    }
-  }
-
-  void _insertTextAtCursor(TextEditingController controller, String insert) {
-    final text = controller.text;
-    final selection = controller.selection;
-    final cursor = selection.isValid ? selection.start : text.length;
-    final newText = text.replaceRange(cursor, cursor, insert);
-    controller.value = TextEditingValue(
-      text: newText,
-      selection: TextSelection.collapsed(offset: cursor + insert.length),
-    );
+    ).then((_) {
+      Future.delayed(const Duration(milliseconds: 300), () {
+        subjectController.dispose();
+        bodyController.dispose();
+        bodyFocusNode.dispose();
+      });
+    });
   }
 }

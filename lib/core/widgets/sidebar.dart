@@ -13,7 +13,6 @@ import '../../data/all_inboxes_provider.dart';
 import '../../data/account_provider.dart';
 import '../../data/storage_provider.dart';
 import '../../data/repositories/storage_repository.dart';
-import '../../data/repositories/mail_repository.dart';
 import '../../models/email_model.dart';
 import '../../models/label_model.dart';
 import '../../data/colab_provider.dart';
@@ -43,13 +42,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
     }
   }
 
-  // Master list of all available tools
+  // Master list of all available Bit-Tool utilities for mobile sidebar
   final List<Map<String, dynamic>> _allTools = [
-    {
-      'icon': Icons.apps_rounded,
-      'label': 'Beta Connected Apps',
-      'color': Color(0xFF195BAC),
-    },
     {
       'icon': Icons.calendar_today_rounded,
       'label': 'Calendar',
@@ -59,6 +53,11 @@ class _SidebarState extends ConsumerState<Sidebar> {
       'icon': Icons.calculate_rounded,
       'label': 'Calculator',
       'color': Color(0xFF27AE60),
+    },
+    {
+      'icon': Icons.people_alt_rounded,
+      'label': 'Contacts',
+      'color': Color(0xFF2F80ED),
     },
     {
       'icon': Icons.note_alt_rounded,
@@ -71,9 +70,9 @@ class _SidebarState extends ConsumerState<Sidebar> {
       'color': Color(0xFF2F80ED),
     },
     {
-      'icon': Icons.people_alt_rounded,
-      'label': 'Contacts',
-      'color': Color(0xFF2F80ED),
+      'icon': Icons.notifications_none_rounded,
+      'label': 'Notifications',
+      'color': Color(0xFF195BAC),
     },
   ];
 
@@ -94,113 +93,122 @@ class _SidebarState extends ConsumerState<Sidebar> {
     final activeAccount = ref.watch(activeAccountProvider);
 
     bool isSentEmail(EmailModel email) => email.isSentFrom(activeAccount.email);
+    bool isCasboxMsg(EmailModel email) =>
+        email.labels.any((l) => l.toLowerCase() == 'casbox');
+    bool isNotTrashed(EmailModel email) =>
+        !email.isTrash && !email.memberOfFolders.contains('Trash');
 
-    // Helper counts (prefer live serverFolderCounts when available, fallback to local state)
+    // Compute exact sidebar counts using the same predicates as EmailListScreen
     final allInboxesState = ref.watch(allInboxesProvider);
-    final int primaryLocalCount = emails
+    final int primaryCount = emails
         .where(
           (e) =>
-              e.memberOfFolders.contains('Inbox') &&
-              !e.memberOfFolders.contains('Trash') &&
-              !isSentEmail(e),
+              e.isInInboxCategory('Primary', activeAccount.email) &&
+              !isCasboxMsg(e),
         )
         .length;
-    final int primaryCount =
-        MailRepository.serverFolderCounts['Inbox'] ?? primaryLocalCount;
     final int allInboxesLocalCount = emails
         .where(
           (e) =>
-              !e.isTrash &&
-              !e.memberOfFolders.contains('Trash') &&
-              !isSentEmail(e),
+              isNotTrashed(e) &&
+              !e.isDraft &&
+              !e.isArchive &&
+              !e.isSpam &&
+              !e.isSnoozed &&
+              !e.isScheduled &&
+              !e.memberOfFolders.contains('Draft') &&
+              !e.memberOfFolders.contains('Archive') &&
+              !e.memberOfFolders.contains('Spam') &&
+              !e.memberOfFolders.contains('Snoozed') &&
+              !e.memberOfFolders.contains('Scheduled') &&
+              !isSentEmail(e) &&
+              !isCasboxMsg(e),
         )
         .length;
     final int allInboxesCount = allInboxesState.hasLoadedOnce
         ? allInboxesState.emails
-            .where((e) => !e.isTrash && !e.isDraft && !e.isArchive && !e.isSpam)
-            .length
+              .where(
+                (e) =>
+                    !e.isTrash &&
+                    !e.isDraft &&
+                    !e.isArchive &&
+                    !e.isSpam &&
+                    !isCasboxMsg(e),
+              )
+              .length
         : allInboxesLocalCount;
-    final int sentCount = emails.where(isSentEmail).length;
-    final int draftLocalCount = emails
+    final int sentCount = emails
+        .where((e) => isSentEmail(e) && !isCasboxMsg(e))
+        .length;
+    final int draftCount = emails
         .where(
           (e) =>
-              (e.isDraft || e.memberOfFolders.contains('Draft')) && !e.isTrash,
+              (e.isDraft || e.memberOfFolders.contains('Draft')) &&
+              !e.isScheduled &&
+              !e.memberOfFolders.contains('Scheduled') &&
+              isNotTrashed(e) &&
+              !isCasboxMsg(e),
         )
         .length;
-    final int draftCount =
-        MailRepository.serverFolderCounts['Draft'] ?? draftLocalCount;
-    final int archiveLocalCount = emails
+    final int archiveCount = emails
         .where(
           (e) =>
               (e.isArchive || e.memberOfFolders.contains('Archive')) &&
-              !e.isTrash &&
-              !e.memberOfFolders.contains('Trash'),
+              isNotTrashed(e) &&
+              !isCasboxMsg(e),
         )
         .length;
-    final int archiveCount =
-        MailRepository.serverFolderCounts['Archive'] ?? archiveLocalCount;
-    final int localStarredCount = emails
+    final int starredCount = emails
         .where(
           (e) =>
               (e.isStarred || e.memberOfFolders.contains('Starred')) &&
-              !e.isTrash,
+              isNotTrashed(e),
         )
         .length;
-    final int starredCount =
-        MailRepository.serverFolderCounts['Starred'] ?? localStarredCount;
-    final int spamLocalCount = emails
-        .where((e) => e.memberOfFolders.contains('Spam') && !e.isTrash)
+    final int spamCount = emails
+        .where(
+          (e) =>
+              (e.isSpam || e.memberOfFolders.contains('Spam')) &&
+              isNotTrashed(e) &&
+              !isCasboxMsg(e),
+        )
         .length;
-    final int spamCount =
-        MailRepository.serverFolderCounts['Spam'] ?? spamLocalCount;
-    final int trashLocalCount = emails
-        .where((e) => e.memberOfFolders.contains('Trash') || e.isTrash)
-        .length;
-    final int trashCount =
-        MailRepository.serverFolderCounts['Trash'] ?? trashLocalCount;
-    final int snoozedLocalCount = emails
+    final int trashCount = emails.where((e) => !isNotTrashed(e)).length;
+    final int snoozedCount = emails
         .where(
           (e) =>
               (e.isSnoozed || e.memberOfFolders.contains('Snoozed')) &&
-              !e.isTrash,
+              isNotTrashed(e) &&
+              !isCasboxMsg(e),
         )
         .length;
-    final int snoozedCount =
-        MailRepository.serverFolderCounts['Snoozed'] ?? snoozedLocalCount;
-    final int scheduledLocalCount = emails
+    final int scheduledCount = emails
         .where(
           (e) =>
               (e.isScheduled || e.memberOfFolders.contains('Scheduled')) &&
-              !e.isTrash,
+              isNotTrashed(e) &&
+              !isCasboxMsg(e),
         )
         .length;
-    final int scheduledCount =
-        MailRepository.serverFolderCounts['Scheduled'] ?? scheduledLocalCount;
     final int unreadCount = emails
         .where(
           (e) =>
               !e.isRead &&
-              !e.isTrash &&
-              !e.memberOfFolders.contains('Trash') &&
-              !e.isSpam &&
-              !e.isDraft,
+              !e.isSnoozed &&
+              !e.memberOfFolders.contains('Snoozed') &&
+              isNotTrashed(e) &&
+              !isCasboxMsg(e),
         )
         .length;
-    final int allMailCount = emails
-        .where(
-          (e) =>
-              !e.isTrash &&
-              !e.memberOfFolders.contains('Trash') &&
-              !e.isSpam &&
-              !e.memberOfFolders.contains('Spam'),
-        )
-        .length;
+    final int allMailCount = emails.where((e) => !e.isTrash).length;
     final int outboxCount = emails
-        .where((e) => e.memberOfFolders.contains('Outbox') && !e.isTrash)
+        .where((e) => e.isScheduled && !e.isTrash && !isCasboxMsg(e))
         .length;
     int categoryCount(String category) => emails
         .where(
-          (email) => email.isInInboxCategory(category, activeAccount.email),
+          (email) =>
+              email.isInInboxCategory(category, activeAccount.email) &&
+              !isCasboxMsg(email),
         )
         .length;
     final int promotionsCount = categoryCount('Promotions');
@@ -208,7 +216,9 @@ class _SidebarState extends ConsumerState<Sidebar> {
     final int updatesCount = categoryCount('Updates');
     final jobKeywords = activeAccount.getKeywords();
     final int jobMailsCount = emails
-        .where((email) => email.matchesJobMail(jobKeywords))
+        .where(
+          (email) => email.matchesJobMail(jobKeywords) && !isCasboxMsg(email),
+        )
         .length;
     final double screenWidth = MediaQuery.of(context).size.width;
     final bool isMobile = screenWidth < 600;
@@ -2143,8 +2153,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
       case 'Notes':
         content = SidebarNotesWidget(isDark: isDark);
         break;
-      case 'Beta Connected Apps':
-        content = SidebarConnectedAppsWidget(isDark: isDark);
+      case 'Notifications':
+        content = SidebarNotificationsWidget(isDark: isDark);
         break;
       default:
         content = const SizedBox.shrink();
@@ -3320,6 +3330,16 @@ class _SidebarNotesWidgetState extends ConsumerState<SidebarNotesWidget> {
   bool _showAddForm = false;
 
   @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(bitToolNotesProvider.notifier).loadNotes();
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _titleCtrl.dispose();
     _contentCtrl.dispose();
@@ -3489,46 +3509,143 @@ class _SidebarNotesWidgetState extends ConsumerState<SidebarNotesWidget> {
   }
 }
 
-class SidebarConnectedAppsWidget extends ConsumerWidget {
+class SidebarNotificationsWidget extends ConsumerStatefulWidget {
   final bool isDark;
-  const SidebarConnectedAppsWidget({super.key, required this.isDark});
+  const SidebarNotificationsWidget({super.key, required this.isDark});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final navCallback = ref.watch(bitToolNavigationCallbackProvider);
-    final apps = [
-      {'name': 'BNX Mail', 'target': 'mail', 'icon': Icons.mail_rounded},
-      {'name': 'Casbox', 'target': 'casbox', 'icon': Icons.chat_bubble_rounded},
-      {
-        'name': 'Analytics',
-        'target': 'analytics',
-        'icon': Icons.analytics_rounded,
-      },
-      {'name': 'Storage', 'target': 'storage', 'icon': Icons.cloud_rounded},
-    ];
+  ConsumerState<SidebarNotificationsWidget> createState() =>
+      _SidebarNotificationsWidgetState();
+}
+
+class _SidebarNotificationsWidgetState
+    extends ConsumerState<SidebarNotificationsWidget> {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(bitToolNotificationsProvider.notifier).loadNotifications();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final notifState = ref.watch(bitToolNotificationsProvider);
+    final items = notifState.notifications;
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
-      children: apps.map((app) {
-        return ListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(
-            app['icon'] as IconData,
-            size: 18,
-            color: isDark ? Colors.white70 : const Color(0xFF195BAC),
+      children: [
+        if (items.isNotEmpty)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => ref
+                  .read(bitToolNotificationsProvider.notifier)
+                  .markAllAsRead(),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text(
+                'Mark all read',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+              ),
+            ),
           ),
-          title: Text(
-            app['name'] as String,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        const SizedBox(height: 6),
+        if (notifState.isLoading && items.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          )
+        else if (items.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'No notifications',
+              style: TextStyle(
+                fontSize: 12,
+                color: widget.isDark ? Colors.white54 : Colors.grey.shade600,
+              ),
+            ),
+          )
+        else
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 200),
+            child: ListView.separated(
+              padding: EdgeInsets.zero,
+              shrinkWrap: true,
+              itemCount: items.length,
+              separatorBuilder: (_, _) => const Divider(height: 10),
+              itemBuilder: (context, idx) {
+                final item = items[idx];
+                return InkWell(
+                  onTap: () {
+                    if (!item.isRead) {
+                      ref
+                          .read(bitToolNotificationsProvider.notifier)
+                          .markAsRead(item.id);
+                    }
+                  },
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: item.isRead
+                                ? Colors.transparent
+                                : const Color(0xFF195BAC),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.title.isEmpty ? 'Notification' : item.title,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: item.isRead
+                                    ? FontWeight.w500
+                                    : FontWeight.bold,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            if (item.message.isNotEmpty)
+                              Text(
+                                item.message,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: widget.isDark
+                                      ? Colors.white70
+                                      : Colors.grey.shade700,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
-          onTap: () {
-            if (navCallback != null) {
-              navCallback(app['target'] as String);
-            }
-          },
-        );
-      }).toList(),
+      ],
     );
   }
 }

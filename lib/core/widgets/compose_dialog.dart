@@ -5334,3 +5334,515 @@ class _TemplatesPickerDialogState
     );
   }
 }
+
+/// Reusable rich-text formatting toolbar matching ComposeDialog's toolbar.
+class ComposeRichTextToolbar extends StatefulWidget {
+  final RichTextEditingController controller;
+  final FocusNode focusNode;
+  final bool isDark;
+  final bool roundedTop;
+  final bool roundedBottom;
+
+  const ComposeRichTextToolbar({
+    super.key,
+    required this.controller,
+    required this.focusNode,
+    required this.isDark,
+    this.roundedTop = true,
+    this.roundedBottom = false,
+  });
+
+  @override
+  State<ComposeRichTextToolbar> createState() => _ComposeRichTextToolbarState();
+}
+
+class _ComposeRichTextToolbarState extends State<ComposeRichTextToolbar> {
+  String _style = 'Normal';
+  TextSelection? _savedSelection;
+
+  @override
+  void initState() {
+    super.initState();
+    _style = widget.controller.activeTextSize;
+    widget.controller.addListener(_onControllerChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant ComposeRichTextToolbar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      widget.controller.addListener(_onControllerChanged);
+      _style = widget.controller.activeTextSize;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    final sel = widget.controller.selection;
+    if (sel.isValid && !sel.isCollapsed) {
+      _savedSelection = sel;
+    }
+    if (mounted) setState(() {});
+  }
+
+  bool _isFormatActive(String formatType) {
+    final ctrl = widget.controller;
+    final sel = (ctrl.selection.isValid && !ctrl.selection.isCollapsed)
+        ? ctrl.selection
+        : _savedSelection;
+    if (sel != null &&
+        sel.isValid &&
+        !sel.isCollapsed &&
+        sel.end <= ctrl.text.length) {
+      return ctrl.isRangeFormatted(sel.start, sel.end, formatType);
+    }
+    if (formatType == 'quote' && ctrl.selection.isValid) {
+      return ctrl.activeTypingFormats.contains('quote') ||
+          ctrl.isPosInQuote(ctrl.selection.baseOffset);
+    }
+    return ctrl.activeTypingFormats.contains(formatType);
+  }
+
+  void _applyTextSize(String sizeLabel) {
+    final ctrl = widget.controller;
+    final text = ctrl.text;
+    TextSelection? sel;
+    if (ctrl.selection.isValid && !ctrl.selection.isCollapsed) {
+      sel = ctrl.selection;
+    } else if (_savedSelection != null &&
+        _savedSelection!.isValid &&
+        !_savedSelection!.isCollapsed &&
+        _savedSelection!.end <= text.length) {
+      sel = _savedSelection;
+    }
+
+    setState(() {
+      _style = sizeLabel;
+      ctrl.activeTextSize = sizeLabel;
+    });
+
+    if (sel != null) {
+      final start = sel.start;
+      final end = sel.end;
+      ctrl.removeFormat(start, end, 'size_small');
+      ctrl.removeFormat(start, end, 'size_big');
+      if (sizeLabel == 'Small') {
+        ctrl.addFormat(start, end, 'size_small');
+      } else if (sizeLabel == 'Big') {
+        ctrl.addFormat(start, end, 'size_big');
+      }
+      widget.focusNode.requestFocus();
+      ctrl.selection = TextSelection(baseOffset: start, extentOffset: end);
+    } else {
+      widget.focusNode.requestFocus();
+    }
+  }
+
+  void _applyFormat(String formatType) {
+    final ctrl = widget.controller;
+    final text = ctrl.text;
+    TextSelection? sel;
+    if (ctrl.selection.isValid && !ctrl.selection.isCollapsed) {
+      sel = ctrl.selection;
+    } else if (_savedSelection != null &&
+        _savedSelection!.isValid &&
+        !_savedSelection!.isCollapsed &&
+        _savedSelection!.end <= text.length) {
+      sel = _savedSelection;
+    }
+
+    if (sel == null) {
+      setState(() {
+        if (ctrl.activeTypingFormats.contains(formatType)) {
+          ctrl.activeTypingFormats.remove(formatType);
+        } else {
+          ctrl.activeTypingFormats.add(formatType);
+        }
+      });
+      widget.focusNode.requestFocus();
+      return;
+    }
+
+    final start = sel.start;
+    final end = sel.end;
+    setState(() {
+      if (ctrl.isRangeFormatted(start, end, formatType)) {
+        ctrl.removeFormat(start, end, formatType);
+      } else {
+        ctrl.addFormat(start, end, formatType);
+      }
+    });
+    _savedSelection = sel;
+    widget.focusNode.requestFocus();
+    ctrl.selection = TextSelection(baseOffset: start, extentOffset: end);
+  }
+
+  void _modifyLines(String Function(int index, String line) modifier) {
+    final ctrl = widget.controller;
+    final text = ctrl.text;
+    final selection = ctrl.selection;
+
+    final int start = selection.isValid && selection.start >= 0
+        ? selection.start
+        : text.length;
+    final int end = selection.isValid && selection.end >= 0
+        ? selection.end
+        : text.length;
+
+    int lineStart = start;
+    while (lineStart > 0 && text[lineStart - 1] != '\n') {
+      lineStart--;
+    }
+    int lineEnd = end;
+    while (lineEnd < text.length && text[lineEnd] != '\n') {
+      lineEnd++;
+    }
+
+    final lines = text.substring(lineStart, lineEnd).split('\n');
+    final newLines = <String>[];
+    for (int i = 0; i < lines.length; i++) {
+      newLines.add(modifier(i, lines[i]));
+    }
+    final replaced = newLines.join('\n');
+    final newText = text.replaceRange(lineStart, lineEnd, replaced);
+
+    ctrl.value = ctrl.value.copyWith(
+      text: newText,
+      selection: TextSelection(
+        baseOffset: lineStart,
+        extentOffset: lineStart + replaced.length,
+      ),
+    );
+    widget.focusNode.requestFocus();
+  }
+
+  void _toggleQuote() {
+    final ctrl = widget.controller;
+    final text = ctrl.text;
+    TextSelection? sel;
+    if (ctrl.selection.isValid && !ctrl.selection.isCollapsed) {
+      sel = ctrl.selection;
+    } else if (_savedSelection != null &&
+        _savedSelection!.isValid &&
+        !_savedSelection!.isCollapsed &&
+        _savedSelection!.end <= text.length) {
+      sel = _savedSelection;
+    }
+
+    if (sel != null) {
+      final start = sel.start;
+      final end = sel.end;
+      final selectedText = text.substring(start, end);
+      final isWrapped = selectedText.length >= 2 &&
+          ((selectedText.startsWith('"') && selectedText.endsWith('"')) ||
+              (selectedText.startsWith('“') && selectedText.endsWith('”')));
+      final replacement = isWrapped
+          ? selectedText.substring(1, selectedText.length - 1)
+          : '"$selectedText"';
+      final newText = text.replaceRange(start, end, replacement);
+      ctrl.value = ctrl.value.copyWith(
+        text: newText,
+        selection: TextSelection.collapsed(offset: start + replacement.length),
+      );
+      _savedSelection = null;
+      widget.focusNode.requestFocus();
+      return;
+    }
+
+    final int pos = ctrl.selection.isValid
+        ? ctrl.selection.baseOffset.clamp(0, text.length)
+        : text.length;
+    final newText = text.replaceRange(pos, pos, '""');
+    ctrl.value = ctrl.value.copyWith(
+      text: newText,
+      selection: TextSelection.collapsed(offset: pos + 1),
+    );
+    _savedSelection = null;
+    widget.focusNode.requestFocus();
+  }
+
+  void _toggleNumbered() {
+    _modifyLines((i, line) {
+      final numberedRe = RegExp(r'^\d+\.\s');
+      if (numberedRe.hasMatch(line)) {
+        return line.replaceFirst(numberedRe, '');
+      }
+      return '${i + 1}. $line';
+    });
+  }
+
+  void _toggleBullet() {
+    _modifyLines((i, line) {
+      if (line.startsWith('• ')) return line.substring(2);
+      return '• $line';
+    });
+  }
+
+  void _indentIncrease() => _modifyLines((i, line) => '    $line');
+
+  void _indentDecrease() {
+    _modifyLines((i, line) {
+      if (line.startsWith('    ')) return line.substring(4);
+      if (line.startsWith('   ')) return line.substring(3);
+      if (line.startsWith('  ')) return line.substring(2);
+      if (line.startsWith(' ')) return line.substring(1);
+      return line;
+    });
+  }
+
+  Future<void> _insertLink() async {
+    final result = await showDialog<String>(
+      context: context,
+      builder: (_) => const _InsertLinkDialog(),
+    );
+    if (result == null || result.isEmpty || !mounted) return;
+
+    final ctrl = widget.controller;
+    final sel = ctrl.selection;
+    final pos = sel.isValid
+        ? sel.start.clamp(0, ctrl.text.length)
+        : ctrl.text.length;
+    final end = sel.isValid ? sel.end.clamp(pos, ctrl.text.length) : pos;
+    final newText = ctrl.text.replaceRange(pos, end, result);
+    ctrl.value = ctrl.value.copyWith(
+      text: newText,
+      selection: TextSelection.collapsed(offset: pos + result.length),
+    );
+    widget.focusNode.requestFocus();
+  }
+
+  Widget _fmtBtn(IconData ic, bool active, VoidCallback fn, String tip) {
+    return Tooltip(
+      message: tip,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: fn,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          width: 34,
+          height: 34,
+          margin: const EdgeInsets.symmetric(horizontal: 1),
+          decoration: active
+              ? BoxDecoration(
+                  color: const Color(0xFF195BAC).withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: const Color(0xFF195BAC).withValues(alpha: 0.3),
+                  ),
+                )
+              : null,
+          child: Icon(
+            ic,
+            size: 18,
+            color: active
+                ? const Color(0xFF195BAC)
+                : (widget.isDark ? Colors.white60 : Colors.black54),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _vDiv() => Container(
+    width: 1,
+    height: 20,
+    margin: const EdgeInsets.symmetric(horizontal: 4),
+    color: widget.isDark ? Colors.white12 : Colors.grey.shade300,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = widget.isDark
+        ? const Color(0xFF1A2435)
+        : const Color(0xFFF8FAFC);
+    return Container(
+      height: 44,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: widget.roundedBottom
+            ? const BorderRadius.vertical(bottom: Radius.circular(9))
+            : (widget.roundedTop
+                  ? const BorderRadius.vertical(top: Radius.circular(9))
+                  : BorderRadius.zero),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Row(
+          children: [
+            PopupMenuButton<String>(
+              initialValue: _style,
+              onSelected: _applyTextSize,
+              tooltip: 'Text size',
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              itemBuilder: (_) => ['Small', 'Normal', 'Big'].map((s) {
+                final selected = _style == s;
+                return PopupMenuItem(
+                  value: s,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        s,
+                        style: TextStyle(
+                          fontSize: s == 'Small' ? 12 : (s == 'Big' ? 16 : 14),
+                          fontWeight: selected
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                          color: selected ? const Color(0xFF195BAC) : null,
+                        ),
+                      ),
+                      if (selected)
+                        const Icon(
+                          Icons.check_rounded,
+                          size: 16,
+                          color: Color(0xFF195BAC),
+                        ),
+                    ],
+                  ),
+                );
+              }).toList(),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _style,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: widget.isDark ? Colors.white70 : Colors.black87,
+                      ),
+                    ),
+                    Icon(
+                      Icons.unfold_more_rounded,
+                      size: 14,
+                      color: widget.isDark ? Colors.white54 : Colors.black54,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            _vDiv(),
+            _fmtBtn(
+              Icons.format_bold_rounded,
+              _isFormatActive('bold'),
+              () => _applyFormat('bold'),
+              'Bold',
+            ),
+            _fmtBtn(
+              Icons.format_italic_rounded,
+              _isFormatActive('italic'),
+              () => _applyFormat('italic'),
+              'Italic',
+            ),
+            _fmtBtn(
+              Icons.format_underlined_rounded,
+              _isFormatActive('underline'),
+              () => _applyFormat('underline'),
+              'Underline',
+            ),
+            _fmtBtn(
+              Icons.format_strikethrough_rounded,
+              _isFormatActive('strike'),
+              () => _applyFormat('strike'),
+              'Strike',
+            ),
+            _fmtBtn(
+              Icons.format_quote_rounded,
+              false,
+              _toggleQuote,
+              'Quote',
+            ),
+            _vDiv(),
+            _fmtBtn(
+              Icons.format_list_numbered_rounded,
+              false,
+              _toggleNumbered,
+              'Numbered',
+            ),
+            _fmtBtn(
+              Icons.format_list_bulleted_rounded,
+              false,
+              _toggleBullet,
+              'Bullets',
+            ),
+            _fmtBtn(
+              Icons.format_indent_increase_rounded,
+              false,
+              _indentIncrease,
+              'Indent +',
+            ),
+            _fmtBtn(
+              Icons.format_indent_decrease_rounded,
+              false,
+              _indentDecrease,
+              'Indent -',
+            ),
+            _vDiv(),
+            _fmtBtn(Icons.link_rounded, false, _insertLink, 'Link'),
+            _fmtBtn(
+              Icons.format_clear_rounded,
+              false,
+              () {
+                widget.controller.clearAllFormats();
+                setState(() => _style = 'Normal');
+              },
+              'Clear',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InsertLinkDialog extends StatefulWidget {
+  const _InsertLinkDialog();
+
+  @override
+  State<_InsertLinkDialog> createState() => _InsertLinkDialogState();
+}
+
+class _InsertLinkDialogState extends State<_InsertLinkDialog> {
+  late final TextEditingController _urlCtrl = TextEditingController(
+    text: 'https://',
+  );
+
+  @override
+  void dispose() {
+    _urlCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Insert Link', style: TextStyle(fontSize: 16)),
+      content: TextField(
+        controller: _urlCtrl,
+        autofocus: true,
+        decoration: const InputDecoration(hintText: 'https://example.com'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _urlCtrl.text.trim()),
+          child: const Text('Insert'),
+        ),
+      ],
+    );
+  }
+}

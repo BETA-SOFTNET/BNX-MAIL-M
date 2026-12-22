@@ -512,13 +512,15 @@ class MailRepository {
     if (hasLocalFiles) {
       // 1. Create draft
       final body = <String, dynamic>{
-        ..._recipientPayload(to, cc, bcc),
+        'to': to,
         'subject': subject,
         'content': content,
         'body': content,
         'isHtml': isHtml,
         'attachments': const [],
       };
+      if (cc != null && cc.isNotEmpty) body['cc'] = cc;
+      if (bcc != null && bcc.isNotEmpty) body['bcc'] = bcc;
 
       final res = await ApiClient.post('/api/mail/drafts', body: body);
       final draftId =
@@ -565,11 +567,13 @@ class MailRepository {
     String? bcc,
   }) async {
     final body = <String, dynamic>{
-      ..._recipientPayload(to, cc, bcc),
+      'to': to,
       'subject': subject,
       'content': content,
       'body': content, // Send both body and content
     };
+    if (cc != null && cc.isNotEmpty) body['cc'] = cc;
+    if (bcc != null && bcc.isNotEmpty) body['bcc'] = bcc;
 
     await ApiClient.post('/api/mail/drafts', body: body);
   }
