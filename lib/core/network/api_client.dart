@@ -29,6 +29,7 @@ class ApiClient {
   }
 
   static const Duration _timeout = Duration(seconds: 15);
+  static final http.Client _client = http.Client();
 
   /// Debug-only logging so release builds do not spend CPU/string building on
   /// every request/response.
@@ -111,7 +112,7 @@ class ApiClient {
     // "rejected" token, so keep any registry entries intact.
     if (refresh == null || refresh.isEmpty) return false;
     try {
-      final r = await http
+      final r = await _client
           .post(
             Uri.parse('$_base/api/auth/refresh'),
             headers: {
@@ -249,9 +250,8 @@ class ApiClient {
   }) async {
     http.Response response;
     try {
-      final streamed = await multipartBuilder()
-          .then((r) => r.send())
-          .timeout(timeout);
+      final req = await multipartBuilder();
+      final streamed = await _client.send(req).timeout(timeout);
       response = await http.Response.fromStream(streamed);
     } on SocketException {
       ConnectivityService.instance.markOffline();
@@ -269,9 +269,8 @@ class ApiClient {
       final refreshed = await _tryRefresh();
       if (refreshed) {
         try {
-          final retryStreamed = await multipartBuilder()
-              .then((r) => r.send())
-              .timeout(timeout);
+          final retryReq = await multipartBuilder();
+          final retryStreamed = await _client.send(retryReq).timeout(timeout);
           response = await http.Response.fromStream(retryStreamed);
           _log(
             '[API RESPONSE RETRY] $method $uri | Status: ${response.statusCode}',
@@ -310,7 +309,7 @@ class ApiClient {
     final headers = await _headers(auth: true);
     http.Response response;
     try {
-      response = await http.get(uri, headers: headers).timeout(timeout);
+      response = await _client.get(uri, headers: headers).timeout(timeout);
     } on SocketException {
       ConnectivityService.instance.markOffline();
       throw const ApiException(
@@ -327,7 +326,7 @@ class ApiClient {
       if (refreshed) {
         final retryHeaders = await _headers(auth: true);
         try {
-          response = await http
+          response = await _client
               .get(uri, headers: retryHeaders)
               .timeout(timeout);
         } on SocketException {
@@ -387,7 +386,7 @@ class ApiClient {
 
     http.Response r;
     try {
-      r = await http.get(uri, headers: headers).timeout(_timeout);
+      r = await _client.get(uri, headers: headers).timeout(_timeout);
       ConnectivityService.instance.markOnline();
       _log(
         '[API RESPONSE] GET $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
@@ -410,7 +409,7 @@ class ApiClient {
       if (refreshed) {
         final retryHeaders = await _headers(auth: auth);
         try {
-          r = await http.get(uri, headers: retryHeaders).timeout(_timeout);
+          r = await _client.get(uri, headers: retryHeaders).timeout(_timeout);
           _log(
             '[API RESPONSE RETRY] GET $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
           );
@@ -452,7 +451,7 @@ class ApiClient {
 
     http.Response r;
     try {
-      r = await http
+      r = await _client
           .post(uri, headers: headers, body: json.encode(body ?? {}))
           .timeout(_timeout);
       ConnectivityService.instance.markOnline();
@@ -477,7 +476,7 @@ class ApiClient {
       if (refreshed) {
         final retryHeaders = await _headers(auth: auth);
         try {
-          r = await http
+          r = await _client
               .post(uri, headers: retryHeaders, body: json.encode(body ?? {}))
               .timeout(_timeout);
           _log(
@@ -520,7 +519,7 @@ class ApiClient {
 
     http.Response r;
     try {
-      r = await http
+      r = await _client
           .put(uri, headers: headers, body: json.encode(body ?? {}))
           .timeout(_timeout);
       ConnectivityService.instance.markOnline();
@@ -544,7 +543,7 @@ class ApiClient {
       final refreshed = await _tryRefresh();
       if (refreshed) {
         final retryHeaders = await _headers(auth: auth);
-        r = await http
+        r = await _client
             .put(uri, headers: retryHeaders, body: json.encode(body ?? {}))
             .timeout(_timeout);
         _log(
@@ -575,7 +574,7 @@ class ApiClient {
 
     http.Response r;
     try {
-      r = await http
+      r = await _client
           .patch(uri, headers: headers, body: json.encode(body ?? {}))
           .timeout(_timeout);
       ConnectivityService.instance.markOnline();
@@ -599,7 +598,7 @@ class ApiClient {
       final refreshed = await _tryRefresh();
       if (refreshed) {
         final retryHeaders = await _headers(auth: auth);
-        r = await http
+        r = await _client
             .patch(uri, headers: retryHeaders, body: json.encode(body ?? {}))
             .timeout(_timeout);
         _log(
@@ -630,7 +629,7 @@ class ApiClient {
 
     http.Response r;
     try {
-      r = await http.delete(uri, headers: headers).timeout(_timeout);
+      r = await _client.delete(uri, headers: headers).timeout(_timeout);
       ConnectivityService.instance.markOnline();
       _log(
         '[API RESPONSE] DELETE $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
@@ -652,7 +651,7 @@ class ApiClient {
       final refreshed = await _tryRefresh();
       if (refreshed) {
         final retryHeaders = await _headers(auth: auth);
-        r = await http.delete(uri, headers: retryHeaders).timeout(_timeout);
+        r = await _client.delete(uri, headers: retryHeaders).timeout(_timeout);
         _log(
           '[API RESPONSE RETRY] DELETE $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
         );

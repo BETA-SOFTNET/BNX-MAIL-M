@@ -358,20 +358,19 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           .toList();
     }
 
-    print(
-      '[STAGE 6: UI FILTERED] ActiveFolder: "$effectiveFolder" | SubTab: $currentTabIndex | Total State Emails: ${emails.length} | Rendered Count: ${filtered.length}',
-    );
-    // A populated store that renders nothing is legitimate after a folder move
-    // (the moved email now belongs to the destination folder). Log the reason
-    // explicitly so a real filter regression is never a silent empty screen.
-    if (emails.isNotEmpty && filtered.isEmpty) {
+    if (kDebugMode) {
       print(
-        '[STAGE 6: EMPTY RESULT EXPLAINED] Folder "$effectiveFolder" has 0 '
-        'matching emails from ${emails.length} loaded state emails. '
-        'Label: ${uiState.activeLabel ?? "none"} | '
-        'Search: "${uiState.searchQuery}" | '
-        'DateFilter: ${ref.read(emailDateFilterProvider).option.name}',
+        '[STAGE 6: UI FILTERED] ActiveFolder: "$effectiveFolder" | SubTab: $currentTabIndex | Total State Emails: ${emails.length} | Rendered Count: ${filtered.length}',
       );
+      if (emails.isNotEmpty && filtered.isEmpty) {
+        print(
+          '[STAGE 6: EMPTY RESULT EXPLAINED] Folder "$effectiveFolder" has 0 '
+          'matching emails from ${emails.length} loaded state emails. '
+          'Label: ${uiState.activeLabel ?? "none"} | '
+          'Search: "${uiState.searchQuery}" | '
+          'DateFilter: ${ref.read(emailDateFilterProvider).option.name}',
+        );
+      }
     }
 
     // 2. FILTER EMAILS BY SEARCH QUERY
@@ -552,9 +551,11 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
               : filtered.sublist(safeSliceStart, safeSliceEnd))
         : filtered;
 
-    print(
-      '[UI RENDER DIAGNOSTIC] Active Folder: $effectiveFolder | SubTab: $currentTabIndex | Total Provider State Emails: ${emails.length} | UI Filtered Rendered Count: ${filtered.length} | Page: $safePage/$totalPages (Showing $startItem-$endItem)',
-    );
+    if (kDebugMode) {
+      print(
+        '[UI RENDER DIAGNOSTIC] Active Folder: $effectiveFolder | SubTab: $currentTabIndex | Total Provider State Emails: ${emails.length} | UI Filtered Rendered Count: ${filtered.length} | Page: $safePage/$totalPages (Showing $startItem-$endItem)',
+      );
+    }
 
     void openEmailDetails(EmailModel email) {
       final detailMessages = [

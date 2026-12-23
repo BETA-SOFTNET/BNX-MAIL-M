@@ -58,21 +58,18 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       ref.read(authProvider.notifier).login();
       ref.read(appUiProvider.notifier).selectFolder('Inbox');
 
-      // 1. Immediately initiate primary Inbox and Casbox loads (cache-first,
-      //    then network) in parallel so Casbox does not wait behind staggered
-      //    secondary hydration.
+      // 1. Immediately hydrate Profile/Accounts, Inbox, and Casbox in parallel
+      //    so all 3 primary tabs are ready without waiting behind secondary syncs.
+      ref.read(accountsProvider.notifier).loadMailboxes();
       ref.read(emailProvider.notifier).initialLoad();
       final casboxNotifier = ref.read(casboxMessagesProvider.notifier);
       unawaited(casboxNotifier.hydrateFromCache());
       unawaited(casboxNotifier.fetchMessages());
 
-      // 2. Defer secondary data so it does not compete with the first Inbox
-      //    response on mobile networks. All loading still happens automatically.
-      //    These callbacks intentionally do not check `mounted`: this splash
-      //    widget is disposed as soon as we navigate, while `ref` stays alive
-      //    for the whole app via ProviderScope.
+      // 2. Defer heavy secondary data so it does not compete with Inbox/Casbox
+      //    on mobile connections.
       unawaited(Future<void>.delayed(
-        const Duration(milliseconds: 600),
+        const Duration(milliseconds: 1200),
         () => _loadSecondaryDataParallelly(email),
       ));
 
@@ -127,22 +124,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   void _loadSecondaryDataParallelly(String email) {
     Future.microtask(() async {
       try {
-        // Accounts & profile first (small responses used by the shell).
-        ref.read(accountsProvider.notifier).loadMailboxes();
-        if (email.isNotEmpty) {
-          unawaited(
-            UserRepository.getProfile(email: email).catchError((_) => null),
-          );
-        }
-
-        // Stagger heavier non-Inbox bundles so they do not saturate the mobile
-        // connection while the Inbox is still loading.
-        await Future<void>.delayed(const Duration(milliseconds: 150));
         ref.read(colabListProvider.notifier).loadGroups();
         ref.read(colabInvitationsProvider.notifier).loadInvitations();
 
-        await Future<void>.delayed(const Duration(milliseconds: 150));
-        // Casbox messages are already loading in parallel with the Inbox above.
+        await Future<void>.delayed(const Duration(milliseconds: 200));
         ref.read(casboxConnectionsProvider.notifier).fetchConnections();
         ref.read(casboxBlockedContactsProvider.notifier).fetchBlockedContacts();
         ref.read(casboxAliasesProvider.notifier).fetchAliases();

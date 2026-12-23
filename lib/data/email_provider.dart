@@ -179,9 +179,16 @@ class EmailNotifier extends StateNotifier<EmailState> {
       }
 
       unawaited(() async {
-        await hydrateWave(remainingFolders.sublist(0, 4));
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        await hydrateWave(remainingFolders.sublist(4));
+        // Give Casbox & Profile a short head start before hydrating secondary
+        // mail folders in small batches of 2 so mobile bandwidth isn't choked.
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        for (int i = 0; i < remainingFolders.length; i += 2) {
+          final end = (i + 2 <= remainingFolders.length)
+              ? i + 2
+              : remainingFolders.length;
+          await hydrateWave(remainingFolders.sublist(i, end));
+          await Future<void>.delayed(const Duration(milliseconds: 120));
+        }
         print('[FAST LOAD] All secondary folders hydrated successfully.');
       }());
 

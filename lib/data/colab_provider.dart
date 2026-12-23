@@ -1141,45 +1141,60 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
       final unstarredIdsFuture = TokenService.getUnstarredCasboxIds(userEmail);
 
       final fetched = await fetchedFuture;
-      final approvals = await approvalsFuture;
       final readIds = (await readIdsFuture).toSet();
       final archivedIds = await archivedIdsFuture;
       final unarchivedIds = await unarchivedIdsFuture;
       final starredIds = await starredIdsFuture;
       final unstarredIds = await unstarredIdsFuture;
       if (!mounted || revision != _accountRevision) return;
-      if (approvals != null) _serverApprovedSenders = approvals.toSet();
 
-      final candidates = <String, CasboxMessage>{
-        for (final message in state) message.id: message,
-        if (fetched.isEmpty)
-          for (final email in mailboxEmails ?? const <EmailModel>[])
-            if (email.labels.any((label) => label.toLowerCase() == 'casbox') ||
-                email.memberOfFolders.contains('Casbox'))
-              email.id: CasboxMessage.fromEmailModel(email),
-        for (final message in fetched) message.id: message,
-      };
-      final classified = await _classifyRequests(candidates.values, userEmail);
+      Future<void> publishClassified() async {
+        final candidates = <String, CasboxMessage>{
+          for (final message in state) message.id: message,
+          if (fetched.isEmpty)
+            for (final email in mailboxEmails ?? const <EmailModel>[])
+              if (email.labels.any((label) => label.toLowerCase() == 'casbox') ||
+                  email.memberOfFolders.contains('Casbox'))
+                email.id: CasboxMessage.fromEmailModel(email),
+          for (final message in fetched) message.id: message,
+        };
+        final classified = await _classifyRequests(candidates.values, userEmail);
+        if (!mounted || revision != _accountRevision) return;
+        state = classified.map((message) {
+          final id = message.id;
+          final isRead =
+              message.isRead || readIds.contains(id) || _readIds.contains(id);
+          final isArchived =
+              !_explicitlyUnarchivedIds.contains(id) &&
+              !unarchivedIds.contains(id) &&
+              (message.isArchived ||
+                  _explicitlyArchivedIds.contains(id) ||
+                  archivedIds.contains(id));
+          final isStarred =
+              !unstarredIds.contains(id) &&
+              (message.isStarred || starredIds.contains(id));
+          return message.copyWith(
+            isRead: isRead,
+            isArchived: isArchived,
+            isStarred: isStarred,
+          );
+        }).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      }
+
+      // Publish immediately as soon as /api/casbox arrives so the UI does not
+      // wait on /api/casbox/authorized-contacts before showing messages.
+      await publishClassified();
+      if (revision == _accountRevision) {
+        isLoading = false;
+        hasSyncedOnce = true;
+      }
+
+      final approvals = await approvalsFuture;
       if (!mounted || revision != _accountRevision) return;
-      state = classified.map((message) {
-        final id = message.id;
-        final isRead =
-            message.isRead || readIds.contains(id) || _readIds.contains(id);
-        final isArchived =
-            !_explicitlyUnarchivedIds.contains(id) &&
-            !unarchivedIds.contains(id) &&
-            (message.isArchived ||
-                _explicitlyArchivedIds.contains(id) ||
-                archivedIds.contains(id));
-        final isStarred =
-            !unstarredIds.contains(id) &&
-            (message.isStarred || starredIds.contains(id));
-        return message.copyWith(
-          isRead: isRead,
-          isArchived: isArchived,
-          isStarred: isStarred,
-        );
-      }).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      if (approvals != null) {
+        _serverApprovedSenders = approvals.toSet();
+        await publishClassified();
+      }
     } catch (_) {
       // Keep the last known state on transient network failures; never surface
       // an unhandled async exception from polling or startup hydration.
