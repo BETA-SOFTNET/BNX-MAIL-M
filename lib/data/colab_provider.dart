@@ -1101,11 +1101,17 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
       TokenService.getAcceptedCasboxIds(),
       TokenService.getRejectedCasboxIds(),
     ).wait;
-    final approvedSenders = {..._serverApprovedSenders, ...accepted};
+    final approvedSenders = <String>{..._serverApprovedSenders, ...accepted};
     final approvedIds = acceptedIds.toSet();
     final rejectedIds = rejected.toSet();
     String senderOf(CasboxMessage message) =>
         message.sender.trim().toLowerCase();
+    String handleOf(String emailOrHandle) {
+      final clean = emailOrHandle.trim().toLowerCase();
+      final at = clean.indexOf('@');
+      return at > 0 ? clean.substring(0, at) : clean;
+    }
+    final approvedHandles = approvedSenders.map(handleOf).toSet();
     for (final message in messages) {
       if (!message.isSentBy(userEmail) &&
           (const {
@@ -1113,7 +1119,9 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
                 'RESOLVED',
               }.contains(message.status.toUpperCase()) ||
               approvedIds.contains(message.id))) {
-        approvedSenders.add(senderOf(message));
+        final s = senderOf(message);
+        approvedSenders.add(s);
+        approvedHandles.add(handleOf(s));
       }
     }
     return messages
@@ -1126,7 +1134,10 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
         )
         .map((message) {
           if (message.isSentBy(userEmail)) return message;
-          final approved = approvedSenders.contains(senderOf(message));
+          final s = senderOf(message);
+          final approved =
+              approvedSenders.contains(s) ||
+              approvedHandles.contains(handleOf(s));
           if (!approved) return message.copyWith(status: 'PENDING');
           return message.isPendingRequest
               ? message.copyWith(status: 'ACCEPTED')
@@ -1375,12 +1386,38 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
     }
   }
 
-  Future<void> acceptRequest(dynamic threadId) async {
+  Future<void> acceptRequest(dynamic threadId, {String? contactEmail}) async {
     final id = threadId.toString();
     final revision = _accountRevision;
     final target = state.where((message) => message.id == id).firstOrNull;
-    final sender = target?.sender.trim().toLowerCase() ?? '';
+    final userEmail = (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
+    String sender = (contactEmail ?? '').trim().toLowerCase();
+    if (sender.isEmpty && target != null) {
+      sender = target.isSentBy(userEmail)
+          ? target.to.trim().toLowerCase()
+          : target.sender.trim().toLowerCase();
+    }
     if (sender.isEmpty) return;
+
+    final senderHandle = sender.contains('@') ? sender.split('@').first : sender;
+    bool matchesSender(CasboxMessage m) {
+      final mSender = m.sender.trim().toLowerCase();
+      final mHandle = mSender.contains('@') ? mSender.split('@').first : mSender;
+      return mSender == sender || mHandle == senderHandle;
+    }
+
+    // Optimistically remove from Requests & update local state immediately
+    // so the UI responds instantaneously and never waits on network round-trips.
+    _serverApprovedSenders = {..._serverApprovedSenders, sender};
+    state = [
+      for (final message in state)
+        if (message.isPendingRequest && matchesSender(message))
+          message.copyWith(status: 'ACCEPTED')
+        else
+          message,
+    ];
+    await TokenService.saveAcceptedCasboxSender(sender);
+    await TokenService.saveAcceptedCasboxId(id);
 
     final approved = await CasboxRepository.fetchAuthorizedContacts();
     if (approved == null) throw StateError('Could not load approved contacts');
@@ -1393,16 +1430,7 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
     }
     if (!mounted || revision != _accountRevision) return;
     _serverApprovedSenders = {...approved, sender};
-    await TokenService.saveAcceptedCasboxSender(sender);
-    if (!mounted || revision != _accountRevision) return;
-    state = [
-      for (final message in state)
-        if (message.isPendingRequest &&
-            message.sender.trim().toLowerCase() == sender)
-          message.copyWith(status: 'ACCEPTED')
-        else
-          message,
-    ];
+    unawaited(CasboxRepository.updateStatus(id, 'ACCEPTED'));
   }
 
   Future<void> rejectRequest(dynamic threadId) async {
@@ -1676,6 +1704,7 @@ class CasboxBlockedContactsNotifier extends StateNotifier<List<String>> {
 
   Future<void> blockContact(String email, {String reason = 'Spam'}) async {
     final clean = email.trim().toLowerCase();
+    if (clean.isEmpty) return;
     if (!state.contains(clean)) {
       state = [...state, clean];
     }
@@ -1688,7 +1717,13 @@ class CasboxBlockedContactsNotifier extends StateNotifier<List<String>> {
 
   Future<void> unblockContact(String email) async {
     final clean = email.trim().toLowerCase();
-    state = state.where((e) => e != clean).toList();
+    if (clean.isEmpty) return;
+    final cleanHandle = clean.contains('@') ? clean.split('@').first : clean;
+    state = state.where((e) {
+      final entry = e.trim().toLowerCase();
+      final entryHandle = entry.contains('@') ? entry.split('@').first : entry;
+      return entry != clean && entryHandle != cleanHandle;
+    }).toList();
     try {
       await CasboxRepository.unblockContact(clean);
     } catch (e) {

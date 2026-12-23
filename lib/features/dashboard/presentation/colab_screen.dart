@@ -4718,7 +4718,6 @@ class _CasboxInteractiveWidgetState
   Widget build(BuildContext context) {
     final isDark = widget.isDark;
     final allMessages = ref.watch(casboxMessagesProvider);
-    final blockedContacts = ref.watch(casboxBlockedContactsProvider);
     final activeAccount = ref.watch(activeAccountProvider);
     final currentUserEmail = activeAccount.email.toLowerCase().trim();
     final mailboxEmails = ref.watch(emailProvider).emails;
@@ -4729,21 +4728,6 @@ class _CasboxInteractiveWidgetState
     final filteredUserMessages = allMessages;
 
     final messages = filteredUserMessages.where((m) {
-      final sLower = m.sender.toLowerCase().trim();
-      final toLower = m.to.toLowerCase().trim();
-      final sHandle = sLower.contains('@') ? sLower.split('@').first : sLower;
-      final toHandle = toLower.contains('@')
-          ? toLower.split('@').first
-          : toLower;
-
-      if (blockedContacts.contains(sLower) ||
-          blockedContacts.contains(toLower) ||
-          blockedContacts.contains(sHandle) ||
-          blockedContacts.contains(toHandle) ||
-          _blockedUsers.contains(m.sender) ||
-          _blockedUsers.contains(m.to)) {
-        return false;
-      }
 
       final isArchived = m.isArchived;
       if (_activeTab == 'Archive' || _activeTab == 'Archived') {
@@ -6096,6 +6080,17 @@ class _CasboxInteractiveWidgetState
     final rawHandle = contactEmail.contains('@')
         ? contactEmail.split('@').first
         : contactEmail;
+    final cleanEmailLower = contactEmail.trim().toLowerCase();
+    final rawHandleLower = rawHandle.trim().toLowerCase();
+    final blockedContacts = ref.watch(casboxBlockedContactsProvider);
+    final isBlocked =
+        blockedContacts.any((b) {
+          final clean = b.trim().toLowerCase();
+          final bHandle = clean.contains('@') ? clean.split('@').first : clean;
+          return clean == cleanEmailLower || bHandle == rawHandleLower;
+        }) ||
+        _blockedUsers.contains(contactEmail) ||
+        _blockedUsers.contains(rawHandle);
     final isArchivedMsg = msg.isArchived;
 
     return PopupMenuButton<String>(
@@ -6144,6 +6139,28 @@ class _CasboxInteractiveWidgetState
               context,
             ).showSnackBar(const SnackBar(content: Text('Message unarchived')));
           }
+        } else if (val == 'block') {
+          await ref
+              .read(casboxBlockedContactsProvider.notifier)
+              .blockContact(contactEmail);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Blocked $displayName')),
+            );
+          }
+        } else if (val == 'unblock') {
+          setState(() {
+            _blockedUsers.remove(contactEmail);
+            _blockedUsers.remove(rawHandle);
+          });
+          await ref
+              .read(casboxBlockedContactsProvider.notifier)
+              .unblockContact(contactEmail);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Unblocked $displayName')),
+            );
+          }
         } else if (val == 'delete') {
           ref.read(casboxMessagesProvider.notifier).deleteMessage(msg.id);
           if (mounted) {
@@ -6179,6 +6196,28 @@ class _CasboxInteractiveWidgetState
               ),
               const SizedBox(width: 10),
               const Text('Edit Name', style: TextStyle(fontSize: 13)),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: isBlocked ? 'unblock' : 'block',
+          child: Row(
+            children: [
+              Icon(
+                isBlocked ? Icons.lock_open_rounded : Icons.block_outlined,
+                size: 16,
+                color: isBlocked ? const Color(0xFF155EEF) : Colors.red.shade600,
+              ),
+              const SizedBox(width: 10),
+              Text(
+                isBlocked ? 'Unblock User' : 'Block User',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: isBlocked
+                      ? const Color(0xFF155EEF)
+                      : Colors.red.shade600,
+                ),
+              ),
             ],
           ),
         ),
@@ -6325,6 +6364,7 @@ class _CasboxInteractiveWidgetState
       return target.trim();
     }
 
+    final blockedContacts = ref.watch(casboxBlockedContactsProvider);
     return ListView.separated(
       itemCount: messages.length,
       padding: EdgeInsets.fromLTRB(
@@ -6358,6 +6398,17 @@ class _CasboxInteractiveWidgetState
         final avatarLetter = contactName.isNotEmpty
             ? contactName[0].toUpperCase()
             : 'C';
+        final cleanContactLower = contactEmail.trim().toLowerCase();
+        final rawHandleLower = rawHandle.trim().toLowerCase();
+        final isRowBlocked =
+            blockedContacts.any((b) {
+              final clean = b.trim().toLowerCase();
+              final bHandle =
+                  clean.contains('@') ? clean.split('@').first : clean;
+              return clean == cleanContactLower || bHandle == rawHandleLower;
+            }) ||
+            _blockedUsers.contains(contactEmail) ||
+            _blockedUsers.contains(rawHandle);
 
         final int hour = msg.timestamp.toLocal().hour;
         final int hour12 = hour % 12 == 0 ? 12 : hour % 12;
@@ -6431,15 +6482,49 @@ class _CasboxInteractiveWidgetState
                           children: [
                             Expanded(
                               flex: 3,
-                              child: Text(
-                                contactName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: colors.text,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                              child: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      contactName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: colors.text,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  if (isRowBlocked) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: isDark
+                                            ? const Color(0xFF450A0A)
+                                            : const Color(0xFFFEF2F2),
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(
+                                          color: isDark
+                                              ? const Color(0xFF7F1D1D)
+                                              : const Color(0xFFFECDD3),
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        'Blocked',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                          color: Color(0xFFDC2626),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                             const SizedBox(width: 6),
@@ -6617,6 +6702,17 @@ class _CasboxInteractiveWidgetState
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 680;
 
+    final blockedContacts = ref.watch(casboxBlockedContactsProvider);
+    final cleanOtherEmailLower = otherEmail.trim().toLowerCase();
+    final isBlocked =
+        blockedContacts.any((b) {
+          final clean = b.trim().toLowerCase();
+          final bHandle = clean.contains('@') ? clean.split('@').first : clean;
+          return clean == cleanOtherEmailLower || bHandle == contactHandle;
+        }) ||
+        _blockedUsers.contains(otherName) ||
+        _blockedUsers.contains(otherEmail);
+
     final currentMessage = allMessages
         .where((m) => m.id == selectedMsg.id)
         .firstOrNull;
@@ -6749,8 +6845,85 @@ class _CasboxInteractiveWidgetState
           ),
         ),
 
-        // Incoming Request Banner if pending
-        if (isPendingRequest)
+        // Blocked / Incoming Request Banner
+        if (isBlocked)
+          Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: isMobile ? 12 : 24,
+              vertical: 10,
+            ),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF450A0A) : const Color(0xFFFEF2F2),
+              border: Border(
+                bottom: BorderSide(
+                  color: isDark
+                      ? const Color(0xFF7F1D1D)
+                      : const Color(0xFFFECDD3),
+                  width: 1,
+                ),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.block_rounded,
+                  size: 18,
+                  color: Color(0xFFDC2626),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'You have blocked this user. Unblock to send messages.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: isDark
+                          ? const Color(0xFFFECDD3)
+                          : const Color(0xFF9F1239),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: () async {
+                    setState(() {
+                      _blockedUsers.remove(otherEmail);
+                      _blockedUsers.remove(otherName);
+                    });
+                    await ref
+                        .read(casboxBlockedContactsProvider.notifier)
+                        .unblockContact(otherEmail);
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Unblocked $otherName')),
+                      );
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFDC2626),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: const Text(
+                    'Unblock',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (isPendingRequest)
           Container(
             padding: EdgeInsets.symmetric(
               horizontal: isMobile ? 12 : 24,
@@ -6782,12 +6955,12 @@ class _CasboxInteractiveWidgetState
                 TextButton(
                   onPressed: () async {
                     await ref
-                        .read(casboxMessagesProvider.notifier)
-                        .rejectRequest(selectedMsg.id);
-                    if (!context.mounted) return;
-                    setState(() => _selectedDesktopMessage = null);
-                    ref.read(selectedCasboxThreadProvider.notifier).state =
-                        null;
+                        .read(casboxBlockedContactsProvider.notifier)
+                        .blockContact(otherEmail);
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Blocked $otherName')),
+                    );
                   },
                   style: TextButton.styleFrom(
                     foregroundColor: Colors.red,
@@ -6799,7 +6972,7 @@ class _CasboxInteractiveWidgetState
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   child: const Text(
-                    'Reject',
+                    'Block',
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -6809,7 +6982,10 @@ class _CasboxInteractiveWidgetState
                     try {
                       await ref
                           .read(casboxMessagesProvider.notifier)
-                          .acceptRequest(selectedMsg.id);
+                          .acceptRequest(
+                            selectedMsg.id,
+                            contactEmail: otherEmail,
+                          );
                       if (!mounted) return;
                       setState(() => _activeTab = 'Messages');
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -7320,9 +7496,8 @@ class _CasboxInteractiveWidgetState
         .where((m) => m.id == selectedMsg.id)
         .firstOrNull;
     final isPendingRequest =
-        _activeTab == 'Requests' ||
-        ((currentMessage ?? selectedMsg).isPendingRequest &&
-            !isSentByMe(selectedMsg));
+        (currentMessage ?? selectedMsg).isPendingRequest &&
+        !isSentByMe(selectedMsg);
 
     return Column(
       children: [
@@ -7509,19 +7684,23 @@ class _CasboxInteractiveWidgetState
                   } else if (val == 'block') {
                     await ref
                         .read(casboxBlockedContactsProvider.notifier)
-                        .blockContact(otherHandle);
+                        .blockContact(otherEmail);
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Blocked $otherHandle')),
+                        SnackBar(content: Text('Blocked $displayName')),
                       );
                     }
                   } else if (val == 'unblock') {
+                    setState(() {
+                      _blockedUsers.remove(otherEmail);
+                      _blockedUsers.remove(otherHandle);
+                    });
                     await ref
                         .read(casboxBlockedContactsProvider.notifier)
-                        .unblockContact(otherHandle);
+                        .unblockContact(otherEmail);
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Unblocked $otherHandle')),
+                        SnackBar(content: Text('Unblocked $displayName')),
                       );
                     }
                   } else if (val == 'delete_conversation') {
@@ -7882,12 +8061,16 @@ class _CasboxInteractiveWidgetState
                 const SizedBox(width: 12),
                 ElevatedButton(
                   onPressed: () async {
+                    setState(() {
+                      _blockedUsers.remove(otherEmail);
+                      _blockedUsers.remove(otherHandle);
+                    });
                     await ref
                         .read(casboxBlockedContactsProvider.notifier)
-                        .unblockContact(otherHandle);
+                        .unblockContact(otherEmail);
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Unblocked $otherHandle')),
+                        SnackBar(content: Text('Unblocked $displayName')),
                       );
                     }
                   },
@@ -7938,7 +8121,10 @@ class _CasboxInteractiveWidgetState
                           try {
                             await ref
                                 .read(casboxMessagesProvider.notifier)
-                                .acceptRequest(selectedMsg.id);
+                                .acceptRequest(
+                                  selectedMsg.id,
+                                  contactEmail: otherEmail,
+                                );
                             if (!mounted) return;
                             setState(() {
                               _activeTab = 'Messages';
@@ -7992,13 +8178,10 @@ class _CasboxInteractiveWidgetState
                         onPressed: () async {
                           await ref
                               .read(casboxBlockedContactsProvider.notifier)
-                              .blockContact(otherHandle);
-                          await ref
-                              .read(casboxMessagesProvider.notifier)
-                              .rejectRequest(selectedMsg.id);
+                              .blockContact(otherEmail);
                           if (!mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Blocked $otherHandle')),
+                            SnackBar(content: Text('Blocked $displayName')),
                           );
                         },
                         icon: const Icon(
