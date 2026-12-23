@@ -1262,7 +1262,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     },
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
                 // ── Main Content Settings Card ─────────────────────────────
                 Expanded(
@@ -1272,7 +1272,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       color: Colors.transparent,
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(20),
                       child: _isLoading
                           ? const Center(
                               child: CircularProgressIndicator(
@@ -1280,6 +1280,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               ),
                             )
                           : SingleChildScrollView(
+                              physics: const BouncingScrollPhysics(),
                               padding: const EdgeInsets.only(bottom: 24.0),
                               child: _buildTabContent(
                                 safeTabIndex,
@@ -1693,6 +1694,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     );
                   } else {
                     return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         tile1,
                         const SizedBox(height: 10),
@@ -2357,6 +2359,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required bool isDark,
   }) {
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF0F172A) : Colors.white,
@@ -4775,74 +4778,72 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                {'name': 'Classic', 'isDefault': true},
-                {'name': 'Dark', 'isDefault': false},
-                {'name': 'Nature', 'isDefault': false},
-                {'name': 'Ocean', 'isDefault': false},
-                {'name': 'Sunset', 'isDefault': false},
-                {'name': 'Minimal', 'isDefault': false},
-              ].map((theme) {
-                final name = theme['name'] as String;
-                final isDefault = theme['isDefault'] as bool;
-                final isSelected =
-                    _visualTheme.toLowerCase() == name.toLowerCase();
-                return Padding(
-                  padding: const EdgeInsets.only(right: 12.0),
-                  child: _buildPillButton(
-                    label: name,
-                    isSelected: isSelected,
-                    isDark: isDark,
-                    trailing: isDefault
-                        ? Container(
-                            margin: const EdgeInsets.only(left: 6),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? const Color(0xFFD1E4FF)
-                                  : (isDark
-                                      ? const Color(0xFF1E293B)
-                                      : const Color(0xFFF1F5F9)),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              'DEFAULT',
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w800,
-                                color: isSelected
-                                    ? const Color(0xFF155EEF)
-                                    : const Color(0xFF64748B),
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          )
-                        : null,
-                    onTap: () {
-                      setState(() => _visualTheme = name);
-                      final isDarkMode = name.toUpperCase() == 'DARK';
-                      ref
-                          .read(settingsProvider.notifier)
-                          .updateGeneralSettings({
-                        'themeMode': isDarkMode ? 'DARK' : 'LIGHT',
-                        'visualTheme': name,
-                      });
-                      if (name == 'Dark' && !isDark) {
-                        ref.read(appUiProvider.notifier).toggleDarkMode();
-                      } else if (name == 'Classic' && isDark) {
-                        ref.read(appUiProvider.notifier).toggleDarkMode();
-                      }
-                    },
-                  ),
-                );
-              }).toList(),
-            ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              {'name': 'Classic', 'isDefault': true},
+              {'name': 'Dark', 'isDefault': false},
+              {'name': 'Nature', 'isDefault': false},
+              {'name': 'Ocean', 'isDefault': false},
+              {'name': 'Sunset', 'isDefault': false},
+              {'name': 'Minimal', 'isDefault': false},
+            ].map((theme) {
+              final name = theme['name'] as String;
+              final isDefault = theme['isDefault'] as bool;
+              final isSelected =
+                  _visualTheme.toLowerCase() == name.toLowerCase();
+              return _buildPillButton(
+                label: name,
+                isSelected: isSelected,
+                isDark: isDark,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 0,
+                ),
+                trailing: isDefault
+                    ? Container(
+                        margin: const EdgeInsets.only(left: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? const Color(0xFFD1E4FF)
+                              : (isDark
+                                    ? const Color(0xFF1E293B)
+                                    : const Color(0xFFF1F5F9)),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          'DEFAULT',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            color: isSelected
+                                ? const Color(0xFF155EEF)
+                                : const Color(0xFF64748B),
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      )
+                    : null,
+                onTap: () {
+                  setState(() => _visualTheme = name);
+                  final isDarkMode = name.toUpperCase() == 'DARK';
+                  ref.read(settingsProvider.notifier).updateGeneralSettings({
+                    'themeMode': isDarkMode ? 'DARK' : 'LIGHT',
+                    'visualTheme': name,
+                  });
+                  if (name == 'Dark' && !isDark) {
+                    ref.read(appUiProvider.notifier).toggleDarkMode();
+                  } else if (name == 'Classic' && isDark) {
+                    ref.read(appUiProvider.notifier).toggleDarkMode();
+                  }
+                },
+              );
+            }).toList(),
           ),
           const SizedBox(height: 14),
           Divider(
