@@ -7,7 +7,9 @@ import 'package:go_router/go_router.dart';
 import 'repositories/user_repository.dart';
 import 'repositories/auth_repository.dart';
 import '../features/auth/presentation/notifiers/auth_notifier.dart';
+import '../core/network/api_client.dart';
 import '../core/network/token_service.dart';
+import '../core/widgets/avatar_widget.dart';
 import 'email_provider.dart';
 import 'colab_provider.dart';
 import 'app_state_provider.dart';
@@ -415,6 +417,12 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
         filename: filename,
       );
       if (remoteUrl != null && remoteUrl.isNotEmpty) {
+        final absoluteRemoteUrl = remoteUrl.startsWith('/')
+            ? '${ApiClient.baseUrl}$remoteUrl'
+            : remoteUrl;
+        if (bytes != null && bytes.isNotEmpty) {
+          AvatarImageCache.put(absoluteRemoteUrl, bytes);
+        }
         // Clear Flutter image cache again before setting the versioned remote URL
         PaintingBinding.instance.imageCache.clear();
         PaintingBinding.instance.imageCache.clearLiveImages();
@@ -436,6 +444,20 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
 
   Future<void> removeAvatar(String id) async {
     final cleanId = id.trim().toLowerCase();
+
+    final prevActive = state.firstWhere(
+      (a) =>
+          a.id.trim().toLowerCase() == cleanId ||
+          a.email.trim().toLowerCase() == cleanId,
+      orElse: () => activeAccount,
+    );
+    final oldUrl = prevActive.avatarUrl?.trim();
+    if (oldUrl != null && oldUrl.isNotEmpty) {
+      final absoluteOldUrl = oldUrl.startsWith('/')
+          ? '${ApiClient.baseUrl}$oldUrl'
+          : oldUrl;
+      AvatarImageCache.evict(absoluteOldUrl);
+    }
 
     // Evict old images from memory cache
     PaintingBinding.instance.imageCache.clear();

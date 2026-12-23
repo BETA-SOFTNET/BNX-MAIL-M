@@ -9,7 +9,6 @@ import 'package:file_picker/file_picker.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/avatar_widget.dart';
 import '../../../data/account_provider.dart';
-import '../../../data/repositories/storage_repository.dart';
 import '../../../data/repositories/subscription_repository.dart';
 import '../../../data/repositories/user_repository.dart';
 import '../../../data/settings_provider.dart';
@@ -40,10 +39,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
   String _occupation = 'None added';
   String _bio = 'Write a brief description about yourself';
   bool _isProfileMenuOpen = false;
-
-  // Section 2.2: Storage Quota state
-  StorageQuota? _storageQuota;
-  bool _isLoadingStorageQuota = false;
 
   // Section 6.1: Active Cliks Business Subscription state
   Map<String, dynamic>? _subscriptionData;
@@ -92,11 +87,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
       selectedIcon: Icons.people_outline_rounded,
     ),
     _TabItem(
-      title: 'Account storage',
-      icon: Icons.inventory_2_outlined,
-      selectedIcon: Icons.inventory_2_outlined,
-    ),
-    _TabItem(
       title: 'B2Auth',
       icon: Icons.verified_user_outlined,
       selectedIcon: Icons.verified_user_outlined,
@@ -122,27 +112,8 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     _loadProfileSettings(email);
     _loadConnectedEmails();
     _loadSubIds();
-    _loadStorageQuota();
     _loadSubscriptionData(email);
     ref.read(settingsProvider.notifier).loadAllSettings();
-  }
-
-  /// 2.2 Storage Quota (GET /api/mail/storage-quota)
-  Future<void> _loadStorageQuota() async {
-    if (!mounted) return;
-    setState(() => _isLoadingStorageQuota = true);
-    try {
-      final quota = await StorageRepository.fetchStorageQuota();
-      if (mounted) {
-        setState(() {
-          _storageQuota = quota;
-          _isLoadingStorageQuota = false;
-        });
-      }
-    } catch (e) {
-      print('[MANAGE_ACCOUNT] loadStorageQuota error: $e');
-      if (mounted) setState(() => _isLoadingStorageQuota = false);
-    }
   }
 
   /// 6.1 Cliks Business Subscription (GET https://cliks.beta-softnet.com/api/v1/business/subscription/{userEmail})
@@ -368,6 +339,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
           return Dialog(
             backgroundColor: surfaceColor,
             elevation: 12,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
               side: BorderSide(color: borderColor, width: 1),
@@ -376,27 +348,29 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
               constraints: const BoxConstraints(maxWidth: 440),
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Change Password',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? Colors.white : const Color(0xFF202124),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Change Password',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? Colors.white : const Color(0xFF202124),
+                              ),
+                            ),
                           ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close_rounded, size: 20),
-                          onPressed: () => Navigator.pop(ctx),
-                        ),
-                      ],
-                    ),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 20),
+                            onPressed: () => Navigator.pop(ctx),
+                          ),
+                        ],
+                      ),
                     const SizedBox(height: 8),
                     Text(
                       'Enter your current password and a new password to keep your account secure.',
@@ -454,67 +428,73 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                       ),
                     ],
                     const SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text('Cancel'),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton(
-                          onPressed: isSubmitting
-                              ? null
-                              : () async {
-                                  final oldP = currentPassController.text;
-                                  final newP = newPassController.text;
-                                  if (oldP.isEmpty || newP.isEmpty) {
-                                    setDialogState(() {
-                                      errorMessage = 'Please fill both password fields.';
-                                    });
-                                    return;
-                                  }
-                                  setDialogState(() {
-                                    isSubmitting = true;
-                                    errorMessage = null;
-                                  });
-                                  final messenger = ScaffoldMessenger.of(context);
-                                  try {
-                                    await UserRepository.changePassword(oldP, newP);
-                                    if (ctx.mounted) Navigator.pop(ctx);
-                                    if (mounted) {
-                                      messenger.showSnackBar(
-                                        const SnackBar(
-                                          content: Text('Password updated successfully!'),
-                                          backgroundColor: Color(0xFF1E8E3E),
-                                          behavior: SnackBarBehavior.floating,
-                                        ),
-                                      );
-                                    }
-                                  } catch (e) {
-                                    setDialogState(() {
-                                      isSubmitting = false;
-                                      errorMessage = 'Failed to update password: $e';
-                                    });
-                                  }
-                                },
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFF1A73E8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: const Text('Cancel'),
                           ),
-                          child: isSubmitting
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Text('Update Password'),
-                        ),
-                      ],
+                          FilledButton(
+                            onPressed: isSubmitting
+                                ? null
+                                : () async {
+                                    final oldP = currentPassController.text;
+                                    final newP = newPassController.text;
+                                    if (oldP.isEmpty || newP.isEmpty) {
+                                      setDialogState(() {
+                                        errorMessage = 'Please fill both password fields.';
+                                      });
+                                      return;
+                                    }
+                                    setDialogState(() {
+                                      isSubmitting = true;
+                                      errorMessage = null;
+                                    });
+                                    final messenger = ScaffoldMessenger.of(context);
+                                    try {
+                                      await UserRepository.changePassword(oldP, newP);
+                                      if (ctx.mounted) Navigator.pop(ctx);
+                                      if (mounted) {
+                                        messenger.showSnackBar(
+                                          const SnackBar(
+                                            content: Text('Password updated successfully!'),
+                                            backgroundColor: Color(0xFF1E8E3E),
+                                            behavior: SnackBarBehavior.floating,
+                                          ),
+                                        );
+                                      }
+                                    } catch (e) {
+                                      setDialogState(() {
+                                        isSubmitting = false;
+                                        errorMessage = 'Failed to update password: $e';
+                                      });
+                                    }
+                                  },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF1A73E8),
+                            ),
+                            child: isSubmitting
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text('Update Password'),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
+                ),
                 ),
               ),
             ),
@@ -645,15 +625,18 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                               size: 24,
                             ),
                             const SizedBox(width: 10),
-                            Text(
-                              'Set Up 2-Step Verification',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: isDark ? Colors.white : const Color(0xFF202124),
+                            Expanded(
+                              child: Text(
+                                'Set Up 2-Step Verification',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: isDark ? Colors.white : const Color(0xFF202124),
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            const Spacer(),
                             IconButton(
                               icon: const Icon(Icons.close_rounded, size: 20),
                               onPressed: () => Navigator.pop(dialogCtx),
@@ -2086,8 +2069,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
       case 3:
         return _buildTeamAndSubIdsTab(account, isDark, isMobile);
       case 4:
-        return _buildAccountStorageTab(account, isDark, isMobile);
-      case 5:
         return _buildB2AuthTab(account, isDark, isMobile);
       default:
         return _buildHomeTab(account, isDark, isMobile);
@@ -2204,57 +2185,18 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
       onAction: () => setState(() => _homeSubPage = 3),
     );
 
-    // Card 4: Account storage -> Navigates to "Account storage" tab (Storage page)
-    final card4 = _buildHomeCard(
-      isDark: isDark,
-      icon: Icons.inventory_2_outlined,
-      title: 'Account storage',
-      subtitle:
-          'Your account storage is shared across BNX services, like Bnx Mail and Drive',
-      middleWidget: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: 0.05,
-              minHeight: 4,
-              backgroundColor: isDark
-                  ? const Color(0xFF3C4043)
-                  : const Color(0xFFE8EAED),
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                Color(0xFF1A73E8),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '8.88 MB of 1 GB used',
-            style: TextStyle(
-              fontSize: 12,
-              color: isDark ? Colors.white60 : const Color(0xFF5F6368),
-            ),
-          ),
-        ],
-      ),
-      actionLabel: 'Manage storage',
-      onAction: () => context.push('/storage'),
-    );
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         _buildHomeHeader(account, isDark, showBackButton: false),
 
-        // 2x2 Grid of Cards (or 1-column on mobile)
+        // Cards Grid (or 1-column on mobile)
         if (isMobile) ...[
           card1,
           const SizedBox(height: 20),
           card2,
           const SizedBox(height: 20),
           card3,
-          const SizedBox(height: 20),
-          card4,
         ] else ...[
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2273,8 +2215,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                 child: Column(
                   children: [
                     card2,
-                    const SizedBox(height: 24),
-                    card4,
                   ],
                 ),
               ),
@@ -5090,126 +5030,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 5. ACCOUNT STORAGE TAB
-  // ═══════════════════════════════════════════════════════════════════════════
-  Widget _buildAccountStorageTab(
-    AccountModel account,
-    bool isDark,
-    bool isMobile,
-  ) {
-    final quota = _storageQuota;
-    final fraction = quota != null ? quota.fraction : 0.0;
-    final usedText = quota != null
-        ? '${quota.usedFormatted} of ${quota.limitFormatted} used (${quota.percentageFormatted})'
-        : (_isLoadingStorageQuota ? 'Loading storage quota...' : 'Storage details unavailable');
-    final mailValue = quota != null ? quota.usedFormatted : '0 MB';
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildInfoCard(
-          isDark: isDark,
-          title: 'Account storage',
-          subtitle:
-              'Storage used across BNX services like Mail, Drive, and Media.',
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: _isLoadingStorageQuota ? null : fraction,
-                      minHeight: 8,
-                      backgroundColor: isDark
-                          ? const Color(0xFF3C4043)
-                          : const Color(0xFFE8EAED),
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        quota != null ? quota.statusColor : const Color(0xFF1A73E8),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        usedText,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: isDark ? Colors.white : const Color(0xFF202124),
-                        ),
-                      ),
-                      if (quota != null)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: quota.statusColor.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            quota.status,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: quota.statusColor,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const Divider(),
-            _SettingRow(
-              isDark: isDark,
-              icon: Icons.mail_outline_rounded,
-              label: 'Bnx Mail',
-              value: mailValue,
-            ),
-            _SettingRow(
-              isDark: isDark,
-              icon: Icons.cloud_outlined,
-              label: 'BNX DRIVE',
-              value: '0 MB',
-            ),
-            _SettingRow(
-              isDark: isDark,
-              icon: Icons.perm_media_outlined,
-              label: 'MEDIA & BACKUPS',
-              value: '0 MB',
-              showDivider: false,
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: () => context.push('/storage'),
-              icon: const Icon(Icons.storage_rounded, size: 18),
-              label: const Text('Open Storage Manager'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1A73E8),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 40),
-      ],
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // 6. B2AUTH TAB
+  // 5. B2AUTH TAB
   // ═══════════════════════════════════════════════════════════════════════════
   Widget _buildB2AuthTab(AccountModel account, bool isDark, bool isMobile) {
     final is2Fa = ref.watch(settingsProvider).settings?.twoFactorEnabled ?? false;
