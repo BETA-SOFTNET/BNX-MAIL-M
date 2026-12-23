@@ -1,6 +1,7 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'package:dio/dio.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/dio_client.dart';
 import '../../models/blocked_contact_model.dart';
 
 /// Isolated repository for the BNXMail Subscription & Blocked Contacts APIs.
@@ -62,9 +63,18 @@ class SubscriptionRepository {
     if (cleanEmail.isEmpty) return null;
     try {
       final uri = Uri.parse('https://cliks.beta-softnet.com/api/v1/business/subscription/$cleanEmail');
-      final res = await http.get(uri).timeout(const Duration(seconds: 10));
-      if (res.statusCode >= 200 && res.statusCode < 300) {
-        final decoded = jsonDecode(res.body);
+      final res = await DioClient.instance.getUri<dynamic>(
+        uri,
+        options: Options(
+          receiveTimeout: const Duration(seconds: 10),
+          extra: const <String, dynamic>{'auth': false},
+        ),
+      );
+      final status = res.statusCode ?? 0;
+      if (status >= 200 && status < 300) {
+        final dynamic decoded = res.data is String
+            ? jsonDecode(res.data as String)
+            : res.data;
         if (decoded is Map<String, dynamic>) {
           return decoded['data'] is Map<String, dynamic>
               ? Map<String, dynamic>.from(decoded['data'])

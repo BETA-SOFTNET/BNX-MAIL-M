@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -58,6 +59,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
   final Map<String, DateTime> _unsnoozeGraceKeys = {};
   static final Set<String> _knownStaleUids = {};
   Future<void>? _inFlightInitialLoad;
+  CancelToken? _folderCancelToken;
 
   bool _hasActiveGrace(Map<String, DateTime> map, EmailModel e) {
     final now = DateTime.now();
@@ -520,10 +522,16 @@ class EmailNotifier extends StateNotifier<EmailState> {
     if (state.isLoading && !background) return;
 
     if (!background) {
+      _folderCancelToken?.cancel('Switched folder to $folder');
+      _folderCancelToken = CancelToken();
       state = state.copyWith(isLoading: true, error: null);
     }
     try {
-      final fetched = await MailRepository.fetchFolder(folder, limit: 1000);
+      final fetched = await MailRepository.fetchFolder(
+        folder,
+        limit: 1000,
+        cancelToken: background ? null : _folderCancelToken,
+      );
       final merged = <String, EmailModel>{};
       final localDrafts = <EmailModel>[];
       for (final e in state.emails) {

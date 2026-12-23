@@ -2,22 +2,22 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'package:http/http.dart' as http;
 import 'api_exception.dart';
 import 'connectivity_service.dart';
+import 'dio_client.dart';
 import 'token_service.dart';
-import 'package:http_parser/http_parser.dart';
 
-/// Central HTTP client for all BNX Mail API calls.
+/// Central HTTP client for all BNX Mail API calls, backed by [Dio].
 ///
 /// Features:
 /// - Reads BASE_URL from flutter_dotenv
-/// - Automatically injects Authorization header
+/// - Automatically injects Authorization header via [DioClient]
 /// - 401 → auto refreshes token → retries once
 /// - Uniform error parsing into [ApiException]
-/// - 15-second timeout on all requests
+/// - Gzip compression & background isolate JSON decoding for large payloads
 class ApiClient {
   static String get baseUrl => _base;
 
@@ -29,8 +29,7 @@ class ApiClient {
     }
   }
 
-  static const Duration _timeout = Duration(seconds: 15);
-  static final http.Client _client = http.Client();
+  static Dio get dio => DioClient.instance;
 
   /// Debug-only logging so release builds do not spend CPU/string building on
   /// every request/response.
@@ -42,25 +41,7 @@ class ApiClient {
 
   // ── Low-level helpers ───────────────────────────────────────────────────
 
-  static Future<Map<String, String>> _headers({
-    bool auth = true,
-    String? tempToken,
-  }) async {
-    final headers = <String, String>{
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-      'Accept-Encoding': 'gzip',
-    };
-    if (auth) {
-      final token = tempToken ?? await TokenService.getAccessToken();
-      if (token != null && token.isNotEmpty) {
-        headers['Authorization'] = 'Bearer $token';
-      }
-    }
-    return headers;
-  }
-
-  static Map<String, dynamic> _decodeJsonBody(String rawBody) {
+  static Map<String, dynamic> _decodeJsonString(String rawBody) {
     try {
       final decoded = json.decode(rawBody);
       if (decoded is Map<String, dynamic>) return decoded;
@@ -70,47 +51,71 @@ class ApiClient {
     }
   }
 
-  static Map<String, dynamic> _parseBody(http.Response response) =>
-      _decodeJsonBody(response.body);
-
-  /// Offloads large JSON response decoding to a background isolate so the UI
-  /// thread stays responsive during heavy mailbox syncs.
-  static Future<Map<String, dynamic>> _parseBodyAsync(
-    http.Response response,
-  ) async {
-    final rawBody = response.body;
-    if (!kIsWeb && rawBody.length > 16384) {
-      return Isolate.run(() => _decodeJsonBody(rawBody));
+  static Map<String, dynamic> _normalizeSync(dynamic data) {
+    if (data == null) return <String, dynamic>{};
+    if (data is Map<String, dynamic>) return data;
+    if (data is Map) return Map<String, dynamic>.from(data);
+    if (data is String) {
+      if (data.trim().isEmpty) return <String, dynamic>{};
+      return _decodeJsonString(data);
     }
-    return _decodeJsonBody(rawBody);
+    return {'data': data};
   }
 
-  static ApiException _toException(http.Response r) {
-    final body = _parseBody(r);
-    final msg =
-        body['message']?.toString() ??
-        body['error']?.toString() ??
-        'Request failed (${r.statusCode})';
-    return ApiException(statusCode: r.statusCode, message: msg);
+  static Future<Map<String, dynamic>> _normalizeAsync(dynamic data) async {
+    if (data is String && !kIsWeb && data.length > 16384) {
+      return Isolate.run(() => _decodeJsonString(data));
+    }
+    return _normalizeSync(data);
   }
 
-  static void _assertOk(http.Response r) {
-    if (r.statusCode < 200 || r.statusCode >= 300) {
-      throw _toException(r);
+  static ApiException _fromDioException(DioException e) {
+    if (e.type == DioExceptionType.cancel) {
+      return const ApiException(statusCode: 499, message: 'Request cancelled');
     }
+    if (e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.sendTimeout ||
+        e.type == DioExceptionType.receiveTimeout) {
+      return const ApiException(statusCode: 408, message: 'Request timed out');
+    }
+    if (e.type == DioExceptionType.connectionError ||
+        e.error is SocketException) {
+      ConnectivityService.instance.markOffline();
+      return const ApiException(
+        statusCode: 0,
+        message: 'No internet connection',
+      );
+    }
+    final r = e.response;
+    if (r != null) {
+      final status = r.statusCode ?? 500;
+      if (status == 401) {
+        return const ApiException(
+          statusCode: 401,
+          message: 'Session expired. Please log in again.',
+        );
+      }
+      final body = _normalizeSync(r.data);
+      final msg =
+          body['message']?.toString() ??
+          body['error']?.toString() ??
+          'Request failed ($status)';
+      return ApiException(statusCode: status, message: msg);
+    }
+    return ApiException(
+      statusCode: 0,
+      message: e.message ?? 'Network request failed',
+    );
   }
 
   // ── Token refresh ───────────────────────────────────────────────────────
 
   static Future<bool>? _inFlightRefresh;
 
-  /// True only when the backend explicitly rejected the refresh token
-  /// (401/403 from /api/auth/refresh). Transient failures (offline, timeout,
-  /// 5xx) must never cause a full logout or registry wipe.
+  /// True only when the backend explicitly rejected our refresh token (401/403).
   static bool lastRefreshTokenRejected = false;
 
   /// Silently refreshes the access token using `/api/auth/refresh`.
-  /// Concurrent calls share the same in-flight request to protect rotated tokens.
   static Future<bool> refreshSessionSilently() {
     final active = _inFlightRefresh;
     if (active != null) return active;
@@ -125,22 +130,18 @@ class ApiClient {
   static Future<bool> _performSilentRefresh() async {
     lastRefreshTokenRejected = false;
     final refresh = await TokenService.getRefreshToken();
-    // No refresh token means there is no session to refresh. This is not a
-    // "rejected" token, so keep any registry entries intact.
     if (refresh == null || refresh.isEmpty) return false;
     try {
-      final r = await _client
-          .post(
-            Uri.parse('$_base/api/auth/refresh'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: json.encode({'refreshToken': refresh}),
-          )
-          .timeout(_timeout);
+      DioClient.refreshClient.options.baseUrl = _base;
+      final r = await DioClient.refreshClient.post<dynamic>(
+        '/api/auth/refresh',
+        data: <String, dynamic>{'refreshToken': refresh},
+        options: Options(
+          validateStatus: (code) => code != null && code < 500,
+        ),
+      );
       if (r.statusCode == 200) {
-        final body = _parseBody(r);
+        final body = _normalizeSync(r.data);
         final data = body['data'] as Map<String, dynamic>? ?? body;
         final newAccess = data['accessToken']?.toString() ?? '';
         final newRefresh = data['refreshToken']?.toString() ?? refresh;
@@ -162,38 +163,25 @@ class ApiClient {
           return true;
         }
       } else if (r.statusCode == 401 || r.statusCode == 403) {
-        // The backend explicitly says the refresh token is invalid/revoked.
         lastRefreshTokenRejected = true;
       }
-      // Other non-200 statuses are transient — do not mark as rejected.
     } catch (_) {
       // Offline / timeout: transient, never a token revocation.
     }
     return false;
   }
 
-  static Future<bool> _tryRefresh() => refreshSessionSilently();
-
-  /// Handles a failed authenticated request after a refresh attempt.
-  ///
-  /// Only clears the *active* session when the refresh token was explicitly
-  /// rejected. A transient failure (offline/5xx/timeout) keeps the saved
-  /// account registry so the user is not logged out of every account because
-  /// of one bad network moment on cold start.
-  static Future<void> _handleAuthFailure() async {
+  static Future<void> handleAuthFailure() async {
     if (lastRefreshTokenRejected) {
       await TokenService.clearActiveSessionPreservingAccounts();
     }
   }
 
-  /// Resets the rejected-token latch after a fresh login so the background
-  /// refresh timer resumes for the new session.
   static void resetRefreshState() {
     lastRefreshTokenRejected = false;
     _inFlightRefresh = null;
   }
 
-  /// Masks credential-bearing fields before a request body is printed.
   static Map<String, dynamic> _redactBody(Map<String, dynamic>? body) {
     if (body == null) return {};
     const sensitive = {
@@ -217,9 +205,7 @@ class ApiClient {
         return MapEntry(
           key,
           value
-              .map(
-                (v) => v is Map<String, dynamic> ? _redactBody(v) : v,
-              )
+              .map((v) => v is Map<String, dynamic> ? _redactBody(v) : v)
               .toList(),
         );
       }
@@ -232,12 +218,10 @@ class ApiClient {
     return _redactBody(body).toString();
   }
 
-  /// Redacts credential-bearing fields from a raw JSON response string before
-  /// it is printed (login/refresh responses contain access & refresh tokens).
-  static String _logResponseBody(String body) {
+  static String _logResponseData(dynamic data) {
     if (!kDebugMode) return '<hidden>';
     try {
-      final decoded = json.decode(body);
+      final dynamic decoded = data is String ? json.decode(data) : data;
       if (decoded is Map<String, dynamic>) {
         return _redactBody(decoded).toString();
       }
@@ -249,139 +233,82 @@ class ApiClient {
       }
       return decoded.toString();
     } catch (_) {
-      return '<non-json body, ${body.length} chars>';
+      return '<non-json body>';
     }
   }
 
   static String _trimLog(String value) =>
       value.length > 300 ? '${value.substring(0, 300)}...' : value;
 
-  /// Sends binary/multipart requests with the same 401-refresh-and-retry policy
-  /// used by the JSON helpers. The builder is invoked again for the retry so a
-  /// fresh multipart stream is always used.
-  static Future<http.Response> _sendBinaryWithRetry({
-    required Uri uri,
-    required Future<http.MultipartRequest> Function() multipartBuilder,
-    required String method,
-    Duration timeout = const Duration(seconds: 60),
-  }) async {
-    http.Response response;
-    try {
-      final req = await multipartBuilder();
-      final streamed = await _client.send(req).timeout(timeout);
-      response = await http.Response.fromStream(streamed);
-    } on SocketException {
-      ConnectivityService.instance.markOffline();
-      throw const ApiException(
-        statusCode: 0,
-        message: 'No internet connection',
-      );
-    } on TimeoutException {
-      throw const ApiException(statusCode: 408, message: 'Request timed out');
-    }
-    ConnectivityService.instance.markOnline();
-    _log('[API RESPONSE] $method $uri | Status: ${response.statusCode}');
-
-    if (response.statusCode == 401) {
-      final refreshed = await _tryRefresh();
-      if (refreshed) {
-        try {
-          final retryReq = await multipartBuilder();
-          final retryStreamed = await _client.send(retryReq).timeout(timeout);
-          response = await http.Response.fromStream(retryStreamed);
-          _log(
-            '[API RESPONSE RETRY] $method $uri | Status: ${response.statusCode}',
-          );
-        } on SocketException {
-          ConnectivityService.instance.markOffline();
-          throw const ApiException(
-            statusCode: 0,
-            message: 'No internet connection',
-          );
-        } on TimeoutException {
-          throw const ApiException(
-            statusCode: 408,
-            message: 'Request timed out',
-          );
-        }
-      } else {
-        await _handleAuthFailure();
-        throw const ApiException(
-          statusCode: 401,
-          message: 'Session expired. Please log in again.',
-        );
-      }
-    }
-    _assertOk(response);
-    return response;
-  }
+  // ── Binary / Multipart helpers ──────────────────────────────────────────
 
   /// GETs raw bytes with the shared 401-refresh-and-retry policy.
-  static Future<http.Response> getRaw(
+  static Future<Uint8List> getRawBytes(
     String path, {
     Map<String, String>? queryParams,
     Duration timeout = const Duration(seconds: 60),
+    CancelToken? cancelToken,
   }) async {
-    final uri = Uri.parse('$_base$path').replace(queryParameters: queryParams);
-    final headers = await _headers(auth: true);
-    http.Response response;
     try {
-      response = await _client.get(uri, headers: headers).timeout(timeout);
-    } on SocketException {
-      ConnectivityService.instance.markOffline();
-      throw const ApiException(
-        statusCode: 0,
-        message: 'No internet connection',
+      final response = await dio.get<List<int>>(
+        path,
+        queryParameters: queryParams,
+        cancelToken: cancelToken,
+        options: Options(
+          responseType: ResponseType.bytes,
+          receiveTimeout: timeout,
+        ),
       );
-    } on TimeoutException {
-      throw const ApiException(statusCode: 408, message: 'Request timed out');
+      return Uint8List.fromList(response.data ?? const <int>[]);
+    } on DioException catch (e) {
+      throw _fromDioException(e);
     }
-    ConnectivityService.instance.markOnline();
-
-    if (response.statusCode == 401) {
-      final refreshed = await _tryRefresh();
-      if (refreshed) {
-        final retryHeaders = await _headers(auth: true);
-        try {
-          response = await _client
-              .get(uri, headers: retryHeaders)
-              .timeout(timeout);
-        } on SocketException {
-          ConnectivityService.instance.markOffline();
-          throw const ApiException(
-            statusCode: 0,
-            message: 'No internet connection',
-          );
-        } on TimeoutException {
-          throw const ApiException(
-            statusCode: 408,
-            message: 'Request timed out',
-          );
-        }
-      } else {
-        await _handleAuthFailure();
-        throw const ApiException(
-          statusCode: 401,
-          message: 'Session expired. Please log in again.',
-        );
-      }
-    }
-    _assertOk(response);
-    return response;
   }
 
-  /// Uploads multipart/form-data with the shared 401-refresh-and-retry policy.
-  static Future<http.Response> uploadMultipart(
+  /// Uploads multipart/form-data with automatic 401 refresh + fresh FormData retry.
+  static Future<Map<String, dynamic>> uploadFormData(
     String path, {
-    required Future<http.MultipartRequest> Function() requestBuilder,
+    required Future<FormData> Function() formDataBuilder,
     Duration timeout = const Duration(seconds: 60),
-  }) {
-    return _sendBinaryWithRetry(
-      uri: Uri.parse('$_base$path'),
-      multipartBuilder: requestBuilder,
-      method: 'POST',
-      timeout: timeout,
-    );
+    CancelToken? cancelToken,
+  }) async {
+    Future<Response<dynamic>> sendOnce({bool retried = false}) async {
+      final formData = await formDataBuilder();
+      return dio.post<dynamic>(
+        path,
+        data: formData,
+        cancelToken: cancelToken,
+        options: Options(
+          sendTimeout: timeout,
+          receiveTimeout: timeout,
+          extra: <String, dynamic>{'_retried': retried},
+        ),
+      );
+    }
+
+    try {
+      final res = await sendOnce();
+      _log('[API RESPONSE] POST $_base$path | Status: ${res.statusCode}');
+      return await _normalizeAsync(res.data);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        final refreshed = await refreshSessionSilently();
+        if (refreshed) {
+          try {
+            final retryRes = await sendOnce(retried: true);
+            _log(
+              '[API RESPONSE RETRY] POST $_base$path | Status: ${retryRes.statusCode}',
+            );
+            return await _normalizeAsync(retryRes.data);
+          } on DioException catch (retryErr) {
+            throw _fromDioException(retryErr);
+          }
+        } else {
+          await handleAuthFailure();
+        }
+      }
+      throw _fromDioException(e);
+    }
   }
 
   // ── Public API methods ──────────────────────────────────────────────────
@@ -392,63 +319,29 @@ class ApiClient {
     Map<String, String>? queryParams,
     bool auth = true,
     String? tempToken,
+    CancelToken? cancelToken,
   }) async {
-    final uri = Uri.parse('$_base$path').replace(queryParameters: queryParams);
-    final headers = await _headers(auth: auth, tempToken: tempToken);
-    final loggedHeaders = Map<String, String>.from(headers)
-      ..remove('Authorization');
-
-    // Using simple print/debugPrint to fulfill requirement: 'Add comprehensive logging for every API request and response'
-    _log('[API REQUEST] GET $uri | Headers: $loggedHeaders');
-
-    http.Response r;
+    _log('[API REQUEST] GET $_base$path | Params: $queryParams');
     try {
-      r = await _client.get(uri, headers: headers).timeout(_timeout);
-      ConnectivityService.instance.markOnline();
+      final r = await dio.get<dynamic>(
+        path,
+        queryParameters: queryParams,
+        cancelToken: cancelToken,
+        options: Options(
+          extra: <String, dynamic>{
+            'auth': auth,
+            'tempToken': ?tempToken,
+          },
+        ),
+      );
       _log(
-        '[API RESPONSE] GET $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
+        '[API RESPONSE] GET $_base$path | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseData(r.data))}',
       );
-    } on SocketException catch (e) {
-      ConnectivityService.instance.markOffline();
-      _log('[API ERROR] GET $uri | SocketException: $e');
-      throw const ApiException(
-        statusCode: 0,
-        message: 'No internet connection',
-      );
-    } on TimeoutException catch (e) {
-      _log('[API ERROR] GET $uri | TimeoutException: $e');
-      throw const ApiException(statusCode: 408, message: 'Request timed out');
+      return await _normalizeAsync(r.data);
+    } on DioException catch (e) {
+      _log('[API ERROR] GET $_base$path | $e');
+      throw _fromDioException(e);
     }
-
-    if (r.statusCode == 401 && auth) {
-      _log('[API INFO] GET $uri returned 401. Attempting token refresh...');
-      final refreshed = await _tryRefresh();
-      if (refreshed) {
-        final retryHeaders = await _headers(auth: auth);
-        try {
-          r = await _client.get(uri, headers: retryHeaders).timeout(_timeout);
-          _log(
-            '[API RESPONSE RETRY] GET $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
-          );
-        } catch (e) {
-          _log('[API ERROR RETRY] GET $uri | Exception: $e');
-          throw const ApiException(
-            statusCode: 401,
-            message: 'Session expired. Please log in again.',
-          );
-        }
-      } else {
-        _log('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
-        await _handleAuthFailure();
-        throw const ApiException(
-          statusCode: 401,
-          message: 'Session expired. Please log in again.',
-        );
-      }
-    }
-
-    _assertOk(r);
-    return _parseBodyAsync(r);
   }
 
   /// POST request. Retries once on 401 after token refresh.
@@ -458,247 +351,119 @@ class ApiClient {
     Map<String, String>? queryParams,
     bool auth = true,
     String? tempToken,
+    CancelToken? cancelToken,
   }) async {
-    final uri = Uri.parse('$_base$path').replace(queryParameters: queryParams);
-    final headers = await _headers(auth: auth, tempToken: tempToken);
-    final loggedHeaders = Map<String, String>.from(headers)
-      ..remove('Authorization');
-
-    _log('[API REQUEST] POST $uri | Headers: $loggedHeaders | Body: ${_logBody(body)}');
-
-    http.Response r;
+    _log('[API REQUEST] POST $_base$path | Body: ${_logBody(body)}');
     try {
-      r = await _client
-          .post(uri, headers: headers, body: json.encode(body ?? {}))
-          .timeout(_timeout);
-      ConnectivityService.instance.markOnline();
+      final r = await dio.post<dynamic>(
+        path,
+        data: body ?? const <String, dynamic>{},
+        queryParameters: queryParams,
+        cancelToken: cancelToken,
+        options: Options(
+          headers: const <String, dynamic>{'Content-Type': 'application/json'},
+          extra: <String, dynamic>{
+            'auth': auth,
+            'tempToken': ?tempToken,
+          },
+        ),
+      );
       _log(
-        '[API RESPONSE] POST $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
+        '[API RESPONSE] POST $_base$path | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseData(r.data))}',
       );
-    } on SocketException catch (e) {
-      ConnectivityService.instance.markOffline();
-      _log('[API ERROR] POST $uri | SocketException: $e');
-      throw const ApiException(
-        statusCode: 0,
-        message: 'No internet connection',
-      );
-    } on TimeoutException catch (e) {
-      _log('[API ERROR] POST $uri | TimeoutException: $e');
-      throw const ApiException(statusCode: 408, message: 'Request timed out');
+      return await _normalizeAsync(r.data);
+    } on DioException catch (e) {
+      _log('[API ERROR] POST $_base$path | $e');
+      throw _fromDioException(e);
     }
-
-    if (r.statusCode == 401 && auth) {
-      _log('[API INFO] POST $uri returned 401. Attempting token refresh...');
-      final refreshed = await _tryRefresh();
-      if (refreshed) {
-        final retryHeaders = await _headers(auth: auth);
-        try {
-          r = await _client
-              .post(uri, headers: retryHeaders, body: json.encode(body ?? {}))
-              .timeout(_timeout);
-          _log(
-            '[API RESPONSE RETRY] POST $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
-          );
-        } catch (e) {
-          _log('[API ERROR RETRY] POST $uri | Exception: $e');
-          throw const ApiException(
-            statusCode: 401,
-            message: 'Session expired. Please log in again.',
-          );
-        }
-      } else {
-        _log('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
-        await _handleAuthFailure();
-        throw const ApiException(
-          statusCode: 401,
-          message: 'Session expired. Please log in again.',
-        );
-      }
-    }
-
-    _assertOk(r);
-    return _parseBodyAsync(r);
   }
 
-  /// PUT request.
+  /// PUT request. Retries once on 401 after token refresh.
   static Future<Map<String, dynamic>> put(
     String path, {
     Map<String, dynamic>? body,
     bool auth = true,
     String? tempToken,
   }) async {
-    final uri = Uri.parse('$_base$path');
-    final headers = await _headers(auth: auth, tempToken: tempToken);
-    final loggedHeaders = Map<String, String>.from(headers)
-      ..remove('Authorization');
-
-    _log('[API REQUEST] PUT $uri | Headers: $loggedHeaders | Body: ${_logBody(body)}');
-
-    http.Response r;
+    _log('[API REQUEST] PUT $_base$path | Body: ${_logBody(body)}');
     try {
-      r = await _client
-          .put(uri, headers: headers, body: json.encode(body ?? {}))
-          .timeout(_timeout);
-      ConnectivityService.instance.markOnline();
+      final r = await dio.put<dynamic>(
+        path,
+        data: body ?? const <String, dynamic>{},
+        options: Options(
+          headers: const <String, dynamic>{'Content-Type': 'application/json'},
+          extra: <String, dynamic>{
+            'auth': auth,
+            'tempToken': ?tempToken,
+          },
+        ),
+      );
       _log(
-        '[API RESPONSE] PUT $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
+        '[API RESPONSE] PUT $_base$path | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseData(r.data))}',
       );
-    } on SocketException catch (e) {
-      ConnectivityService.instance.markOffline();
-      _log('[API ERROR] PUT $uri | SocketException: $e');
-      throw const ApiException(
-        statusCode: 0,
-        message: 'No internet connection',
-      );
-    } on TimeoutException catch (e) {
-      _log('[API ERROR] PUT $uri | TimeoutException: $e');
-      throw const ApiException(statusCode: 408, message: 'Request timed out');
+      return await _normalizeAsync(r.data);
+    } on DioException catch (e) {
+      _log('[API ERROR] PUT $_base$path | $e');
+      throw _fromDioException(e);
     }
-
-    if (r.statusCode == 401 && auth) {
-      _log('[API INFO] PUT $uri returned 401. Attempting token refresh...');
-      final refreshed = await _tryRefresh();
-      if (refreshed) {
-        final retryHeaders = await _headers(auth: auth);
-        r = await _client
-            .put(uri, headers: retryHeaders, body: json.encode(body ?? {}))
-            .timeout(_timeout);
-        _log(
-          '[API RESPONSE RETRY] PUT $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
-        );
-      } else {
-        _log('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
-        await _handleAuthFailure();
-        throw const ApiException(statusCode: 401, message: 'Session expired.');
-      }
-    }
-    _assertOk(r);
-    return _parseBodyAsync(r);
   }
 
-  /// PATCH request.
+  /// PATCH request. Retries once on 401 after token refresh.
   static Future<Map<String, dynamic>> patch(
     String path, {
     Map<String, dynamic>? body,
     bool auth = true,
   }) async {
-    final uri = Uri.parse('$_base$path');
-    final headers = await _headers(auth: auth);
-    final loggedHeaders = Map<String, String>.from(headers)
-      ..remove('Authorization');
-
-    _log('[API REQUEST] PATCH $uri | Headers: $loggedHeaders | Body: ${_logBody(body)}');
-
-    http.Response r;
+    _log('[API REQUEST] PATCH $_base$path | Body: ${_logBody(body)}');
     try {
-      r = await _client
-          .patch(uri, headers: headers, body: json.encode(body ?? {}))
-          .timeout(_timeout);
-      ConnectivityService.instance.markOnline();
+      final r = await dio.patch<dynamic>(
+        path,
+        data: body ?? const <String, dynamic>{},
+        options: Options(
+          headers: const <String, dynamic>{'Content-Type': 'application/json'},
+          extra: <String, dynamic>{'auth': auth},
+        ),
+      );
       _log(
-        '[API RESPONSE] PATCH $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
+        '[API RESPONSE] PATCH $_base$path | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseData(r.data))}',
       );
-    } on SocketException catch (e) {
-      ConnectivityService.instance.markOffline();
-      _log('[API ERROR] PATCH $uri | SocketException: $e');
-      throw const ApiException(
-        statusCode: 0,
-        message: 'No internet connection',
-      );
-    } on TimeoutException catch (e) {
-      _log('[API ERROR] PATCH $uri | TimeoutException: $e');
-      throw const ApiException(statusCode: 408, message: 'Request timed out');
+      return await _normalizeAsync(r.data);
+    } on DioException catch (e) {
+      _log('[API ERROR] PATCH $_base$path | $e');
+      throw _fromDioException(e);
     }
-
-    if (r.statusCode == 401 && auth) {
-      _log('[API INFO] PATCH $uri returned 401. Attempting token refresh...');
-      final refreshed = await _tryRefresh();
-      if (refreshed) {
-        final retryHeaders = await _headers(auth: auth);
-        r = await _client
-            .patch(uri, headers: retryHeaders, body: json.encode(body ?? {}))
-            .timeout(_timeout);
-        _log(
-          '[API RESPONSE RETRY] PATCH $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
-        );
-      } else {
-        _log('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
-        await _handleAuthFailure();
-        throw const ApiException(statusCode: 401, message: 'Session expired.');
-      }
-    }
-    _assertOk(r);
-    return _parseBodyAsync(r);
   }
 
-  /// DELETE request.
+  /// DELETE request. Retries once on 401 after token refresh.
   static Future<Map<String, dynamic>> delete(
     String path, {
     Map<String, String>? queryParams,
     bool auth = true,
   }) async {
-    final uri = Uri.parse('$_base$path').replace(queryParameters: queryParams);
-    final headers = await _headers(auth: auth);
-    final loggedHeaders = Map<String, String>.from(headers)
-      ..remove('Authorization');
-
-    _log('[API REQUEST] DELETE $uri | Headers: $loggedHeaders');
-
-    http.Response r;
+    _log('[API REQUEST] DELETE $_base$path');
     try {
-      r = await _client.delete(uri, headers: headers).timeout(_timeout);
-      ConnectivityService.instance.markOnline();
+      final r = await dio.delete<dynamic>(
+        path,
+        queryParameters: queryParams,
+        options: Options(extra: <String, dynamic>{'auth': auth}),
+      );
       _log(
-        '[API RESPONSE] DELETE $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
+        '[API RESPONSE] DELETE $_base$path | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseData(r.data))}',
       );
-    } on SocketException catch (e) {
-      ConnectivityService.instance.markOffline();
-      _log('[API ERROR] DELETE $uri | SocketException: $e');
-      throw const ApiException(
-        statusCode: 0,
-        message: 'No internet connection',
-      );
-    } on TimeoutException catch (e) {
-      _log('[API ERROR] DELETE $uri | TimeoutException: $e');
-      throw const ApiException(statusCode: 408, message: 'Request timed out');
+      return await _normalizeAsync(r.data);
+    } on DioException catch (e) {
+      _log('[API ERROR] DELETE $_base$path | $e');
+      throw _fromDioException(e);
     }
-
-    if (r.statusCode == 401 && auth) {
-      _log('[API INFO] DELETE $uri returned 401. Attempting token refresh...');
-      final refreshed = await _tryRefresh();
-      if (refreshed) {
-        final retryHeaders = await _headers(auth: auth);
-        r = await _client.delete(uri, headers: retryHeaders).timeout(_timeout);
-        _log(
-          '[API RESPONSE RETRY] DELETE $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
-        );
-      } else {
-        _log('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
-        await _handleAuthFailure();
-        throw const ApiException(statusCode: 401, message: 'Session expired.');
-      }
-    }
-    _assertOk(r);
-    return _parseBodyAsync(r);
   }
 
   /// Uploads attachment to draft via multipart/form-data.
   static Future<void> uploadAttachment(String draftId, String filePath) async {
-    Future<http.MultipartRequest> buildRequest() async {
-      final headers = await _headers(auth: true);
-      headers.remove('Content-Type');
-      final request = http.MultipartRequest(
-        'POST',
-        Uri.parse('$_base/api/mail/drafts/$draftId/attachments'),
-      );
-      request.headers.addAll(headers);
-      request.files.add(await http.MultipartFile.fromPath('file', filePath));
-      return request;
-    }
-
-    await uploadMultipart(
+    await uploadFormData(
       '/api/mail/drafts/$draftId/attachments',
-      requestBuilder: buildRequest,
+      formDataBuilder: () async => FormData.fromMap({
+        'file': await MultipartFile.fromFile(filePath),
+      }),
     );
   }
 
@@ -715,18 +480,15 @@ class ApiClient {
             ? filePath.split(kIsWeb ? '/' : Platform.pathSeparator).last
             : 'avatar.jpg');
     final ext = resolvedFilename.split('.').last.toLowerCase();
-    final mediaType = MediaType('image', ext == 'png' ? 'png' : 'jpeg');
+    final mediaType = DioMediaType('image', ext == 'png' ? 'png' : 'jpeg');
 
-    Future<List<http.MultipartFile>> buildFiles() async {
+    Future<MultipartFile> buildMultipartFile() async {
       if (bytes != null && bytes.isNotEmpty) {
-        return [
-          http.MultipartFile.fromBytes(
-            'file',
-            bytes,
-            filename: resolvedFilename,
-            contentType: mediaType,
-          ),
-        ];
+        return MultipartFile.fromBytes(
+          bytes,
+          filename: resolvedFilename,
+          contentType: mediaType,
+        );
       }
       if (filePath == null || filePath.isEmpty) {
         throw const ApiException(
@@ -739,35 +501,26 @@ class ApiClient {
         final base64Str = commaIndex != -1
             ? filePath.substring(commaIndex + 1)
             : filePath;
-        return [
-          http.MultipartFile.fromBytes(
-            'file',
-            base64Decode(base64Str.trim()),
-            filename: resolvedFilename,
-            contentType: mediaType,
-          ),
-        ];
+        return MultipartFile.fromBytes(
+          base64Decode(base64Str.trim()),
+          filename: resolvedFilename,
+          contentType: mediaType,
+        );
       }
       final file = File(filePath);
       if (file.existsSync()) {
-        return [
-          await http.MultipartFile.fromPath(
-            'file',
-            filePath,
-            filename: resolvedFilename,
-            contentType: mediaType,
-          ),
-        ];
+        return MultipartFile.fromFile(
+          filePath,
+          filename: resolvedFilename,
+          contentType: mediaType,
+        );
       }
       try {
-        return [
-          http.MultipartFile.fromBytes(
-            'file',
-            base64Decode(filePath.trim()),
-            filename: resolvedFilename,
-            contentType: mediaType,
-          ),
-        ];
+        return MultipartFile.fromBytes(
+          base64Decode(filePath.trim()),
+          filename: resolvedFilename,
+          contentType: mediaType,
+        );
       } catch (_) {
         throw ApiException(
           statusCode: 400,
@@ -776,29 +529,15 @@ class ApiClient {
       }
     }
 
-    Future<http.MultipartRequest> buildRequest() async {
-      final headers = await _headers(auth: true);
-      headers.remove('Content-Type');
-      final request = http.MultipartRequest(
-        'POST',
-        Uri.parse('$_base/api/users/profile-picture'),
-      );
-      request.headers.addAll(headers);
-      request.files.addAll(await buildFiles());
-      return request;
-    }
-
     _log(
       '[API REQUEST] POST $_base/api/users/profile-picture (multipart/form-data, file: $resolvedFilename)',
     );
-    final response = await uploadMultipart(
+    return uploadFormData(
       '/api/users/profile-picture',
-      requestBuilder: buildRequest,
+      formDataBuilder: () async => FormData.fromMap({
+        'file': await buildMultipartFile(),
+      }),
       timeout: const Duration(seconds: 45),
     );
-    _log(
-      '[API RESPONSE] POST /api/users/profile-picture | Status: ${response.statusCode} | Body: ${_trimLog(_logResponseBody(response.body))}',
-    );
-    return _parseBody(response);
   }
 }

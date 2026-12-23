@@ -1,10 +1,8 @@
-import 'dart:convert';
 import 'dart:io';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
-import '../../core/network/token_service.dart';
 import 'storage_repository.dart';
 
 /// Model representing a backed-up file in the Mail Backup & Data Vault
@@ -130,43 +128,18 @@ class VaultRepository {
         resolvedSize = await file.length();
       }
 
-      Future<http.MultipartRequest> buildRequest() async {
-        final token = await TokenService.getAccessToken();
-        final request = http.MultipartRequest(
-          'POST',
-          Uri.parse('${ApiClient.baseUrl}/api/vault/upload'),
-        );
-        if (token != null && token.isNotEmpty) {
-          request.headers['Authorization'] = 'Bearer $token';
-        }
-        request.headers['Accept'] = 'application/json';
-        if (bytes != null && bytes.isNotEmpty) {
-          request.files.add(
-            http.MultipartFile.fromBytes('file', bytes, filename: resolvedName),
-          );
-        } else {
-          request.files.add(
-            await http.MultipartFile.fromPath('file', filePath!),
-          );
-        }
-        return request;
+      Future<FormData> buildFormData() async {
+        final filePart = (bytes != null && bytes.isNotEmpty)
+            ? MultipartFile.fromBytes(bytes, filename: resolvedName)
+            : await MultipartFile.fromFile(filePath!, filename: resolvedName);
+        return FormData.fromMap({'file': filePart});
       }
 
-      final response = await ApiClient.uploadMultipart(
+      final decoded = await ApiClient.uploadFormData(
         '/api/vault/upload',
-        requestBuilder: buildRequest,
+        formDataBuilder: buildFormData,
         timeout: const Duration(seconds: 90),
       );
-
-      Map<String, dynamic> decoded = <String, dynamic>{};
-      if (response.body.isNotEmpty) {
-        try {
-          final parsed = jsonDecode(response.body);
-          if (parsed is Map<String, dynamic>) decoded = parsed;
-        } catch (_) {
-          // Non-JSON success body: fall back to local metadata below.
-        }
-      }
       final dynamic data = decoded['data'] ?? decoded;
       if (data is Map<String, dynamic>) {
         return VaultFile.fromJson({
@@ -208,11 +181,10 @@ class VaultRepository {
   /// Downloads raw backup file binary stream
   static Future<List<int>> downloadVaultFile(int id) async {
     try {
-      final response = await ApiClient.getRaw(
+      return await ApiClient.getRawBytes(
         '/api/vault/$id/download',
         timeout: const Duration(seconds: 60),
       );
-      return response.bodyBytes;
     } catch (e) {
       StorageDebug.log('[VAULT ERROR] Failed to download vault file $id: $e');
       rethrow;

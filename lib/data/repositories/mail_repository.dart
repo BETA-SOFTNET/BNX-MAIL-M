@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
@@ -106,6 +107,7 @@ class MailRepository {
     String folder, {
     int limit = 1000,
     bool expandPagination = true,
+    CancelToken? cancelToken,
   }) async {
     if (nonMailFolders.contains(folder)) {
       return [];
@@ -121,6 +123,7 @@ class MailRepository {
       limit: limit,
       expandPagination: expandPagination,
       accountEmail: accountEmail,
+      cancelToken: cancelToken,
     );
     _inFlightFetches[key] = future;
     try {
@@ -135,6 +138,7 @@ class MailRepository {
     int limit = 1000,
     bool expandPagination = true,
     required String accountEmail,
+    CancelToken? cancelToken,
   }) async {
     final path = _folderPaths[folder] ?? '/api/mail/inbox';
     dynamic res;
@@ -179,7 +183,11 @@ class MailRepository {
       try {
         final candPath = candidate['path'] as String;
         final candParams = candidate['queryParams'] as Map<String, String>?;
-        res = await ApiClient.get(candPath, queryParams: candParams);
+        res = await ApiClient.get(
+          candPath,
+          queryParams: candParams,
+          cancelToken: cancelToken,
+        );
         final list = _extractList(res);
         if (list != null) {
           print(

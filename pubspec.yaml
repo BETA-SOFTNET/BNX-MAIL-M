@@ -30,6 +30,7 @@ dependencies:
   webview_flutter_wkwebview: 3.26.2
   bit_tool_module:
     path: ./bit_tool_module
+  dio: ^5.11.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

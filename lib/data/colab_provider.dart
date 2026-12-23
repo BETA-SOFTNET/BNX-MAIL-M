@@ -1313,14 +1313,17 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
         else if (serverId == null || message.id != serverId)
           message,
     ];
-    try {
-      await fetchMessages();
-      if (mounted && revision == _accountRevision) {
-        await fetchThreadMessages(to);
-      }
-    } catch (error) {
-      print('[CASBOX] Message sent, but refresh failed: $error');
-    }
+    // Sync full inbox & thread in the background without blocking callers
+    // (local state already reflects the sent message immediately).
+    unawaited(
+      Future.wait([
+        fetchMessages(),
+        fetchThreadMessages(to),
+      ]).catchError((Object error) {
+        print('[CASBOX] Message sent, but refresh failed: $error');
+        return <void>[];
+      }),
+    );
   }
 
   Future<void> updateStatus(dynamic threadId, String status) async {

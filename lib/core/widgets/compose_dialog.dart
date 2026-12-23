@@ -1006,23 +1006,28 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
 
     if (isCasboxTab) {
       setState(() => _sendingCasbox = true);
+      final casboxNotifier = ref.read(casboxMessagesProvider.notifier);
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      _dismiss(msg: 'Sending Casbox message...');
       try {
-        await ref
-            .read(casboxMessagesProvider.notifier)
-            .addMessage(
-              to: toText,
-              subject: subText,
-              body: body,
-              attachments: attachmentsToSend,
-              keepFailedMessage: false,
-            );
-        if (mounted) _dismiss(msg: 'Casbox message sent ✓');
+        await casboxNotifier.addMessage(
+          to: toText,
+          subject: subText,
+          body: body,
+          attachments: attachmentsToSend,
+          keepFailedMessage: false,
+        );
+        messenger?.hideCurrentSnackBar();
+        messenger?.showSnackBar(
+          const SnackBar(content: Text('Casbox message sent ✓')),
+        );
       } catch (_) {
-        if (mounted) {
-          setState(
-            () => _sendError = 'Could not send Casbox message. Try again.',
-          );
-        }
+        messenger?.hideCurrentSnackBar();
+        messenger?.showSnackBar(
+          const SnackBar(
+            content: Text('Could not send Casbox message. Try again.'),
+          ),
+        );
       } finally {
         if (mounted) setState(() => _sendingCasbox = false);
       }
