@@ -1,5 +1,6 @@
 import 'dart:async';
-
+import 'dart:isolate';
+import 'package:flutter/foundation.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/network/local_cache_service.dart';
@@ -104,12 +105,13 @@ class MailRepository {
   static Future<List<EmailModel>> fetchFolder(
     String folder, {
     int limit = 1000,
+    bool expandPagination = true,
   }) async {
     if (nonMailFolders.contains(folder)) {
       return [];
     }
     final accountEmail = await TokenService.getUserEmail() ?? '';
-    final key = '$accountEmail:$folder-$limit';
+    final key = '$accountEmail:$folder-$limit-$expandPagination';
     if (_inFlightFetches.containsKey(key)) {
       print('[STAGE 1: DEDUP] Reusing in-flight request for $key');
       return _inFlightFetches[key]!;
@@ -117,6 +119,7 @@ class MailRepository {
     final future = _fetchFolderInternal(
       folder,
       limit: limit,
+      expandPagination: expandPagination,
       accountEmail: accountEmail,
     );
     _inFlightFetches[key] = future;
@@ -130,6 +133,7 @@ class MailRepository {
   static Future<List<EmailModel>> _fetchFolderInternal(
     String folder, {
     int limit = 1000,
+    bool expandPagination = true,
     required String accountEmail,
   }) async {
     final path = _folderPaths[folder] ?? '/api/mail/inbox';
@@ -220,7 +224,8 @@ class MailRepository {
 
     // Dynamic Pagination Expansion: If the server reports more total emails than returned,
     // immediately re-fetch using the full totalCount to guarantee 100% of emails are loaded.
-    if (reportedTotal != null &&
+    if (expandPagination &&
+        reportedTotal != null &&
         reportedTotal > rawList.length &&
         limit < reportedTotal) {
       print(
@@ -250,7 +255,7 @@ class MailRepository {
       '[STAGE 1: BACKEND API] Endpoint "$path" for folder "$folder" returned $rawCount raw items (total: ${reportedTotal ?? rawCount}).',
     );
 
-    final parsedEmails = parseEmailsFromRaw(
+    final parsedEmails = await parseEmailsFromRawAsync(
       rawList,
       folder,
       accountEmail: accountEmail,
@@ -272,6 +277,30 @@ class MailRepository {
       '[STAGE 3: REPOSITORY RESULT] Folder "$folder" parsed ${parsedEmails.length} items (after excluding Casbox).',
     );
     return parsedEmails;
+  }
+
+  /// Offloads [parseEmailsFromRaw] to a background isolate for larger lists so
+  /// heavy HTML stripping and date parsing never block the UI thread.
+  static Future<List<EmailModel>> parseEmailsFromRawAsync(
+    List<dynamic> rawList,
+    String folder, {
+    String? accountEmail,
+  }) async {
+    final resolvedAccount = accountEmail ?? '';
+    if (!kIsWeb && rawList.length >= 25) {
+      return Isolate.run(
+        () => parseEmailsFromRaw(
+          rawList,
+          folder,
+          accountEmail: resolvedAccount,
+        ),
+      );
+    }
+    return parseEmailsFromRaw(
+      rawList,
+      folder,
+      accountEmail: resolvedAccount,
+    );
   }
 
   /// Parses a raw folder JSON list with the exact same filtering rules used for

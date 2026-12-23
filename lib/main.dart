@@ -20,12 +20,9 @@ Future<void> main() async {
   // All used font variants are bundled under assets/google_fonts/ so text
   // renders instantly and works offline without runtime font downloads.
   GoogleFonts.config.allowRuntimeFetching = false;
-  await dotenv.load(fileName: '.env');
 
-  // NOTE: Notification/FCM setup is intentionally NOT awaited here. It used to
-  // block the first frame and, because it ran without a WidgetRef, made the
-  // later deferred initialize(ref) call a no-op (tap routing never worked).
-  // It is now initialized once, with ref, in MainApp's post-frame callback.
+  // No awaited I/O or Riverpod reads before runApp(); dotenv, connectivity,
+  // token refresh, and FCM are deferred until after the first UI frame.
   runApp(
     ProviderScope(
       overrides: [
@@ -57,9 +54,10 @@ class _MainAppState extends ConsumerState<MainApp> {
   @override
   void initState() {
     super.initState();
-    ConnectivityService.instance.start();
-    TokenRefreshService.instance.start();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(dotenv.load(fileName: '.env').catchError((_) {}));
+      ConnectivityService.instance.start();
+      TokenRefreshService.instance.start();
       _syncBitToolAccount(ref.read(activeAccountProvider));
       // Defer Firebase/FCM/permission work slightly so it does not compete with
       // the first Inbox fetch on cold start. Still runs early enough for
@@ -84,7 +82,7 @@ class _MainAppState extends ConsumerState<MainApp> {
 
   @override
   Widget build(BuildContext context) {
-    final uiState = ref.watch(appUiProvider);
+    final isDarkMode = ref.watch(appUiProvider.select((s) => s.isDarkMode));
     ref.listen<AccountModel>(activeAccountProvider, (prev, next) {
       if (prev?.id != next.id ||
           prev?.email != next.email ||
@@ -96,7 +94,7 @@ class _MainAppState extends ConsumerState<MainApp> {
     return MaterialApp.router(
       title: 'BNXmail',
       debugShowCheckedModeBanner: false,
-      themeMode: uiState.isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
       theme: BNXTheme.lightTheme,
       darkTheme: BNXTheme.darkTheme,
       routerConfig: goRouter,

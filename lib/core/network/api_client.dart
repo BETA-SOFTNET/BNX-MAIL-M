@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
@@ -48,6 +49,7 @@ class ApiClient {
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'Accept': 'application/json',
+      'Accept-Encoding': 'gzip',
     };
     if (auth) {
       final token = tempToken ?? await TokenService.getAccessToken();
@@ -58,14 +60,29 @@ class ApiClient {
     return headers;
   }
 
-  static Map<String, dynamic> _parseBody(http.Response response) {
+  static Map<String, dynamic> _decodeJsonBody(String rawBody) {
     try {
-      final decoded = json.decode(response.body);
+      final decoded = json.decode(rawBody);
       if (decoded is Map<String, dynamic>) return decoded;
       return {'data': decoded};
     } catch (_) {
-      return {'message': response.body};
+      return {'message': rawBody};
     }
+  }
+
+  static Map<String, dynamic> _parseBody(http.Response response) =>
+      _decodeJsonBody(response.body);
+
+  /// Offloads large JSON response decoding to a background isolate so the UI
+  /// thread stays responsive during heavy mailbox syncs.
+  static Future<Map<String, dynamic>> _parseBodyAsync(
+    http.Response response,
+  ) async {
+    final rawBody = response.body;
+    if (!kIsWeb && rawBody.length > 16384) {
+      return Isolate.run(() => _decodeJsonBody(rawBody));
+    }
+    return _decodeJsonBody(rawBody);
   }
 
   static ApiException _toException(http.Response r) {
@@ -431,7 +448,7 @@ class ApiClient {
     }
 
     _assertOk(r);
-    return _parseBody(r);
+    return _parseBodyAsync(r);
   }
 
   /// POST request. Retries once on 401 after token refresh.
@@ -500,7 +517,7 @@ class ApiClient {
     }
 
     _assertOk(r);
-    return _parseBody(r);
+    return _parseBodyAsync(r);
   }
 
   /// PUT request.
@@ -556,7 +573,7 @@ class ApiClient {
       }
     }
     _assertOk(r);
-    return _parseBody(r);
+    return _parseBodyAsync(r);
   }
 
   /// PATCH request.
@@ -611,7 +628,7 @@ class ApiClient {
       }
     }
     _assertOk(r);
-    return _parseBody(r);
+    return _parseBodyAsync(r);
   }
 
   /// DELETE request.
@@ -662,7 +679,7 @@ class ApiClient {
       }
     }
     _assertOk(r);
-    return _parseBody(r);
+    return _parseBodyAsync(r);
   }
 
   /// Uploads attachment to draft via multipart/form-data.

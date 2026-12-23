@@ -120,7 +120,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
         'Inbox',
       );
       if (cachedRaw != null && cachedRaw.isNotEmpty) {
-        final cachedList = MailRepository.parseEmailsFromRaw(
+        final cachedList = await MailRepository.parseEmailsFromRawAsync(
           cachedRaw,
           'Inbox',
           accountEmail: accountEmail,
@@ -137,21 +137,23 @@ class EmailNotifier extends StateNotifier<EmailState> {
       state = state.copyWith(isLoading: true, error: null);
     }
     try {
-      print('[FAST LOAD] Fetching Primary Inbox first...');
-      final inboxList = await MailRepository.fetchFolder(
+      print('[FAST LOAD] Fetching first 30 Primary Inbox emails...');
+      final fastInboxList = await MailRepository.fetchFolder(
         'Inbox',
-        limit: 1000,
+        limit: 30,
+        expandPagination: false,
       ).catchError((_) => <EmailModel>[]);
 
-      await _mergeInbox(inboxList);
+      await _mergeInbox(fastInboxList);
 
       print(
-        '[FAST LOAD] Primary Inbox rendered (${inboxList.length} emails). Hydrating secondary folders in background...',
+        '[FAST LOAD] Primary Inbox rendered (${fastInboxList.length} emails). Hydrating full Inbox & secondary folders in background...',
       );
 
-      // Hydrate remaining folders in two small waves so they do not saturate
-      // the mobile connection while the Inbox is being used.
+      // Hydrate remaining folders (and full Inbox if >30) in small waves of 2
+      // so they do not saturate the mobile connection while Inbox & Casbox load.
       const remainingFolders = [
+        'Inbox',
         'Sent',
         'Draft',
         'Starred',
@@ -1991,6 +1993,46 @@ final emailListProvider = Provider<List<EmailModel>>((ref) {
   }
   return emails;
 });
+
+/// Stale-while-revalidate Riverpod AsyncNotifier for the Inbox list.
+/// Immediately emits cached emails as AsyncData while silently syncing
+/// fresh data from the backend via [emailProvider].
+class InboxAsyncNotifier extends AsyncNotifier<List<EmailModel>> {
+  @override
+  Future<List<EmailModel>> build() async {
+    final emails = ref.watch(emailListProvider);
+    if (emails.isNotEmpty) return emails;
+
+    final accountEmail = await TokenService.getUserEmail() ?? '';
+    if (accountEmail.isNotEmpty) {
+      final cachedRaw = await LocalCacheService.instance.readRawFolder(
+        accountEmail,
+        'Inbox',
+      );
+      if (cachedRaw != null && cachedRaw.isNotEmpty) {
+        final cached = await MailRepository.parseEmailsFromRawAsync(
+          cachedRaw,
+          'Inbox',
+          accountEmail: accountEmail,
+        );
+        if (cached.isNotEmpty) {
+          unawaited(
+            ref.read(emailProvider.notifier).initialLoad(background: true),
+          );
+          return cached;
+        }
+      }
+    }
+
+    await ref.read(emailProvider.notifier).initialLoad();
+    return ref.read(emailListProvider);
+  }
+}
+
+final inboxAsyncProvider =
+    AsyncNotifierProvider<InboxAsyncNotifier, List<EmailModel>>(
+      InboxAsyncNotifier.new,
+    );
 
 final emailLoadingProvider = Provider<bool>(
   (ref) => ref.watch(emailProvider).isLoading,
