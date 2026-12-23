@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import '../../models/attachment_model.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/local_cache_service.dart';
 import '../../core/network/token_service.dart';
 import '../colab_provider.dart';
 
@@ -109,7 +111,39 @@ class CasboxRepository {
         : (await TokenService.getUserEmail() ?? '');
 
     final res = await ApiClient.get('/api/casbox');
+    final rawList = _extractList(res);
+    if (rawList != null && rawList.isNotEmpty && curEmail.isNotEmpty) {
+      // Background write so the next cold start can show Casbox instantly.
+      unawaited(
+        LocalCacheService.instance.writeRawFolder(
+          curEmail,
+          'Casbox',
+          rawList,
+        ),
+      );
+    }
     return _parseMessagesFromResponse(res, curEmail);
+  }
+
+  /// Returns the last successfully fetched Casbox messages from disk, or an
+  /// empty list when there is no usable cache. Never throws.
+  static Future<List<CasboxMessage>> readCachedCasbox([
+    String? userEmail,
+  ]) async {
+    final curEmail = (userEmail != null && userEmail.trim().isNotEmpty)
+        ? userEmail.trim()
+        : (await TokenService.getUserEmail() ?? '');
+    if (curEmail.isEmpty) return const [];
+    final rawList = await LocalCacheService.instance.readRawFolder(
+      curEmail,
+      'Casbox',
+    );
+    if (rawList == null || rawList.isEmpty) return const [];
+    try {
+      return _parseMessagesFromResponse(rawList, curEmail);
+    } catch (_) {
+      return const [];
+    }
   }
 
   /// API 2: Fetch Conversation Thread: GET /api/casbox/thread/{contactEmail}
@@ -450,17 +484,51 @@ class CasboxRepository {
     return await fetchAuthorizedContacts() ?? [];
   }
 
+  // Short-lived dedupe so multiple startup callers (CasboxMessagesNotifier and
+  // the Casbox screen) share one GET /api/users/settings response.
+  static Future<List<String>?>? _authorizedContactsInFlight;
+  static List<String>? _cachedAuthorizedContacts;
+  static DateTime? _authorizedContactsFetchedAt;
+  static const Duration _authorizedContactsTtl = Duration(seconds: 8);
+
   static Future<List<String>?> fetchAuthorizedContacts() async {
+    final cached = _cachedAuthorizedContacts;
+    final fetchedAt = _authorizedContactsFetchedAt;
+    if (cached != null &&
+        fetchedAt != null &&
+        DateTime.now().difference(fetchedAt) < _authorizedContactsTtl) {
+      return cached;
+    }
+    final inFlight = _authorizedContactsInFlight;
+    if (inFlight != null) return inFlight;
+
+    final future = _fetchAuthorizedContactsImpl();
+    _authorizedContactsInFlight = future;
+    try {
+      return await future;
+    } finally {
+      _authorizedContactsInFlight = null;
+    }
+  }
+
+  static Future<List<String>?> _fetchAuthorizedContactsImpl() async {
     try {
       final res = await ApiClient.get('/api/users/settings');
       final data = (res['data'] as Map<String, dynamic>?) ?? res;
       final accepted = data['casboxAccepted'];
-      if (accepted == null) return [];
+      if (accepted == null) {
+        _cachedAuthorizedContacts = const [];
+        _authorizedContactsFetchedAt = DateTime.now();
+        return const [];
+      }
       if (accepted is List) {
-        return accepted
+        final contacts = accepted
             .map((e) => e.toString().trim().toLowerCase())
             .where((e) => e.isNotEmpty)
             .toList();
+        _cachedAuthorizedContacts = contacts;
+        _authorizedContactsFetchedAt = DateTime.now();
+        return contacts;
       }
     } catch (e) {
       print('[CASBOX REPO ERROR] getAuthorizedContacts: $e');
@@ -484,6 +552,8 @@ class CasboxRepository {
         '/api/users/settings',
         body: {'casboxAccepted': cleanEmails},
       );
+      _cachedAuthorizedContacts = cleanEmails;
+      _authorizedContactsFetchedAt = DateTime.now();
     } catch (e) {
       print('[CASBOX REPO ERROR] updateAuthorizedContacts: $e');
       if (reportFailure) rethrow;

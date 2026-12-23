@@ -58,8 +58,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       ref.read(authProvider.notifier).login();
       ref.read(appUiProvider.notifier).selectFolder('Inbox');
 
-      // 1. Immediately initiate primary inbox load (cache-first, then network)
+      // 1. Immediately initiate primary Inbox and Casbox loads (cache-first,
+      //    then network) in parallel so Casbox does not wait behind staggered
+      //    secondary hydration.
       ref.read(emailProvider.notifier).initialLoad();
+      final casboxNotifier = ref.read(casboxMessagesProvider.notifier);
+      unawaited(casboxNotifier.hydrateFromCache());
+      unawaited(casboxNotifier.fetchMessages());
 
       // 2. Defer secondary data so it does not compete with the first Inbox
       //    response on mobile networks. All loading still happens automatically.
@@ -137,7 +142,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         ref.read(colabInvitationsProvider.notifier).loadInvitations();
 
         await Future<void>.delayed(const Duration(milliseconds: 150));
-        ref.read(casboxMessagesProvider.notifier).fetchMessages();
+        // Casbox messages are already loading in parallel with the Inbox above.
         ref.read(casboxConnectionsProvider.notifier).fetchConnections();
         ref.read(casboxBlockedContactsProvider.notifier).fetchBlockedContacts();
         ref.read(casboxAliasesProvider.notifier).fetchAliases();

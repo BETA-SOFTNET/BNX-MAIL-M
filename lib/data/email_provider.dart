@@ -57,6 +57,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
   final Map<String, DateTime> _snoozeGraceKeys = {};
   final Map<String, DateTime> _unsnoozeGraceKeys = {};
   static final Set<String> _knownStaleUids = {};
+  Future<void>? _inFlightInitialLoad;
 
   bool _hasActiveGrace(Map<String, DateTime> map, EmailModel e) {
     final now = DateTime.now();
@@ -67,6 +68,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
 
   void clear() {
     _pollingTimer?.cancel();
+    _inFlightInitialLoad = null;
     state = const EmailState();
     _accountCaches.clear();
     MailRepository.serverFolderCounts.clear();
@@ -75,6 +77,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
 
   Future<void> switchAccountContext(String accountId) async {
     MailRepository.serverFolderCounts.clear();
+    _inFlightInitialLoad = null;
     if (_currentAccountId.isNotEmpty) {
       _accountCaches[_currentAccountId] = state;
     }
@@ -92,7 +95,17 @@ class EmailNotifier extends StateNotifier<EmailState> {
 
   /// Fetches all folders in parallel so sidebar badge counts work.
   /// Fetches Inbox immediately so user sees Primary Inbox in <150ms, then hydrates remaining folders in background.
-  Future<void> initialLoad({bool background = false}) async {
+  Future<void> initialLoad({bool background = false}) {
+    final active = _inFlightInitialLoad;
+    if (active != null) return active;
+    final future = _initialLoadImpl(background: background).whenComplete(() {
+      _inFlightInitialLoad = null;
+    });
+    _inFlightInitialLoad = future;
+    return future;
+  }
+
+  Future<void> _initialLoadImpl({bool background = false}) async {
     // Cold-start guard: never hit protected mail endpoints until the user
     // session (access token + email) has resolved.
     if (!await TokenService.hasActiveSession()) return;

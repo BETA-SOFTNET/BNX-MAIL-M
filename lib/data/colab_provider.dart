@@ -945,10 +945,15 @@ class CasboxMessage {
 
 class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
   CasboxMessagesNotifier() : super(const []) {
-    fetchMessages();
+    // Show the last known Casbox messages immediately on cold start while the
+    // normal network refresh (triggered by splash / login / Casbox screen) runs.
+    // No eager network request here: it used to fire before the active account
+    // context was ready and duplicated the startup /api/casbox call.
+    unawaited(hydrateFromCache());
   }
 
   bool isLoading = false;
+  bool hasSyncedOnce = false;
   final Set<String> _readIds = {};
   final Set<String> _explicitlyArchivedIds = {};
   final Set<String> _explicitlyUnarchivedIds = {};
@@ -961,13 +966,19 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
 
   int _accountRevision = 0;
   Future<void>? _inFlightFetch;
+  Future<void>? _cacheHydration;
+  DateTime? _lastDeliveredMarkAt;
+  static const Duration _deliveredMarkInterval = Duration(minutes: 1);
   Set<String> _serverApprovedSenders = {};
 
   void _resetAccountState() {
     _accountRevision++;
     _inFlightFetch = null;
+    _cacheHydration = null;
+    _lastDeliveredMarkAt = null;
     _serverApprovedSenders = {};
     isLoading = false;
+    hasSyncedOnce = false;
     _readIds.clear();
     _explicitlyArchivedIds.clear();
     _explicitlyUnarchivedIds.clear();
@@ -984,11 +995,72 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
     _currentAccountId = accountId;
     _resetAccountState();
     state = _accountCaches[accountId] ?? const [];
+    unawaited(hydrateFromCache());
     await fetchMessages();
+  }
+
+  /// Populates Casbox state from the versioned on-disk cache (no network call).
+  /// Safe to call multiple times; never throws and never overwrites live data.
+  Future<void> hydrateFromCache() {
+    final existing = _cacheHydration;
+    if (existing != null) return existing;
+    final future = _hydrateFromCacheImpl(_accountRevision);
+    _cacheHydration = future;
+    return future;
+  }
+
+  Future<void> _hydrateFromCacheImpl(int revision) async {
+    try {
+      if (!await TokenService.hasActiveSession()) return;
+      final userEmail = await TokenService.getUserEmail() ?? '';
+      if (!mounted || revision != _accountRevision || state.isNotEmpty) return;
+      final cached = await CasboxRepository.readCachedCasbox(userEmail);
+      if (!mounted ||
+          revision != _accountRevision ||
+          state.isNotEmpty ||
+          cached.isEmpty) {
+        return;
+      }
+      final readIds = (await TokenService.getReadCasboxIds()).toSet();
+      final archivedIds = await TokenService.getArchivedCasboxIds(userEmail);
+      final unarchivedIds = await TokenService.getUnarchivedCasboxIds(userEmail);
+      final starredIds = await TokenService.getStarredCasboxIds(userEmail);
+      final unstarredIds = await TokenService.getUnstarredCasboxIds(userEmail);
+      final approvedSenders = {
+        ..._serverApprovedSenders,
+        ...await TokenService.getAcceptedCasboxSenders(),
+      };
+      if (!mounted || revision != _accountRevision || state.isNotEmpty) return;
+      final classified = await _classifyRequests(cached, userEmail);
+      if (!mounted || revision != _accountRevision || state.isNotEmpty) return;
+      _serverApprovedSenders = approvedSenders;
+      state = classified.map((message) {
+        final id = message.id;
+        final isRead =
+            message.isRead || readIds.contains(id) || _readIds.contains(id);
+        final isArchived =
+            !_explicitlyUnarchivedIds.contains(id) &&
+            !unarchivedIds.contains(id) &&
+            (message.isArchived ||
+                _explicitlyArchivedIds.contains(id) ||
+                archivedIds.contains(id));
+        final isStarred =
+            !unstarredIds.contains(id) &&
+            (message.isStarred || starredIds.contains(id));
+        return message.copyWith(
+          isRead: isRead,
+          isArchived: isArchived,
+          isStarred: isStarred,
+        );
+      }).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    } catch (_) {
+      // Disk cache is a pure startup optimization — ignore all failures.
+    }
   }
 
   Future<void> fetchMessages([List<EmailModel>? mailboxEmails]) {
     if (_inFlightFetch != null) return _inFlightFetch!;
+    unawaited(hydrateFromCache());
     final revision = _accountRevision;
     final future = _fetchMessagesImpl(mailboxEmails, revision).whenComplete(() {
       if (_accountRevision == revision) _inFlightFetch = null;
@@ -1045,11 +1117,21 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
   ) async {
     isLoading = true;
     try {
+      // Cold-start guard: never hit protected Casbox endpoints before login.
+      if (!await TokenService.hasActiveSession()) return;
       final userEmail = await TokenService.getUserEmail() ?? '';
       if (!mounted || revision != _accountRevision) return;
       final fetchedFuture = CasboxRepository.fetchCasbox(userEmail);
       final approvalsFuture = CasboxRepository.fetchAuthorizedContacts();
-      unawaited(CasboxRepository.markAllDelivered());
+      // POST /api/casbox/delivered only needs to run once per minute, not on
+      // every 4s poll; also swallow errors so it can never become an unhandled
+      // async exception.
+      final now = DateTime.now();
+      if (_lastDeliveredMarkAt == null ||
+          now.difference(_lastDeliveredMarkAt!) >= _deliveredMarkInterval) {
+        _lastDeliveredMarkAt = now;
+        unawaited(CasboxRepository.markAllDelivered().catchError((_) {}));
+      }
       final readIdsFuture = TokenService.getReadCasboxIds();
       final archivedIdsFuture = TokenService.getArchivedCasboxIds(userEmail);
       final unarchivedIdsFuture = TokenService.getUnarchivedCasboxIds(
@@ -1098,8 +1180,14 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
           isStarred: isStarred,
         );
       }).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    } catch (_) {
+      // Keep the last known state on transient network failures; never surface
+      // an unhandled async exception from polling or startup hydration.
     } finally {
-      if (revision == _accountRevision) isLoading = false;
+      if (revision == _accountRevision) {
+        isLoading = false;
+        hasSyncedOnce = true;
+      }
     }
   }
 
@@ -1504,6 +1592,7 @@ class CasboxBlockedContactsNotifier extends StateNotifier<List<String>> {
   }
 
   bool isLoading = false;
+  bool hasSyncedOnce = false;
   String? _loadedForEmail;
 
   Future<void> fetchBlockedContacts({bool force = false}) async {
@@ -1569,6 +1658,7 @@ class CasboxConnectionsNotifier
   }
 
   bool isLoading = false;
+  bool hasSyncedOnce = false;
   String? _loadedForEmail;
 
   Future<void> fetchConnections([String? userEmail, bool force = false]) async {

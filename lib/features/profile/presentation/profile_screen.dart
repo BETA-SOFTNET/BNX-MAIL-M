@@ -570,28 +570,35 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       margin: const EdgeInsets.symmetric(vertical: 6),
       borderRadius: 12,
       color: isDark ? const Color(0xFF1E293B) : Colors.white,
-      child: ListTile(
-        onTap: onTap,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        leading: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: themeColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(8),
+      // ListTile paints its ink splash on the nearest Material ancestor.
+      // Without this transparent Material, the NeumorphicContainer's
+      // DecoratedBox hides the splash and Flutter throws an assertion.
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListTile(
+          onTap: onTap,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          leading: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: themeColor.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, color: themeColor, size: 20),
           ),
-          child: Icon(icon, color: themeColor, size: 20),
-        ),
-        title: Text(
-          title,
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 14,
-            color: color,
+          title: Text(
+            title,
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+              color: color,
+            ),
           ),
+          trailing:
+              trailing ??
+              Icon(Icons.chevron_right_rounded, color: color ?? Colors.grey),
         ),
-        trailing:
-            trailing ??
-            Icon(Icons.chevron_right_rounded, color: color ?? Colors.grey),
       ),
     );
   }

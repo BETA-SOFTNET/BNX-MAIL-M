@@ -140,6 +140,12 @@ class AvatarWidget extends StatelessWidget {
             cacheHeight: cacheSize,
             fit: BoxFit.cover,
             headers: headers,
+            frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+              if (wasSynchronouslyLoaded || frame != null) {
+                return child;
+              }
+              return _buildLetterAvatar(firstLetter);
+            },
             errorBuilder: (context, error, stackTrace) {
               if (kDebugMode) {
                 print(

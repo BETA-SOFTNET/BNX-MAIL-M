@@ -4527,12 +4527,15 @@ class _CasboxInteractiveWidgetState
 
   void _startPeriodicPolling() {
     _casboxPollingTimer?.cancel();
-    _casboxPollingTimer = Timer.periodic(const Duration(seconds: 4), (_) async {
+    // 15s keeps Casbox responsive without hammering /api/casbox and
+    // /api/casbox/thread/* every few seconds on mobile connections.
+    _casboxPollingTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
       if (!mounted) return;
       final mailboxEmails = ref.read(emailProvider).emails;
-      await ref
-          .read(casboxMessagesProvider.notifier)
-          .fetchMessages(mailboxEmails);
+      final messagesNotifier = ref.read(casboxMessagesProvider.notifier);
+      await messagesNotifier.fetchMessages(mailboxEmails);
+      // Widget may have been disposed while the network call was in flight.
+      if (!mounted) return;
       if (_selectedDesktopMessage != null) {
         final activeAccount = ref.read(activeAccountProvider);
         final currentUserEmail = activeAccount.email.toLowerCase().trim();
@@ -4545,11 +4548,10 @@ class _CasboxInteractiveWidgetState
             ? _selectedDesktopMessage!.to
             : _selectedDesktopMessage!.sender;
         if (other.isNotEmpty) {
-          await ref
-              .read(casboxMessagesProvider.notifier)
-              .fetchThreadMessages(other);
+          await messagesNotifier.fetchThreadMessages(other);
         }
       }
+      if (!mounted) return;
     });
   }
 
@@ -4594,39 +4596,52 @@ class _CasboxInteractiveWidgetState
   }
 
   Future<void> _loadInitialData() async {
+    final messagesNotifier = ref.read(casboxMessagesProvider.notifier);
     final hasData = ref.read(casboxMessagesProvider).isNotEmpty;
-    final hasSyncedOnce = ref.read(casboxHasSyncedOnceProvider);
+    final hasSyncedOnce =
+        ref.read(casboxHasSyncedOnceProvider) || messagesNotifier.hasSyncedOnce;
     if (hasData || hasSyncedOnce) {
+      if (!ref.read(casboxHasSyncedOnceProvider)) {
+        ref.read(casboxHasSyncedOnceProvider.notifier).state = true;
+      }
       if (mounted) setState(() => _isLoading = false);
     } else {
       if (mounted) setState(() => _isLoading = true);
     }
 
     final mailboxEmails = ref.read(emailProvider).emails;
-    await ref
-        .read(casboxMessagesProvider.notifier)
-        .fetchMessages(mailboxEmails);
+    // Capture background metadata notifiers before any await so we never call
+    // ref.read() after this widget has been disposed.
+    final blockedContactsNotifier =
+        ref.read(casboxBlockedContactsProvider.notifier);
+    final connectionsNotifier = ref.read(casboxConnectionsProvider.notifier);
+    final aliasesNotifier = ref.read(casboxAliasesProvider.notifier);
+
+    // Start secondary Casbox metadata in parallel with messages so the whole
+    // Casbox screen is ready in one network round-trip instead of two.
+    final metadataFuture = Future.wait([
+      blockedContactsNotifier.loadBlockedContacts(),
+      connectionsNotifier.fetchConnections(),
+      aliasesNotifier.fetchAliases(),
+    ]);
+    unawaited(metadataFuture.then((_) {}, onError: (_) {}));
+    final authContactsFuture = CasboxRepository.getAuthorizedContacts()
+        .catchError((_) => <String>[]);
+
+    await messagesNotifier.fetchMessages(mailboxEmails);
     if (!mounted) return;
     ref.read(casboxHasSyncedOnceProvider.notifier).state = true;
     setState(() => _isLoading = false);
 
-    // Load secondary Casbox metadata in background without blocking message list
-    Future.wait([
-      ref.read(casboxBlockedContactsProvider.notifier).loadBlockedContacts(),
-      ref.read(casboxConnectionsProvider.notifier).fetchConnections(),
-      ref.read(casboxAliasesProvider.notifier).fetchAliases(),
-    ]);
-    try {
-      final authContacts = await CasboxRepository.getAuthorizedContacts();
-      if (mounted && authContacts.isNotEmpty) {
-        setState(() {
-          _authorizedContacts = authContacts;
-          for (final c in authContacts) {
-            _contactConnectionStatus[c] = true;
-          }
-        });
-      }
-    } catch (_) {}
+    final authContacts = await authContactsFuture;
+    if (mounted && authContacts.isNotEmpty) {
+      setState(() {
+        _authorizedContacts = authContacts;
+        for (final c in authContacts) {
+          _contactConnectionStatus[c] = true;
+        }
+      });
+    }
     if (mounted) {
       setState(() => _isLoading = false);
     }
@@ -4634,33 +4649,43 @@ class _CasboxInteractiveWidgetState
 
   Future<void> _triggerRefresh() async {
     final hasData = ref.read(casboxMessagesProvider).isNotEmpty;
+    if (!mounted) return;
     setState(() {
       _isRefreshing = true;
       if (!hasData) _isLoading = true;
     });
     final mailboxEmails = ref.read(emailProvider).emails;
-    await ref
-        .read(casboxMessagesProvider.notifier)
-        .fetchMessages(mailboxEmails);
-    if (mounted) setState(() => _isLoading = false);
+    final messagesNotifier = ref.read(casboxMessagesProvider.notifier);
+    // Capture notifiers before awaiting: calling ref.read() after dispose
+    // throws "Bad state: Cannot use ref after the widget was disposed".
+    final blockedContactsNotifier =
+        ref.read(casboxBlockedContactsProvider.notifier);
+    final connectionsNotifier = ref.read(casboxConnectionsProvider.notifier);
+    final aliasesNotifier = ref.read(casboxAliasesProvider.notifier);
 
-    // Load secondary Casbox metadata in background without blocking message list
-    Future.wait([
-      ref.read(casboxBlockedContactsProvider.notifier).loadBlockedContacts(),
-      ref.read(casboxConnectionsProvider.notifier).fetchConnections(),
-      ref.read(casboxAliasesProvider.notifier).fetchAliases(),
+    // Refresh metadata in parallel with messages to avoid sequential latency.
+    final metadataFuture = Future.wait([
+      blockedContactsNotifier.loadBlockedContacts(),
+      connectionsNotifier.fetchConnections(),
+      aliasesNotifier.fetchAliases(),
     ]);
-    try {
-      final authContacts = await CasboxRepository.getAuthorizedContacts();
-      if (mounted && authContacts.isNotEmpty) {
-        setState(() {
-          _authorizedContacts = authContacts;
-          for (final c in authContacts) {
-            _contactConnectionStatus[c] = true;
-          }
-        });
-      }
-    } catch (_) {}
+    unawaited(metadataFuture.then((_) {}, onError: (_) {}));
+    final authContactsFuture = CasboxRepository.getAuthorizedContacts()
+        .catchError((_) => <String>[]);
+
+    await messagesNotifier.fetchMessages(mailboxEmails);
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    final authContacts = await authContactsFuture;
+    if (mounted && authContacts.isNotEmpty) {
+      setState(() {
+        _authorizedContacts = authContacts;
+        for (final c in authContacts) {
+          _contactConnectionStatus[c] = true;
+        }
+      });
+    }
     if (mounted) {
       setState(() {
         _isRefreshing = false;
@@ -8115,16 +8140,18 @@ class _CasboxInteractiveWidgetState
     final text = _desktopChatInputController.text.trim();
     if (text.isEmpty) return;
     _desktopChatInputController.clear();
-    await ref
-        .read(casboxMessagesProvider.notifier)
-        .addMessage(
-          to: to,
-          subject: subject.isNotEmpty ? subject : 'Discussion',
-          body: text,
-        );
+    // Capture the notifier before awaiting: ref.read() after dispose throws.
+    final messagesNotifier = ref.read(casboxMessagesProvider.notifier);
+    await messagesNotifier.addMessage(
+      to: to,
+      subject: subject.isNotEmpty ? subject : 'Discussion',
+      body: text,
+    );
+    if (!mounted) return;
     if (to.isNotEmpty) {
-      await ref.read(casboxMessagesProvider.notifier).fetchThreadMessages(to);
+      await messagesNotifier.fetchThreadMessages(to);
     }
+    if (!mounted) return;
     _scrollToBottom();
   }
 
