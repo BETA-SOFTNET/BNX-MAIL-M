@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../auth/presentation/notifiers/auth_notifier.dart';
 
+import '../../../../core/router/router.dart';
 import '../../../../core/network/token_service.dart';
 import '../../../../data/repositories/user_repository.dart';
 import '../../../../data/email_provider.dart';
@@ -57,45 +58,30 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       ref.read(authProvider.notifier).login();
       ref.read(appUiProvider.notifier).selectFolder('Inbox');
 
-      // 1. Immediately initiate primary inbox load
+      // 1. Immediately initiate primary inbox load (cache-first, then network)
       ref.read(emailProvider.notifier).initialLoad();
 
-      // 2. Parallelly initiate background loading of Casbox messages, connections, groups & profile
-      _loadSecondaryDataParallelly(email);
+      // 2. Defer secondary data so it does not compete with the first Inbox
+      //    response on mobile networks. All loading still happens automatically.
+      //    These callbacks intentionally do not check `mounted`: this splash
+      //    widget is disposed as soon as we navigate, while `ref` stays alive
+      //    for the whole app via ProviderScope.
+      unawaited(Future<void>.delayed(
+        const Duration(milliseconds: 600),
+        () => _loadSecondaryDataParallelly(email),
+      ));
 
-      // 3. Quick check for business onboarding (checks local cache first to avoid blocking)
+      // 3. Business onboarding check runs in the background (after the Inbox
+      //    gets a head start); it still redirects when required, never blocking
+      //    the user from reaching /home.
       if (email.isNotEmpty) {
-        final isLocallyOnboarded =
-            await TokenService.isBusinessOnboardingCompleted(email);
-        if (!isLocallyOnboarded) {
-          try {
-            final profile = await UserRepository.getProfile(email: email)
-                .timeout(const Duration(milliseconds: 1000));
-            final effectiveEmail = (profile?.email.isNotEmpty == true)
-                ? profile!.email.trim().toLowerCase()
-                : email.trim().toLowerCase();
-            final isBiz =
-                (profile?.accountType?.toUpperCase() == 'BUSINESS');
-
-            if (isBiz) {
-              final alreadyOnboarded =
-                  await UserRepository.isBusinessAccountOnboarded(effectiveEmail)
-                      .timeout(const Duration(milliseconds: 800));
-
-              if (!alreadyOnboarded && mounted) {
-                context.go(
-                  '/signup/business-onboarding',
-                  extra: {'email': effectiveEmail},
-                );
-                return;
-              }
-            }
-          } catch (_) {}
-        }
+        unawaited(Future<void>.delayed(
+          const Duration(milliseconds: 900),
+          () => _checkBusinessOnboardingInBackground(email),
+        ));
       }
 
       if (mounted) {
-        ref.read(appUiProvider.notifier).selectFolder('Inbox');
         context.go('/home');
       }
     } else {
@@ -106,26 +92,55 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     }
   }
 
+  Future<void> _checkBusinessOnboardingInBackground(String email) async {
+    final isLocallyOnboarded =
+        await TokenService.isBusinessOnboardingCompleted(email);
+    if (isLocallyOnboarded) return;
+    try {
+      final profile = await UserRepository.getProfile(email: email)
+          .timeout(const Duration(milliseconds: 1500));
+      final effectiveEmail = (profile?.email.isNotEmpty == true)
+          ? profile!.email.trim().toLowerCase()
+          : email.trim().toLowerCase();
+      final isBiz = (profile?.accountType?.toUpperCase() == 'BUSINESS');
+
+      if (isBiz) {
+        final alreadyOnboarded =
+            await UserRepository.isBusinessAccountOnboarded(effectiveEmail)
+                .timeout(const Duration(milliseconds: 800));
+
+        if (!alreadyOnboarded && await TokenService.hasToken()) {
+          goRouter.go(
+            '/signup/business-onboarding',
+            extra: {'email': effectiveEmail},
+          );
+        }
+      }
+    } catch (_) {}
+  }
+
   void _loadSecondaryDataParallelly(String email) {
     Future.microtask(() async {
       try {
-        // Accounts & mailboxes in parallel
+        // Accounts & profile first (small responses used by the shell).
         ref.read(accountsProvider.notifier).loadMailboxes();
+        if (email.isNotEmpty) {
+          unawaited(
+            UserRepository.getProfile(email: email).catchError((_) => null),
+          );
+        }
 
-        // Colab groups & invitations in parallel
+        // Stagger heavier non-Inbox bundles so they do not saturate the mobile
+        // connection while the Inbox is still loading.
+        await Future<void>.delayed(const Duration(milliseconds: 150));
         ref.read(colabListProvider.notifier).loadGroups();
         ref.read(colabInvitationsProvider.notifier).loadInvitations();
 
-        // Casbox messages, connections, aliases & safety in parallel
+        await Future<void>.delayed(const Duration(milliseconds: 150));
         ref.read(casboxMessagesProvider.notifier).fetchMessages();
         ref.read(casboxConnectionsProvider.notifier).fetchConnections();
         ref.read(casboxBlockedContactsProvider.notifier).fetchBlockedContacts();
         ref.read(casboxAliasesProvider.notifier).fetchAliases();
-
-        // Profile background sync (automatically caches user profile & avatar)
-        if (email.isNotEmpty) {
-          await UserRepository.getProfile(email: email);
-        }
       } catch (e) {
         print('[PARALLEL LOAD] Background hydration notice: $e');
       }

@@ -75,6 +75,7 @@ flutter:
     - assets/beta_logo.png
     - assets/cliks_logo.png
     - assets/cliks_business_img.png
+    - assets/google_fonts/
     - lib/standalone_macos_storage/assets/
     - .env
 

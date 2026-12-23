@@ -113,11 +113,16 @@ class WallpaperImage extends StatelessWidget {
       );
     }
 
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheW = width != null ? (width! * dpr).round() : null;
+    final cacheH = height != null ? (height! * dpr).round() : null;
     return Image.network(
       sanitized,
       fit: fit,
       width: width,
       height: height,
+      cacheWidth: cacheW,
+      cacheHeight: cacheH,
       gaplessPlayback: true,
       loadingBuilder: (context, child, loadingProgress) {
         if (loadingProgress == null) return child;

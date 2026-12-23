@@ -12,7 +12,10 @@ class ConnectivityService with WidgetsBindingObserver {
 
   final ValueNotifier<bool> isOffline = ValueNotifier<bool>(false);
 
-  static const Duration _pollInterval = Duration(seconds: 3);
+  // DNS probes run on the main isolate, so keep them infrequent to avoid
+  // competing with startup API requests or janking the UI. Real HTTP responses
+  // also call markOnline()/markOffline() immediately via ApiClient.
+  static const Duration _pollInterval = Duration(seconds: 20);
   static const Duration _probeTimeout = Duration(seconds: 2);
 
   Timer? _timer;
@@ -24,7 +27,12 @@ class ConnectivityService with WidgetsBindingObserver {
     if (_started) return;
     _started = true;
     WidgetsBinding.instance.addObserver(this);
-    unawaited(checkNow());
+    unawaited(Future<void>.delayed(
+      const Duration(milliseconds: 500),
+      () {
+        if (_started) checkNow();
+      },
+    ));
     _startTimer();
   }
 

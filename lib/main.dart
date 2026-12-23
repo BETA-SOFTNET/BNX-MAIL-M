@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:bit_tool_module/bit_tool_module.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'core/theme/theme.dart';
 import 'core/router/router.dart';
 import 'core/network/connectivity_service.dart';
@@ -14,6 +17,9 @@ import 'core/notifications/notification_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // All used font variants are bundled under assets/google_fonts/ so text
+  // renders instantly and works offline without runtime font downloads.
+  GoogleFonts.config.allowRuntimeFetching = false;
   await dotenv.load(fileName: '.env');
 
   // NOTE: Notification/FCM setup is intentionally NOT awaited here. It used to
@@ -54,8 +60,18 @@ class _MainAppState extends ConsumerState<MainApp> {
     ConnectivityService.instance.start();
     TokenRefreshService.instance.start();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      NotificationService.instance.initialize(ref);
       _syncBitToolAccount(ref.read(activeAccountProvider));
+      // Defer Firebase/FCM/permission work slightly so it does not compete with
+      // the first Inbox fetch on cold start. Still runs early enough for
+      // notification tap routing.
+      unawaited(Future<void>.delayed(
+        const Duration(milliseconds: 600),
+        () {
+          if (mounted) {
+            NotificationService.instance.initialize(ref);
+          }
+        },
+      ));
     });
   }
 

@@ -30,6 +30,14 @@ class ApiClient {
 
   static const Duration _timeout = Duration(seconds: 15);
 
+  /// Debug-only logging so release builds do not spend CPU/string building on
+  /// every request/response.
+  static void _log(String message) {
+    if (kDebugMode) {
+      print(message);
+    }
+  }
+
   // ── Low-level helpers ───────────────────────────────────────────────────
 
   static Future<Map<String, String>> _headers({
@@ -255,7 +263,7 @@ class ApiClient {
       throw const ApiException(statusCode: 408, message: 'Request timed out');
     }
     ConnectivityService.instance.markOnline();
-    print('[API RESPONSE] $method $uri | Status: ${response.statusCode}');
+    _log('[API RESPONSE] $method $uri | Status: ${response.statusCode}');
 
     if (response.statusCode == 401) {
       final refreshed = await _tryRefresh();
@@ -265,7 +273,7 @@ class ApiClient {
               .then((r) => r.send())
               .timeout(timeout);
           response = await http.Response.fromStream(retryStreamed);
-          print(
+          _log(
             '[API RESPONSE RETRY] $method $uri | Status: ${response.statusCode}',
           );
         } on SocketException {
@@ -375,46 +383,46 @@ class ApiClient {
       ..remove('Authorization');
 
     // Using simple print/debugPrint to fulfill requirement: 'Add comprehensive logging for every API request and response'
-    print('[API REQUEST] GET $uri | Headers: $loggedHeaders');
+    _log('[API REQUEST] GET $uri | Headers: $loggedHeaders');
 
     http.Response r;
     try {
       r = await http.get(uri, headers: headers).timeout(_timeout);
       ConnectivityService.instance.markOnline();
-      print(
+      _log(
         '[API RESPONSE] GET $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
       );
     } on SocketException catch (e) {
       ConnectivityService.instance.markOffline();
-      print('[API ERROR] GET $uri | SocketException: $e');
+      _log('[API ERROR] GET $uri | SocketException: $e');
       throw const ApiException(
         statusCode: 0,
         message: 'No internet connection',
       );
     } on TimeoutException catch (e) {
-      print('[API ERROR] GET $uri | TimeoutException: $e');
+      _log('[API ERROR] GET $uri | TimeoutException: $e');
       throw const ApiException(statusCode: 408, message: 'Request timed out');
     }
 
     if (r.statusCode == 401 && auth) {
-      print('[API INFO] GET $uri returned 401. Attempting token refresh...');
+      _log('[API INFO] GET $uri returned 401. Attempting token refresh...');
       final refreshed = await _tryRefresh();
       if (refreshed) {
         final retryHeaders = await _headers(auth: auth);
         try {
           r = await http.get(uri, headers: retryHeaders).timeout(_timeout);
-          print(
+          _log(
             '[API RESPONSE RETRY] GET $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
           );
         } catch (e) {
-          print('[API ERROR RETRY] GET $uri | Exception: $e');
+          _log('[API ERROR RETRY] GET $uri | Exception: $e');
           throw const ApiException(
             statusCode: 401,
             message: 'Session expired. Please log in again.',
           );
         }
       } else {
-        print('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
+        _log('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
         await _handleAuthFailure();
         throw const ApiException(
           statusCode: 401,
@@ -440,7 +448,7 @@ class ApiClient {
     final loggedHeaders = Map<String, String>.from(headers)
       ..remove('Authorization');
 
-    print('[API REQUEST] POST $uri | Headers: $loggedHeaders | Body: ${_logBody(body)}');
+    _log('[API REQUEST] POST $uri | Headers: $loggedHeaders | Body: ${_logBody(body)}');
 
     http.Response r;
     try {
@@ -448,23 +456,23 @@ class ApiClient {
           .post(uri, headers: headers, body: json.encode(body ?? {}))
           .timeout(_timeout);
       ConnectivityService.instance.markOnline();
-      print(
+      _log(
         '[API RESPONSE] POST $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
       );
     } on SocketException catch (e) {
       ConnectivityService.instance.markOffline();
-      print('[API ERROR] POST $uri | SocketException: $e');
+      _log('[API ERROR] POST $uri | SocketException: $e');
       throw const ApiException(
         statusCode: 0,
         message: 'No internet connection',
       );
     } on TimeoutException catch (e) {
-      print('[API ERROR] POST $uri | TimeoutException: $e');
+      _log('[API ERROR] POST $uri | TimeoutException: $e');
       throw const ApiException(statusCode: 408, message: 'Request timed out');
     }
 
     if (r.statusCode == 401 && auth) {
-      print('[API INFO] POST $uri returned 401. Attempting token refresh...');
+      _log('[API INFO] POST $uri returned 401. Attempting token refresh...');
       final refreshed = await _tryRefresh();
       if (refreshed) {
         final retryHeaders = await _headers(auth: auth);
@@ -472,18 +480,18 @@ class ApiClient {
           r = await http
               .post(uri, headers: retryHeaders, body: json.encode(body ?? {}))
               .timeout(_timeout);
-          print(
+          _log(
             '[API RESPONSE RETRY] POST $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
           );
         } catch (e) {
-          print('[API ERROR RETRY] POST $uri | Exception: $e');
+          _log('[API ERROR RETRY] POST $uri | Exception: $e');
           throw const ApiException(
             statusCode: 401,
             message: 'Session expired. Please log in again.',
           );
         }
       } else {
-        print('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
+        _log('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
         await _handleAuthFailure();
         throw const ApiException(
           statusCode: 401,
@@ -508,7 +516,7 @@ class ApiClient {
     final loggedHeaders = Map<String, String>.from(headers)
       ..remove('Authorization');
 
-    print('[API REQUEST] PUT $uri | Headers: $loggedHeaders | Body: ${_logBody(body)}');
+    _log('[API REQUEST] PUT $uri | Headers: $loggedHeaders | Body: ${_logBody(body)}');
 
     http.Response r;
     try {
@@ -516,34 +524,34 @@ class ApiClient {
           .put(uri, headers: headers, body: json.encode(body ?? {}))
           .timeout(_timeout);
       ConnectivityService.instance.markOnline();
-      print(
+      _log(
         '[API RESPONSE] PUT $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
       );
     } on SocketException catch (e) {
       ConnectivityService.instance.markOffline();
-      print('[API ERROR] PUT $uri | SocketException: $e');
+      _log('[API ERROR] PUT $uri | SocketException: $e');
       throw const ApiException(
         statusCode: 0,
         message: 'No internet connection',
       );
     } on TimeoutException catch (e) {
-      print('[API ERROR] PUT $uri | TimeoutException: $e');
+      _log('[API ERROR] PUT $uri | TimeoutException: $e');
       throw const ApiException(statusCode: 408, message: 'Request timed out');
     }
 
     if (r.statusCode == 401 && auth) {
-      print('[API INFO] PUT $uri returned 401. Attempting token refresh...');
+      _log('[API INFO] PUT $uri returned 401. Attempting token refresh...');
       final refreshed = await _tryRefresh();
       if (refreshed) {
         final retryHeaders = await _headers(auth: auth);
         r = await http
             .put(uri, headers: retryHeaders, body: json.encode(body ?? {}))
             .timeout(_timeout);
-        print(
+        _log(
           '[API RESPONSE RETRY] PUT $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
         );
       } else {
-        print('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
+        _log('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
         await _handleAuthFailure();
         throw const ApiException(statusCode: 401, message: 'Session expired.');
       }
@@ -563,7 +571,7 @@ class ApiClient {
     final loggedHeaders = Map<String, String>.from(headers)
       ..remove('Authorization');
 
-    print('[API REQUEST] PATCH $uri | Headers: $loggedHeaders | Body: ${_logBody(body)}');
+    _log('[API REQUEST] PATCH $uri | Headers: $loggedHeaders | Body: ${_logBody(body)}');
 
     http.Response r;
     try {
@@ -571,34 +579,34 @@ class ApiClient {
           .patch(uri, headers: headers, body: json.encode(body ?? {}))
           .timeout(_timeout);
       ConnectivityService.instance.markOnline();
-      print(
+      _log(
         '[API RESPONSE] PATCH $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
       );
     } on SocketException catch (e) {
       ConnectivityService.instance.markOffline();
-      print('[API ERROR] PATCH $uri | SocketException: $e');
+      _log('[API ERROR] PATCH $uri | SocketException: $e');
       throw const ApiException(
         statusCode: 0,
         message: 'No internet connection',
       );
     } on TimeoutException catch (e) {
-      print('[API ERROR] PATCH $uri | TimeoutException: $e');
+      _log('[API ERROR] PATCH $uri | TimeoutException: $e');
       throw const ApiException(statusCode: 408, message: 'Request timed out');
     }
 
     if (r.statusCode == 401 && auth) {
-      print('[API INFO] PATCH $uri returned 401. Attempting token refresh...');
+      _log('[API INFO] PATCH $uri returned 401. Attempting token refresh...');
       final refreshed = await _tryRefresh();
       if (refreshed) {
         final retryHeaders = await _headers(auth: auth);
         r = await http
             .patch(uri, headers: retryHeaders, body: json.encode(body ?? {}))
             .timeout(_timeout);
-        print(
+        _log(
           '[API RESPONSE RETRY] PATCH $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
         );
       } else {
-        print('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
+        _log('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
         await _handleAuthFailure();
         throw const ApiException(statusCode: 401, message: 'Session expired.');
       }
@@ -618,38 +626,38 @@ class ApiClient {
     final loggedHeaders = Map<String, String>.from(headers)
       ..remove('Authorization');
 
-    print('[API REQUEST] DELETE $uri | Headers: $loggedHeaders');
+    _log('[API REQUEST] DELETE $uri | Headers: $loggedHeaders');
 
     http.Response r;
     try {
       r = await http.delete(uri, headers: headers).timeout(_timeout);
       ConnectivityService.instance.markOnline();
-      print(
+      _log(
         '[API RESPONSE] DELETE $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
       );
     } on SocketException catch (e) {
       ConnectivityService.instance.markOffline();
-      print('[API ERROR] DELETE $uri | SocketException: $e');
+      _log('[API ERROR] DELETE $uri | SocketException: $e');
       throw const ApiException(
         statusCode: 0,
         message: 'No internet connection',
       );
     } on TimeoutException catch (e) {
-      print('[API ERROR] DELETE $uri | TimeoutException: $e');
+      _log('[API ERROR] DELETE $uri | TimeoutException: $e');
       throw const ApiException(statusCode: 408, message: 'Request timed out');
     }
 
     if (r.statusCode == 401 && auth) {
-      print('[API INFO] DELETE $uri returned 401. Attempting token refresh...');
+      _log('[API INFO] DELETE $uri returned 401. Attempting token refresh...');
       final refreshed = await _tryRefresh();
       if (refreshed) {
         final retryHeaders = await _headers(auth: auth);
         r = await http.delete(uri, headers: retryHeaders).timeout(_timeout);
-        print(
+        _log(
           '[API RESPONSE RETRY] DELETE $uri | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseBody(r.body))}',
         );
       } else {
-        print('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
+        _log('[API ERROR] Token refresh failed. Clearing active session only (registry preserved).');
         await _handleAuthFailure();
         throw const ApiException(statusCode: 401, message: 'Session expired.');
       }
@@ -764,7 +772,7 @@ class ApiClient {
       return request;
     }
 
-    print(
+    _log(
       '[API REQUEST] POST $_base/api/users/profile-picture (multipart/form-data, file: $resolvedFilename)',
     );
     final response = await uploadMultipart(
@@ -772,7 +780,7 @@ class ApiClient {
       requestBuilder: buildRequest,
       timeout: const Duration(seconds: 45),
     );
-    print(
+    _log(
       '[API RESPONSE] POST /api/users/profile-picture | Status: ${response.statusCode} | Body: ${_trimLog(_logResponseBody(response.body))}',
     );
     return _parseBody(response);

@@ -80,19 +80,4 @@ dependencies {
     implementation("com.google.firebase:firebase-messaging")
 }
 
-tasks.register<Copy>("copyLogo") {
-    from("C:/Users/RAVI KUMAR C/.gemini/antigravity-ide/brain/ffc2f011-4ab5-4123-997d-5ff6094d169a/media__1782899402953.jpg")
-    into("../../assets")
-    rename { "logo.jpg" }
-}
-
-tasks.named("preBuild") {
-    dependsOn("copyLogo")
-}
-
-tasks.configureEach {
-    if (name.startsWith("compileFlutterBuild")) {
-        dependsOn("copyLogo")
-    }
-}
 

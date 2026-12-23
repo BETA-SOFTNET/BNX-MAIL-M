@@ -4,8 +4,9 @@ import 'colors.dart';
 import '../constants/constants.dart';
 
 class BNXTheme {
-  static ThemeData get lightTheme {
-    return ThemeData(
+  // Cached once (instead of rebuilding GoogleFonts TextTheme on every
+  // MaterialApp rebuild) so font lookup stays instant after first frame.
+  static final ThemeData lightTheme = ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
       primaryColor: BNXColors.lightPrimary,
@@ -60,10 +61,8 @@ class BNXTheme {
         iconTheme: IconThemeData(color: BNXColors.lightTextPrimary),
       ),
     );
-  }
 
-  static ThemeData get darkTheme {
-    return ThemeData(
+  static final ThemeData darkTheme = ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
       primaryColor: BNXColors.darkPrimary,
@@ -118,5 +117,4 @@ class BNXTheme {
         iconTheme: IconThemeData(color: BNXColors.darkTextPrimary),
       ),
     );
-  }
 }

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/network/local_cache_service.dart';
 import '../../core/network/token_service.dart';
 import '../../core/utils/mail_addresses.dart';
 import '../../models/email_model.dart';
@@ -247,6 +250,37 @@ class MailRepository {
       '[STAGE 1: BACKEND API] Endpoint "$path" for folder "$folder" returned $rawCount raw items (total: ${reportedTotal ?? rawCount}).',
     );
 
+    final parsedEmails = parseEmailsFromRaw(
+      rawList,
+      folder,
+      accountEmail: accountEmail,
+    );
+
+    // Keep the latest Inbox payload on disk for instant cold-start hydration.
+    // Fire-and-forget: cache writes must never delay or break the API flow.
+    if (folder == 'Inbox' && rawList.isNotEmpty) {
+      unawaited(
+        LocalCacheService.instance.writeRawFolder(
+          accountEmail,
+          folder,
+          rawList,
+        ),
+      );
+    }
+
+    print(
+      '[STAGE 3: REPOSITORY RESULT] Folder "$folder" parsed ${parsedEmails.length} items (after excluding Casbox).',
+    );
+    return parsedEmails;
+  }
+
+  /// Parses a raw folder JSON list with the exact same filtering rules used for
+  /// live responses. Shared by live fetches and cold-start disk cache hydration.
+  static List<EmailModel> parseEmailsFromRaw(
+    List<dynamic> rawList,
+    String folder, {
+    String accountEmail = '',
+  }) {
     final parsedEmails = <EmailModel>[];
     for (final item in rawList) {
       if (item is Map) {
@@ -267,10 +301,6 @@ class MailRepository {
         }
       }
     }
-
-    print(
-      '[STAGE 3: REPOSITORY RESULT] Folder "$folder" parsed ${parsedEmails.length} items (after excluding Casbox).',
-    );
     return parsedEmails;
   }
 

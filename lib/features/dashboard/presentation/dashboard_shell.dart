@@ -150,11 +150,18 @@ class DashboardShell extends ConsumerWidget {
 
     final Widget mainContent = Stack(
       children: [
+        // Keep the existing Offstage + IndexedStack (so tab state is never
+        // lost), but lazily build ColabScreen on mobile until a Colab route is
+        // actually opened. This avoids mounting its 3s timer and heavy widget
+        // tree during cold start while keeping all navigation identical.
         Offstage(
           offstage: !isMainSectionRoute,
           child: IndexedStack(
             index: isColabRoute ? 1 : 0,
-            children: const [EmailListScreen(), ColabScreen()],
+            children: [
+              const EmailListScreen(),
+              _LazyColabScreen(activate: isColabRoute || !isMobile),
+            ],
           ),
         ),
         if (!isMainSectionRoute) child,
@@ -3862,5 +3869,34 @@ class DashboardShell extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// Defers building [ColabScreen] until the user first opens a Colab route.
+/// Once built it stays mounted inside the IndexedStack, preserving tab state
+/// exactly as before.
+class _LazyColabScreen extends ConsumerStatefulWidget {
+  const _LazyColabScreen({required this.activate});
+
+  final bool activate;
+
+  @override
+  ConsumerState<_LazyColabScreen> createState() => _LazyColabScreenState();
+}
+
+class _LazyColabScreenState extends ConsumerState<_LazyColabScreen> {
+  late bool _built = widget.activate;
+
+  @override
+  void didUpdateWidget(covariant _LazyColabScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.activate && !_built) {
+      setState(() => _built = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _built ? const ColabScreen() : const SizedBox.shrink();
   }
 }

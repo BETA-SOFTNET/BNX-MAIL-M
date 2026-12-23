@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/email_model.dart';
@@ -6,6 +7,7 @@ import '../models/attachment_model.dart';
 import 'repositories/mail_repository.dart';
 import 'repositories/label_repository.dart';
 import '../models/label_model.dart';
+import '../core/network/local_cache_service.dart';
 import '../core/network/token_service.dart';
 import '../core/notifications/notification_service.dart';
 import '../core/notifications/notification_model.dart';
@@ -68,6 +70,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     state = const EmailState();
     _accountCaches.clear();
     MailRepository.serverFolderCounts.clear();
+    unawaited(LocalCacheService.instance.clear());
   }
 
   Future<void> switchAccountContext(String accountId) async {
@@ -93,7 +96,31 @@ class EmailNotifier extends StateNotifier<EmailState> {
     // Cold-start guard: never hit protected mail endpoints until the user
     // session (access token + email) has resolved.
     if (!await TokenService.hasActiveSession()) return;
-    if (!background) {
+    final accountEmail = await TokenService.getUserEmail() ?? '';
+
+    // Cache-first cold start: show the last known Inbox immediately (offline
+    // safe), then let the normal network fetch refresh/merge into the same state.
+    bool cacheHydrated = false;
+    if (state.emails.isEmpty) {
+      final cachedRaw = await LocalCacheService.instance.readRawFolder(
+        accountEmail,
+        'Inbox',
+      );
+      if (cachedRaw != null && cachedRaw.isNotEmpty) {
+        final cachedList = MailRepository.parseEmailsFromRaw(
+          cachedRaw,
+          'Inbox',
+          accountEmail: accountEmail,
+        );
+        if (cachedList.isNotEmpty) {
+          await _mergeInbox(cachedList);
+          cacheHydrated = true;
+        }
+      }
+    }
+
+    // Do not show a blocking spinner when cached emails are already on screen.
+    if (!background && !cacheHydrated) {
       state = state.copyWith(isLoading: true, error: null);
     }
     try {
@@ -103,55 +130,15 @@ class EmailNotifier extends StateNotifier<EmailState> {
         limit: 1000,
       ).catchError((_) => <EmailModel>[]);
 
-      final merged = <String, EmailModel>{};
-      for (final e in state.emails) {
-        merged[e.canonicalKey] = e;
-      }
-      for (final e in inboxList) {
-        final key = e.canonicalKey;
-        if (merged.containsKey(key)) {
-          final existing = merged[key]!;
-          final updatedFolders = existing.memberOfFolders.union(
-            e.memberOfFolders.isEmpty ? {'Inbox'} : e.memberOfFolders,
-          );
-          merged[key] = e.copyWith(memberOfFolders: updatedFolders);
-        } else {
-          merged[key] = e.copyWith(
-            memberOfFolders: e.memberOfFolders.isEmpty
-                ? {'Inbox'}
-                : e.memberOfFolders,
-          );
-        }
-      }
-
-      final savedLabelsMap = await TokenService.getAssignedEmailLabels();
-      if (savedLabelsMap.isNotEmpty) {
-        for (final entry in merged.entries) {
-          final e = entry.value;
-          final stored =
-              savedLabelsMap[e.id] ??
-              (e.messageId != null ? savedLabelsMap[e.messageId] : null);
-          if (stored != null && stored.isNotEmpty) {
-            final combined = Set<String>.from(e.labels)..addAll(stored);
-            merged[entry.key] = e.copyWith(labels: combined.toList());
-          }
-        }
-      }
-
-      // Render Primary Inbox IMMEDIATELY!
-      state = state.copyWith(
-        emails: merged.values.toList()
-          ..sort((a, b) => b.date.compareTo(a.date)),
-        isLoading: false,
-        loadedFolders: {'Inbox'},
-      );
+      await _mergeInbox(inboxList);
 
       print(
         '[FAST LOAD] Primary Inbox rendered (${inboxList.length} emails). Hydrating secondary folders in background...',
       );
 
-      // Hydrate remaining folders in parallel in background without blocking UI
-      final remainingFolders = [
+      // Hydrate remaining folders in two small waves so they do not saturate
+      // the mobile connection while the Inbox is being used.
+      const remainingFolders = [
         'Sent',
         'Draft',
         'Starred',
@@ -162,27 +149,80 @@ class EmailNotifier extends StateNotifier<EmailState> {
         'Scheduled',
       ];
 
-      Future.wait(
-        remainingFolders.map((folderName) async {
-          try {
-            final list = await MailRepository.fetchFolder(
-              folderName,
-              limit: 1000,
-            );
-            if (list.isNotEmpty) {
-              _mergeFolderResults(folderName, list);
-            }
-          } catch (_) {}
-        }),
-      ).then((_) {
+      Future<void> hydrateWave(List<String> folders) async {
+        await Future.wait(
+          folders.map((folderName) async {
+            try {
+              final list = await MailRepository.fetchFolder(
+                folderName,
+                limit: 1000,
+              );
+              if (list.isNotEmpty) {
+                _mergeFolderResults(folderName, list);
+              }
+            } catch (_) {}
+          }),
+        );
+      }
+
+      unawaited(() async {
+        await hydrateWave(remainingFolders.sublist(0, 4));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await hydrateWave(remainingFolders.sublist(4));
         print('[FAST LOAD] All secondary folders hydrated successfully.');
-      });
+      }());
 
       _startPolling();
     } catch (e) {
       print('[INITIAL LOAD ERROR] $e');
       state = state.copyWith(isLoading: false);
     }
+  }
+
+  /// Merges an Inbox result (live or disk-cached) into the current state.
+  Future<void> _mergeInbox(List<EmailModel> inboxList) async {
+    final merged = <String, EmailModel>{};
+    for (final e in state.emails) {
+      merged[e.canonicalKey] = e;
+    }
+    for (final e in inboxList) {
+      final key = e.canonicalKey;
+      if (merged.containsKey(key)) {
+        final existing = merged[key]!;
+        final updatedFolders = existing.memberOfFolders.union(
+          e.memberOfFolders.isEmpty ? {'Inbox'} : e.memberOfFolders,
+        );
+        merged[key] = e.copyWith(memberOfFolders: updatedFolders);
+      } else {
+        merged[key] = e.copyWith(
+          memberOfFolders: e.memberOfFolders.isEmpty
+              ? {'Inbox'}
+              : e.memberOfFolders,
+        );
+      }
+    }
+
+    final savedLabelsMap = await TokenService.getAssignedEmailLabels();
+    if (savedLabelsMap.isNotEmpty) {
+      for (final entry in merged.entries) {
+        final e = entry.value;
+        final stored =
+            savedLabelsMap[e.id] ??
+            (e.messageId != null ? savedLabelsMap[e.messageId] : null);
+        if (stored != null && stored.isNotEmpty) {
+          final combined = Set<String>.from(e.labels)..addAll(stored);
+          merged[entry.key] = e.copyWith(labels: combined.toList());
+        }
+      }
+    }
+
+    // Render Primary Inbox IMMEDIATELY!
+    state = state.copyWith(
+      emails: merged.values.toList()
+        ..sort((a, b) => b.date.compareTo(a.date)),
+      isLoading: false,
+      loadedFolders: {'Inbox'},
+    );
   }
 
   void _mergeFolderResults(String folderName, List<EmailModel> folderList) {
@@ -1924,9 +1964,11 @@ final emailProvider = StateNotifierProvider<EmailNotifier, EmailState>((ref) {
 /// Flat list of all loaded emails — drop-in replacement for the old `List<EmailModel>` provider.
 final emailListProvider = Provider<List<EmailModel>>((ref) {
   final emails = ref.watch(emailProvider).emails;
-  print(
-    '[DIAGNOSTIC] emailListProvider exposing ${emails.length} emails to the UI.',
-  );
+  if (kDebugMode) {
+    print(
+      '[DIAGNOSTIC] emailListProvider exposing ${emails.length} emails to the UI.',
+    );
+  }
   return emails;
 });
 

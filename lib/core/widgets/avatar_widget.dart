@@ -125,15 +125,27 @@ class AvatarWidget extends StatelessWidget {
           if (token != null && token.isNotEmpty) {
             headers['Authorization'] = 'Bearer $token';
           }
+          // Decode avatars at their display size instead of full resolution.
+          final cacheSize =
+              (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(
+                    1,
+                    512,
+                  );
           imageWidget = Image.network(
             absoluteUrl,
             key: ValueKey(absoluteUrl),
             width: size,
             height: size,
+            cacheWidth: cacheSize,
+            cacheHeight: cacheSize,
             fit: BoxFit.cover,
             headers: headers,
             errorBuilder: (context, error, stackTrace) {
-              print('[AVATAR IMAGE LOAD ERROR] URL: $absoluteUrl | Error: $error');
+              if (kDebugMode) {
+                print(
+                  '[AVATAR IMAGE LOAD ERROR] URL: $absoluteUrl | Error: $error',
+                );
+              }
               return _buildLetterAvatar(firstLetter);
             },
           );
