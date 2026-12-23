@@ -9,38 +9,56 @@ import '../../models/user_model.dart';
 class UserRepository {
   // ── Current User Profile ─────────────────────────────────────────────────
 
+  static final _profileRequests =
+      <(String, String?), Future<Map<String, dynamic>>>{};
+
+  static Future<Map<String, dynamic>> _getRemoteProfile(
+    String sessionEmail,
+    String? tempToken,
+  ) {
+    final key = (sessionEmail, tempToken);
+    return _profileRequests.putIfAbsent(key, () {
+      return _fetchRemoteProfile(tempToken).whenComplete(() {
+        _profileRequests.remove(key);
+      });
+    });
+  }
+
+  static Future<Map<String, dynamic>> _fetchRemoteProfile(
+    String? tempToken,
+  ) async {
+    try {
+      final res = await ApiClient.get('/api/users/me', tempToken: tempToken);
+      return (res['data'] as Map<String, dynamic>?) ?? res;
+    } catch (_) {
+      final res = await ApiClient.get(
+        '/api/users/settings',
+        tempToken: tempToken,
+      );
+      return (res['data'] as Map<String, dynamic>?) ?? res;
+    }
+  }
+
   static Future<UserModel?> getProfile({
     String? email,
     String? tempToken,
   }) async {
     try {
-      dynamic res;
-      Map<String, dynamic> data = {};
-      try {
-        res = await ApiClient.get('/api/users/me', tempToken: tempToken);
-        data =
-            (res['data'] as Map<String, dynamic>?) ??
-            (res is Map<String, dynamic> ? res : {});
-      } catch (_) {
-        try {
-          res = await ApiClient.get(
-            '/api/users/settings',
-            tempToken: tempToken,
-          );
-          data =
-              (res['data'] as Map<String, dynamic>?) ??
-              (res is Map<String, dynamic> ? res : {});
-        } catch (_) {}
-      }
-
+      final sessionEmail = (await TokenService.getUserEmail() ?? '')
+          .trim()
+          .toLowerCase();
+      final data = await _getRemoteProfile(sessionEmail, tempToken);
       if (data.isEmpty) return null;
       final user = UserModel.fromJson(data);
       final cleanEmail = (email != null && email.isNotEmpty)
           ? email.trim().toLowerCase()
           : user.email.trim().toLowerCase();
+      final activeEmail = (await TokenService.getUserEmail() ?? '')
+          .trim()
+          .toLowerCase();
+      if (sessionEmail != activeEmail && tempToken == null) return null;
       if (cleanEmail.isNotEmpty) {
-        final existing = await TokenService.getUserSettings(cleanEmail) ?? {};
-        await TokenService.saveUserSettings(cleanEmail, {...existing, ...data});
+        await TokenService.saveUserSettings(cleanEmail, data);
         if (data['businessOnboarded'] == true ||
             data['businessOnboardingCompleted'] == true ||
             data['business_onboarded'] == true ||
@@ -58,12 +76,13 @@ class UserRepository {
           );
         }
       }
-      final savedAvatar = await TokenService.getUserAvatar(user.email);
-      final loggedInEmail = (await TokenService.getUserEmail() ?? '')
-          .trim()
-          .toLowerCase();
-      final savedAvatarAlt = await TokenService.getUserAvatar(loggedInEmail);
-      final effectiveSavedAvatar = savedAvatar ?? savedAvatarAlt;
+      final profileEmail = user.email.trim().toLowerCase();
+      final savedAvatar = await TokenService.getUserAvatar(profileEmail);
+      final effectiveSavedAvatar =
+          savedAvatar ??
+          (profileEmail == sessionEmail
+              ? null
+              : await TokenService.getUserAvatar(sessionEmail));
 
       String? avatarToUse;
       if (user.avatarUrl != null &&
@@ -83,20 +102,11 @@ class UserRepository {
         avatarToUse = null;
       }
 
-      if (avatarToUse != null && avatarToUse.isNotEmpty) {
-        await TokenService.saveUserAvatar(user.email, avatarToUse);
-        if (loggedInEmail.isNotEmpty) {
-          await TokenService.saveUserAvatar(loggedInEmail, avatarToUse);
-        }
-        return user.copyWith(avatarUrl: avatarToUse);
-      } else {
-        // Avatar was cleared/removed on backend
-        await TokenService.saveUserAvatar(user.email, '');
-        if (loggedInEmail.isNotEmpty) {
-          await TokenService.saveUserAvatar(loggedInEmail, '');
-        }
-        return user.copyWith(avatarUrl: null);
+      await TokenService.saveUserAvatar(profileEmail, avatarToUse ?? '');
+      if (sessionEmail.isNotEmpty && sessionEmail != profileEmail) {
+        await TokenService.saveUserAvatar(sessionEmail, avatarToUse ?? '');
       }
+      return user.copyWith(avatarUrl: avatarToUse);
     } catch (_) {
       return null;
     }
@@ -107,36 +117,29 @@ class UserRepository {
     String? email,
     String? tempToken,
   }) async {
-    final cleanEmail = (email ?? await TokenService.getUserEmail() ?? '')
+    final sessionEmail = (await TokenService.getUserEmail() ?? '')
         .trim()
         .toLowerCase();
+    final cleanEmail = (email ?? sessionEmail).trim().toLowerCase();
     final localSettings = cleanEmail.isNotEmpty
         ? await TokenService.getUserSettings(cleanEmail) ?? {}
         : <String, dynamic>{};
 
     try {
-      final res = await ApiClient.get('/api/users/me', tempToken: tempToken);
-      final remoteData = (res['data'] as Map<String, dynamic>?) ?? res;
-      final merged = {...localSettings, ...remoteData};
+      final data = await _getRemoteProfile(sessionEmail, tempToken);
+      final activeEmail = (await TokenService.getUserEmail() ?? '')
+          .trim()
+          .toLowerCase();
+      if (sessionEmail != activeEmail && tempToken == null) {
+        return localSettings.isNotEmpty ? localSettings : null;
+      }
+      final merged = {...localSettings, ...data};
       if (cleanEmail.isNotEmpty && merged.isNotEmpty) {
-        await TokenService.saveUserSettings(cleanEmail, merged);
+        await TokenService.saveUserSettings(cleanEmail, data);
       }
       return merged.isNotEmpty ? merged : null;
     } catch (_) {
-      try {
-        final res = await ApiClient.get(
-          '/api/users/settings',
-          tempToken: tempToken,
-        );
-        final remoteData = (res['data'] as Map<String, dynamic>?) ?? res;
-        final merged = {...localSettings, ...remoteData};
-        if (cleanEmail.isNotEmpty && merged.isNotEmpty) {
-          await TokenService.saveUserSettings(cleanEmail, merged);
-        }
-        return merged.isNotEmpty ? merged : null;
-      } catch (_) {
-        return localSettings.isNotEmpty ? localSettings : null;
-      }
+      return localSettings.isNotEmpty ? localSettings : null;
     }
   }
 

@@ -97,18 +97,13 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
   void initState() {
     super.initState();
     _selectedTab = widget.initialTab.clamp(0, _tabs.length - 1);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadAccountData();
-    });
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // SECTION 5 API INTEGRATIONS
   // ═══════════════════════════════════════════════════════════════════════════
 
-  Future<void> _loadAccountData([String? accountEmail]) async {
-    final email = accountEmail ?? ref.read(activeAccountProvider).email;
-    _lastLoadedEmail = email.trim().toLowerCase();
+  void _loadAccountData(String email) {
     _loadProfileSettings(email);
     _loadConnectedEmails();
     _loadSubIds();
@@ -843,7 +838,10 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     try {
       final email = accountEmail ?? ref.read(activeAccountProvider).email;
       final settings = await UserRepository.getProfileData(email: email);
-      if (settings != null && mounted) {
+      if (settings != null &&
+          mounted &&
+          ref.read(activeAccountProvider).email.trim().toLowerCase() ==
+              email.trim().toLowerCase()) {
         setState(() {
           if (settings['nickname'] != null &&
               settings['nickname'].toString().isNotEmpty) {
@@ -1373,7 +1371,11 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     if (_lastLoadedEmail != currentEmail && currentEmail.isNotEmpty) {
       _lastLoadedEmail = currentEmail;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _loadAccountData(currentEmail);
+        if (mounted &&
+            ref.read(activeAccountProvider).email.trim().toLowerCase() ==
+                currentEmail) {
+          _loadAccountData(currentEmail);
+        }
       });
     }
     final isDark = Theme.of(context).brightness == Brightness.dark;

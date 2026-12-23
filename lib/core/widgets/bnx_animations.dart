@@ -13,6 +13,7 @@ class BNXDurations {
   static const Duration normal = Duration(milliseconds: 220);
   static const Duration medium = Duration(milliseconds: 280);
   static const Duration slow = Duration(milliseconds: 350);
+  static const Duration mobileSection = Duration(milliseconds: 500);
 }
 
 /// Standard curves
@@ -67,6 +68,102 @@ class HorizontalSlidePageRoute<T> extends PageRouteBuilder<T> {
 // ---------------------------------------------------------------------------
 // SECTION SWITCHER
 // ---------------------------------------------------------------------------
+
+/// Animates the active section while keeping its existing widget tree mounted.
+class BNXSectionTransition extends StatefulWidget {
+  const BNXSectionTransition({
+    super.key,
+    required this.sectionIndex,
+    required this.child,
+  });
+
+  final int? sectionIndex;
+  final Widget child;
+
+  @override
+  State<BNXSectionTransition> createState() => _BNXSectionTransitionState();
+}
+
+class _BNXSectionTransitionState extends State<BNXSectionTransition>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: BNXDurations.normal,
+    value: 1,
+  );
+  final _fade = Tween<double>(begin: 1, end: 1);
+  final _slide = Tween<Offset>(begin: Offset.zero, end: Offset.zero);
+  late final _progress = CurvedAnimation(
+    parent: _controller,
+    curve: BNXCurves.standard,
+  );
+  late final _opacity = _progress.drive(_fade);
+  late final _position = _progress.drive(_slide);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) _controller.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(covariant BNXSectionTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final previous = oldWidget.sectionIndex;
+    final current = widget.sectionIndex;
+    if (previous == current) return;
+    if (previous == null ||
+        current == null ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+      return;
+    }
+
+    final direction = current > previous ? 1.0 : -1.0;
+    final (offset, opacity, duration, curve) = switch (Theme.of(context).platform) {
+      TargetPlatform.iOS => (
+        Offset(0.12 * direction, 0),
+        1.0,
+        BNXDurations.mobileSection,
+        BNXCurves.smooth,
+      ),
+      TargetPlatform.android => (
+        Offset(0.07 * direction, 0),
+        0.9,
+        BNXDurations.mobileSection,
+        BNXCurves.smooth,
+      ),
+      _ => (
+        const Offset(0, 0.015),
+        0.76,
+        BNXDurations.normal,
+        BNXCurves.standard,
+      ),
+    };
+    _slide.begin = offset;
+    _fade.begin = opacity;
+    _progress.curve = curve;
+    _controller.duration = duration;
+    _controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _progress.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _opacity,
+    child: SlideTransition(
+      position: _position,
+      textDirection: Directionality.of(context),
+      child: widget.child,
+    ),
+  );
+}
 
 /// Fade + slight Y slide for folder/tab switching.
 class BNXSectionSwitcher extends StatelessWidget {

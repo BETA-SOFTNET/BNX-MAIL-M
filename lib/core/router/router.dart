@@ -141,9 +141,6 @@ final goRouter = GoRouter(
     GoRoute(
       path: '/manage-account',
       pageBuilder: (context, state) {
-        if (defaultTargetPlatform == TargetPlatform.macOS) {
-          return NoTransitionPage(key: state.pageKey, child: const ManageAccountScreen());
-        }
         return CustomTransitionPage(
           key: state.pageKey,
           child: const ManageAccountScreen(),

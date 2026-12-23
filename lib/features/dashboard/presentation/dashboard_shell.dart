@@ -16,6 +16,7 @@ import '../../../core/widgets/sidebar.dart';
 import '../../../core/widgets/top_search_bar.dart';
 import '../../../core/widgets/compose_dialog.dart';
 import '../../../core/widgets/avatar_widget.dart';
+import '../../../core/widgets/bnx_animations.dart';
 import '../../../models/account_model.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../../../data/email_provider.dart';
@@ -148,24 +149,35 @@ class DashboardShell extends ConsumerWidget {
     final bool isProfile = currentRoute == '/profile';
     final bool isManageAccount = currentRoute == '/manage-account';
 
-    final Widget mainContent = Stack(
-      children: [
-        // Keep the existing Offstage + IndexedStack (so tab state is never
-        // lost), but lazily build ColabScreen on mobile until a Colab route is
-        // actually opened. This avoids mounting its 3s timer and heavy widget
-        // tree during cold start while keeping all navigation identical.
-        Offstage(
-          offstage: !isMainSectionRoute,
-          child: IndexedStack(
-            index: isColabRoute ? 1 : 0,
-            children: [
-              const EmailListScreen(),
-              _LazyColabScreen(activate: isColabRoute || !isMobile),
-            ],
+    final Widget mainContent = BNXSectionTransition(
+      sectionIndex: switch (currentRoute) {
+        '/home' => 0,
+        '/colab' => 1,
+        '/profile' => 2,
+        '/manage-account' => 3,
+        '/settings' => 4,
+        '/analytics' => 5,
+        '/help' => 6,
+        '/manage-labels' => 7,
+        _ => null,
+      },
+      child: Stack(
+        children: [
+          // Preserve Mail and Casbox state across section changes. Mount
+          // Casbox lazily on mobile so it does no extra work on cold start.
+          Offstage(
+            offstage: !isMainSectionRoute,
+            child: IndexedStack(
+              index: isColabRoute ? 1 : 0,
+              children: [
+                const EmailListScreen(),
+                _LazyColabScreen(activate: isColabRoute || !isMobile),
+              ],
+            ),
           ),
-        ),
-        if (!isMainSectionRoute) child,
-      ],
+          if (!isMainSectionRoute) child,
+        ],
+      ),
     );
 
     final double desktopSidebarWidth =
@@ -300,20 +312,15 @@ class DashboardShell extends ConsumerWidget {
                           ref.watch(selectedCasboxThreadProvider) != null)) &&
                   MediaQuery.of(context).viewInsets.bottom == 0 &&
                   uiState.composeStatus == ComposeStatus.closed)
-              ? Container(
-                  color: Colors.transparent,
-                  child: SafeArea(
-                    bottom: true,
-                    minimum: EdgeInsets.zero,
+              ? SafeArea(
+                  top: false,
+                  child: Center(
+                    heightFactor: 1,
                     child: Container(
+                      width: 252,
                       height: 64,
-                      margin: EdgeInsets.fromLTRB(
-                        screenWidth < 400 ? 24 : 54,
-                        0,
-                        screenWidth < 400 ? 24 : 54,
-                        12,
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
                         color: isDark ? const Color(0xFF1E293B) : Colors.white,
                         borderRadius: BorderRadius.circular(32),
@@ -3046,39 +3053,63 @@ class DashboardShell extends ConsumerWidget {
     required VoidCallback onTap,
     required bool isDark,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: isSelected ? 16.0 : 12.0,
-          vertical: 8.0,
-        ),
-        decoration: BoxDecoration(
-          color: isSelected ? BNXColors.lightPrimary : Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              color: isSelected
-                  ? Colors.white
-                  : (isDark ? Colors.white54 : Colors.black54),
-              size: 20,
-            ),
-            if (isSelected) ...[
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
+    return Flexible(
+      flex: isSelected ? 2 : 1,
+      child: Semantics(
+        label: label,
+        button: true,
+        selected: isSelected,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: ExcludeSemantics(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? BNXColors.lightPrimary
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        icon,
+                        color: isSelected
+                            ? Colors.white
+                            : (isDark ? Colors.white54 : Colors.black54),
+                        size: 20,
+                      ),
+                      if (isSelected) ...[
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
-            ],
-          ],
+            ),
+          ),
         ),
       ),
     );

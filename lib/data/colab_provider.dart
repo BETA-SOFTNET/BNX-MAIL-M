@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/attachment_model.dart';
 import '../models/email_model.dart';
@@ -818,7 +820,8 @@ class CasboxMessage {
       }
     }
     if (attachments.isEmpty) {
-      final rawAttachments = json['attachments'] as List<dynamic>? ?? [];
+      final raw = json['attachments'];
+      final rawAttachments = raw is List ? raw : const [];
       attachments = rawAttachments
           .whereType<Map>()
           .map((a) =>
@@ -954,6 +957,7 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
 
   bool isLoading = false;
   bool hasSyncedOnce = false;
+  bool lastFetchFailed = false;
   final Set<String> _readIds = {};
   final Set<String> _explicitlyArchivedIds = {};
   final Set<String> _explicitlyUnarchivedIds = {};
@@ -966,6 +970,7 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
 
   int _accountRevision = 0;
   Future<void>? _inFlightFetch;
+  Future<void>? _messagesReady;
   Future<void>? _cacheHydration;
   DateTime? _lastDeliveredMarkAt;
   static const Duration _deliveredMarkInterval = Duration(minutes: 1);
@@ -974,11 +979,13 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
   void _resetAccountState() {
     _accountRevision++;
     _inFlightFetch = null;
+    _messagesReady = null;
     _cacheHydration = null;
     _lastDeliveredMarkAt = null;
     _serverApprovedSenders = {};
     isLoading = false;
     hasSyncedOnce = false;
+    lastFetchFailed = false;
     _readIds.clear();
     _explicitlyArchivedIds.clear();
     _explicitlyUnarchivedIds.clear();
@@ -1021,19 +1028,23 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
           cached.isEmpty) {
         return;
       }
-      final readIds = (await TokenService.getReadCasboxIds()).toSet();
-      final archivedIds = await TokenService.getArchivedCasboxIds(userEmail);
-      final unarchivedIds = await TokenService.getUnarchivedCasboxIds(userEmail);
-      final starredIds = await TokenService.getStarredCasboxIds(userEmail);
-      final unstarredIds = await TokenService.getUnstarredCasboxIds(userEmail);
-      final approvedSenders = {
-        ..._serverApprovedSenders,
-        ...await TokenService.getAcceptedCasboxSenders(),
-      };
+      final (
+        read,
+        archivedIds,
+        unarchivedIds,
+        starredIds,
+        unstarredIds,
+        classified,
+      ) = await (
+        TokenService.getReadCasboxIds(),
+        TokenService.getArchivedCasboxIds(userEmail),
+        TokenService.getUnarchivedCasboxIds(userEmail),
+        TokenService.getStarredCasboxIds(userEmail),
+        TokenService.getUnstarredCasboxIds(userEmail),
+        _classifyRequests(cached, userEmail),
+      ).wait;
       if (!mounted || revision != _accountRevision || state.isNotEmpty) return;
-      final classified = await _classifyRequests(cached, userEmail);
-      if (!mounted || revision != _accountRevision || state.isNotEmpty) return;
-      _serverApprovedSenders = approvedSenders;
+      final readIds = read.toSet();
       state = classified.map((message) {
         final id = message.id;
         final isRead =
@@ -1062,24 +1073,37 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
     if (_inFlightFetch != null) return _inFlightFetch!;
     unawaited(hydrateFromCache());
     final revision = _accountRevision;
-    final future = _fetchMessagesImpl(mailboxEmails, revision).whenComplete(() {
-      if (_accountRevision == revision) _inFlightFetch = null;
-    });
+    final ready = Completer<void>();
+    _messagesReady = ready.future;
+    final future = _fetchMessagesImpl(mailboxEmails, revision, ready)
+        .whenComplete(() {
+          if (_accountRevision != revision) return;
+          _inFlightFetch = null;
+          _messagesReady = null;
+        });
     _inFlightFetch = future;
     return future;
+  }
+
+  /// Waits for the message list. Contact metadata can finish in the background.
+  Future<void> loadMessagesForDisplay([List<EmailModel>? mailboxEmails]) {
+    final refresh = fetchMessages(mailboxEmails);
+    return _messagesReady ?? refresh;
   }
 
   Future<List<CasboxMessage>> _classifyRequests(
     Iterable<CasboxMessage> messages,
     String userEmail,
   ) async {
-    final approvedSenders = {
-      ..._serverApprovedSenders,
-      ...await TokenService.getAcceptedCasboxSenders(),
-    };
-    final rejectedSenders = await TokenService.getRejectedCasboxSenders();
-    final approvedIds = (await TokenService.getAcceptedCasboxIds()).toSet();
-    final rejectedIds = (await TokenService.getRejectedCasboxIds()).toSet();
+    final (accepted, rejectedSenders, acceptedIds, rejected) = await (
+      TokenService.getAcceptedCasboxSenders(),
+      TokenService.getRejectedCasboxSenders(),
+      TokenService.getAcceptedCasboxIds(),
+      TokenService.getRejectedCasboxIds(),
+    ).wait;
+    final approvedSenders = {..._serverApprovedSenders, ...accepted};
+    final approvedIds = acceptedIds.toSet();
+    final rejectedIds = rejected.toSet();
     String senderOf(CasboxMessage message) =>
         message.sender.trim().toLowerCase();
     for (final message in messages) {
@@ -1114,6 +1138,7 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
   Future<void> _fetchMessagesImpl(
     List<EmailModel>? mailboxEmails,
     int revision,
+    Completer<void> ready,
   ) async {
     isLoading = true;
     try {
@@ -1122,7 +1147,9 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
       final userEmail = await TokenService.getUserEmail() ?? '';
       if (!mounted || revision != _accountRevision) return;
       final fetchedFuture = CasboxRepository.fetchCasbox(userEmail);
-      final approvalsFuture = CasboxRepository.fetchAuthorizedContacts();
+      final approvalsFuture = CasboxRepository.fetchAuthorizedContacts(
+        userEmail,
+      );
       // POST /api/casbox/delivered only needs to run once per minute, not on
       // every 4s poll; also swallow errors so it can never become an unhandled
       // async exception.
@@ -1132,21 +1159,23 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
         _lastDeliveredMarkAt = now;
         unawaited(CasboxRepository.markAllDelivered().catchError((_) {}));
       }
-      final readIdsFuture = TokenService.getReadCasboxIds();
-      final archivedIdsFuture = TokenService.getArchivedCasboxIds(userEmail);
-      final unarchivedIdsFuture = TokenService.getUnarchivedCasboxIds(
-        userEmail,
-      );
-      final starredIdsFuture = TokenService.getStarredCasboxIds(userEmail);
-      final unstarredIdsFuture = TokenService.getUnstarredCasboxIds(userEmail);
-
-      final fetched = await fetchedFuture;
-      final readIds = (await readIdsFuture).toSet();
-      final archivedIds = await archivedIdsFuture;
-      final unarchivedIds = await unarchivedIdsFuture;
-      final starredIds = await starredIdsFuture;
-      final unstarredIds = await unstarredIdsFuture;
+      final (
+        fetched,
+        read,
+        archivedIds,
+        unarchivedIds,
+        starredIds,
+        unstarredIds,
+      ) = await (
+        fetchedFuture,
+        TokenService.getReadCasboxIds(),
+        TokenService.getArchivedCasboxIds(userEmail),
+        TokenService.getUnarchivedCasboxIds(userEmail),
+        TokenService.getStarredCasboxIds(userEmail),
+        TokenService.getUnstarredCasboxIds(userEmail),
+      ).wait;
       if (!mounted || revision != _accountRevision) return;
+      final readIds = read.toSet();
 
       Future<void> publishClassified() async {
         final candidates = <String, CasboxMessage>{
@@ -1187,22 +1216,28 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
       if (revision == _accountRevision) {
         isLoading = false;
         hasSyncedOnce = true;
+        lastFetchFailed = false;
       }
+      ready.complete();
 
       final approvals = await approvalsFuture;
       if (!mounted || revision != _accountRevision) return;
       if (approvals != null) {
-        _serverApprovedSenders = approvals.toSet();
-        await publishClassified();
+        final approvedSenders = approvals.toSet();
+        if (!setEquals(_serverApprovedSenders, approvedSenders)) {
+          _serverApprovedSenders = approvedSenders;
+          await publishClassified();
+        }
       }
     } catch (_) {
-      // Keep the last known state on transient network failures; never surface
-      // an unhandled async exception from polling or startup hydration.
+      if (!ready.isCompleted && revision == _accountRevision) {
+        lastFetchFailed = true;
+      }
     } finally {
       if (revision == _accountRevision) {
         isLoading = false;
-        hasSyncedOnce = true;
       }
+      if (!ready.isCompleted) ready.complete();
     }
   }
 

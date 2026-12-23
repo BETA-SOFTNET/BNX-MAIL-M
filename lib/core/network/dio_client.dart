@@ -9,14 +9,14 @@ import 'token_service.dart';
 final dioProvider = Provider<Dio>((ref) => DioClient.instance);
 
 /// Centralized [Dio] instance with gzip compression, sensible timeouts,
-/// async Bearer token injection, and queued 401 token refresh + retry.
+/// async Bearer token injection, and single-flight 401 token refresh + retry.
 class DioClient {
   DioClient._();
 
   static final Dio instance = _createDio();
 
   /// Dedicated unauthenticated [Dio] client for `/api/auth/refresh` so
-  /// refresh calls never recurse through [QueuedInterceptorsWrapper].
+  /// refresh calls never recurse through the authenticated interceptor.
   static final Dio refreshClient = Dio(
     BaseOptions(
       baseUrl: ApiClient.baseUrl,
@@ -44,7 +44,7 @@ class DioClient {
     );
 
     dio.interceptors.add(
-      QueuedInterceptorsWrapper(
+      InterceptorsWrapper(
         onRequest: (options, handler) async {
           // Keep baseUrl synced in case dotenv loaded after first frame.
           options.baseUrl = ApiClient.baseUrl;
@@ -87,6 +87,8 @@ class DioClient {
               }
               req.extra['_retried'] = true;
               try {
+                // The retry must be able to reach onError while this handler
+                // is still waiting for its result.
                 final retryResponse = await dio.fetch<dynamic>(req);
                 return handler.resolve(retryResponse);
               } on DioException catch (retryErr) {

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:path_provider/path_provider.dart';
 
@@ -18,25 +19,24 @@ class LocalCacheService {
   static const int _maxItems = 1000;
 
   Directory? _dir;
-  bool _initializing = false;
+  Future<Directory?>? _directoryLookup;
   int _generation = 0;
 
-  Future<Directory?> _resolveDir() async {
+  Future<Directory?> _resolveDir() =>
+      _directoryLookup ??= _findCacheDirectory().whenComplete(() {
+        _directoryLookup = null;
+      });
+
+  Future<Directory?> _findCacheDirectory() async {
     if (_dir != null) return _dir;
-    if (_initializing) return null;
-    _initializing = true;
     try {
       final base = await getApplicationSupportDirectory();
       final dir = Directory('${base.path}/bnx_cache');
-      if (!dir.existsSync()) {
-        await dir.create(recursive: true);
-      }
+      await dir.create(recursive: true);
       _dir = dir;
       return dir;
     } catch (_) {
       return null;
-    } finally {
-      _initializing = false;
     }
   }
 
@@ -58,8 +58,8 @@ class LocalCacheService {
       final dir = await _resolveDir();
       if (dir == null) return null;
       final file = File('${dir.path}/${_key(accountKey, folder)}.json');
-      if (!file.existsSync()) return null;
-      final decoded = jsonDecode(await file.readAsString());
+      if (!await file.exists()) return null;
+      final decoded = await _decode(await file.readAsString());
       if (decoded is! Map<String, dynamic>) return null;
       if (decoded['version'] != _version) return null;
       final savedAtMs = decoded['savedAt'];
@@ -75,6 +75,13 @@ class LocalCacheService {
     } catch (_) {
       return null;
     }
+  }
+
+  static Future<dynamic> _decode(String contents) async {
+    if (contents.length >= 64 * 1024) {
+      return Isolate.run(() => jsonDecode(contents));
+    }
+    return jsonDecode(contents);
   }
 
   /// Persists the latest raw JSON list for a folder. Never throws.

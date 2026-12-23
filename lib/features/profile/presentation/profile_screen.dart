@@ -87,8 +87,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final uiState = ref.watch(appUiProvider);
-    final isDark = uiState.isDarkMode;
+    final isDark = ref.watch(appUiProvider.select((state) => state.isDarkMode));
     final activeAccount = ref.watch(activeAccountProvider);
     final accounts = ref.watch(accountsProvider);
 
@@ -327,7 +326,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       children: [
                                         AvatarWidget(
                                           name: acc.name,
-                                          avatarUrl: acc.avatarUrl,
+                                          avatarUrl: _isExpanded
+                                              ? acc.avatarUrl
+                                              : null,
                                           size: 32,
                                           fontSize: 13,
                                         ),

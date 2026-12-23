@@ -25,6 +25,20 @@ class _TestCasboxNotifier extends CasboxMessagesNotifier {
   Future<void> fetchThreadMessages(dynamic otherEmailOrId) async {}
 }
 
+class _RetryCasboxNotifier extends _TestCasboxNotifier {
+  _RetryCasboxNotifier(this.messages) : super([]);
+
+  final List<CasboxMessage> messages;
+  int attempts = 0;
+
+  @override
+  Future<void> fetchMessages([List<EmailModel>? mailboxEmails]) async {
+    attempts++;
+    lastFetchFailed = attempts == 1;
+    if (!lastFetchFailed) state = messages;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -45,11 +59,14 @@ void main() {
     double width = 1024,
     double height = 768,
     bool isDark = false,
+    CasboxMessagesNotifier? notifier,
   }) {
     return ProviderScope(
       overrides: [
         appUiProvider.overrideWith((ref) => _TestAppUiNotifier(isDark: isDark)),
-        casboxMessagesProvider.overrideWith((ref) => _TestCasboxNotifier(testMessages)),
+        casboxMessagesProvider.overrideWith(
+          (ref) => notifier ?? _TestCasboxNotifier(testMessages),
+        ),
         activeAccountProvider.overrideWithValue(
           const AccountModel(
             id: 'user_1',
@@ -73,6 +90,21 @@ void main() {
       ),
     );
   }
+
+  testWidgets('Casbox offers retry after a failed first load', (tester) async {
+    final notifier = _RetryCasboxNotifier(testMessages);
+    await tester.pumpWidget(buildCasboxApp(notifier: notifier));
+    await tester.pumpAndSettle();
+
+    final retry = find.text('Could not load Casbox. Retry');
+    expect(retry, findsOneWidget);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+
+    expect(retry, findsNothing);
+    expect(find.text('Discussion'), findsOneWidget);
+    expect(notifier.attempts, 2);
+  });
 
   group('Archive Collapsible Tab & Arrow Toggle Tests', () {
     testWidgets('Search and filter controls work in a narrow dark layout', (

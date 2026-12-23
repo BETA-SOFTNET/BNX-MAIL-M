@@ -1,6 +1,9 @@
 import 'dart:convert';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bnx_mail/core/network/api_client.dart';
 import 'package:flutter_bnx_mail/data/repositories/casbox_repository.dart';
 import 'package:flutter_bnx_mail/data/colab_provider.dart';
 import 'package:flutter_bnx_mail/models/attachment_model.dart';
@@ -41,6 +44,39 @@ void main() {
       expect(msg.attachments.length, equals(1));
       expect(msg.attachments.first.fileName, equals('spec.pdf'));
     });
+
+    test(
+      'API 1: Large histories preserve all messages and attachments',
+      () async {
+        final history = List.generate(
+          205,
+          (index) => {
+            'id': index + 1,
+            'senderEmail': 'alice@example.com',
+            'receiverEmail': 'bob@example.com',
+            'attachmentsJson': '[{"filename":"notes.txt"}]',
+          },
+        );
+        final interceptor = InterceptorsWrapper(
+          onRequest: (request, handler) {
+            expect(request.path, '/api/casbox');
+            expect(request.queryParameters, isEmpty);
+            handler.resolve(
+              Response(requestOptions: request, statusCode: 200, data: history),
+            );
+          },
+        );
+        final interceptors = ApiClient.dio.interceptors;
+        interceptors.insert(0, interceptor);
+        addTearDown(() => interceptors.remove(interceptor));
+
+        final messages = await CasboxRepository.fetchCasbox('bob@example.com');
+
+        expect(messages, hasLength(history.length));
+        expect(messages.last.id, '205');
+        expect(messages.last.attachments.single.fileName, 'notes.txt');
+      },
+    );
 
     // ── API 2: Fetch conversation thread (GET /api/casbox/thread/{contactEmail})
     test('API 2: Thread parsing handles nested list structures from backend', () {
@@ -152,11 +188,20 @@ void main() {
     });
 
     // ── API 7: Mark unseen as delivered (POST /api/casbox/delivered)
-    test('API 7: Mark delivered endpoint invocation executes safely without crash', () async {
-      // Offline / unauthenticated fallback test
+    test('API 7: Mark delivered uses the documented POST route', () async {
+      final interceptor = InterceptorsWrapper(
+        onRequest: (request, handler) {
+          expect(request.method, 'POST');
+          expect(request.path, '/api/casbox/delivered');
+          handler.resolve(
+            Response(requestOptions: request, statusCode: 200, data: {}),
+          );
+        },
+      );
+      final interceptors = ApiClient.dio.interceptors;
+      interceptors.insert(0, interceptor);
+      addTearDown(() => interceptors.remove(interceptor));
       await CasboxRepository.markDelivered();
-      // Should handle network/auth failures gracefully without throwing
-      expect(true, isTrue);
     });
 
     // ── API 8, 9, 10: Edit sent message routes (PATCH, PUT, PATCH /edit)

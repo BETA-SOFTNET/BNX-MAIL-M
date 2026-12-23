@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/account_model.dart';
+import '../models/user_model.dart';
 
 import 'package:go_router/go_router.dart';
 import 'repositories/user_repository.dart';
@@ -31,135 +32,107 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
   }
 
   Future<void>? _inFlightLoad;
+  int _accountRevision = 0;
 
   Future<void> loadMailboxes() {
     final active = _inFlightLoad;
     if (active != null) return active;
-    final future = _loadMailboxesImpl().whenComplete(() {
-      _inFlightLoad = null;
+    final revision = _accountRevision;
+    final future = _loadMailboxesImpl(revision).whenComplete(() {
+      if (revision == _accountRevision) _inFlightLoad = null;
     });
     _inFlightLoad = future;
     return future;
   }
 
-  Future<void> _loadMailboxesImpl() async {
-    // Cold-start guard: never hit protected endpoints before login resolves.
-    if (!await TokenService.hasActiveSession()) return;
-    final loggedInEmail = (await TokenService.getUserEmail() ?? '')
-        .trim()
-        .toLowerCase();
-    final savedRegistry = await TokenService.getSavedAccountsFromRegistry();
-    final fallbackName = await TokenService.getUserName() ?? 'User';
+  Future<void> _loadMailboxesImpl(int revision) async {
+    final (token, email) = await (
+      TokenService.getAccessToken(),
+      TokenService.getUserEmail(),
+    ).wait;
+    final loggedInEmail = email?.trim().toLowerCase() ?? '';
+    if (token == null || token.isEmpty || loggedInEmail.isEmpty) return;
+    if (!mounted || revision != _accountRevision) return;
 
-    Future<List<AccountModel>> buildAccounts(dynamic userProfile) async {
-      final List<AccountModel> mergedList = [];
+    final (savedRegistry, fallbackName) = await (
+      TokenService.getSavedAccountsFromRegistry(),
+      TokenService.getUserName(),
+    ).wait;
+    if (!mounted || revision != _accountRevision) return;
 
-      // 1. Build accounts from saved local registry
-      for (final reg in savedRegistry) {
-        final regEmail = (reg['email']?.toString() ?? '').trim().toLowerCase();
-        if (regEmail.isEmpty) continue;
-        final regName = reg['name']?.toString() ?? regEmail.split('@').first;
-        final savedAvatar = await TokenService.getUserAvatar(regEmail);
-        final cachedSettings =
-            await TokenService.getUserSettings(regEmail) ?? {};
-
-        final isCurrentActive =
-            (loggedInEmail.isNotEmpty && regEmail == loggedInEmail);
-
-        final avatar = (savedAvatar != null && savedAvatar.isNotEmpty)
-            ? savedAvatar
-            : ((isCurrentActive &&
-                      userProfile != null &&
-                      userProfile.avatarUrl != null &&
-                      userProfile.avatarUrl!.isNotEmpty)
-                  ? userProfile.avatarUrl
-                  : null);
-
-        final phone = cachedSettings['phoneNumber']?.toString() ??
-            cachedSettings['phone']?.toString() ??
-            (isCurrentActive ? userProfile?.phone : null);
-        final recovery = cachedSettings['recoveryEmail']?.toString() ??
-            (isCurrentActive ? userProfile?.recoveryEmail : null);
-        final dobStr = cachedSettings['dob']?.toString();
-        final dob = dobStr != null ? DateTime.tryParse(dobStr) : null;
-
-        mergedList.add(
-          AccountModel(
-            id: regEmail,
-            name:
-                (isCurrentActive &&
-                    userProfile != null &&
-                    userProfile.name.isNotEmpty)
-                ? userProfile.name
-                : regName,
-            email: regEmail,
-            avatarColor: const Color(0xFF195BAC),
-            isActive:
-                isCurrentActive || (mergedList.isEmpty && loggedInEmail.isEmpty),
-            avatarUrl: avatar,
-            phone: phone,
-            recoveryEmail: recovery,
-            dob: dob,
-          ),
-        );
-      }
-
-      // 2. Fallback to active loggedInEmail if registry was empty
-      if (mergedList.isEmpty && loggedInEmail.isNotEmpty) {
-        final savedAvatar = await TokenService.getUserAvatar(loggedInEmail);
-        final cachedSettings =
-            await TokenService.getUserSettings(loggedInEmail) ?? {};
-        final avatar = (savedAvatar != null && savedAvatar.isNotEmpty)
-            ? savedAvatar
-            : userProfile?.avatarUrl;
-        final phone = cachedSettings['phoneNumber']?.toString() ??
-            cachedSettings['phone']?.toString() ??
-            userProfile?.phone;
-        final recovery = cachedSettings['recoveryEmail']?.toString() ??
-            userProfile?.recoveryEmail;
-        final dobStr = cachedSettings['dob']?.toString();
-        final dob = dobStr != null ? DateTime.tryParse(dobStr) : null;
-
-        mergedList.add(
-          AccountModel(
-            id: loggedInEmail,
-            name: (userProfile != null && userProfile.name.isNotEmpty)
-                ? userProfile.name
-                : fallbackName,
-            email: loggedInEmail,
-            avatarColor: const Color(0xFF195BAC),
-            isActive: true,
-            avatarUrl: avatar,
-            phone: phone,
-            recoveryEmail: recovery,
-            dob: dob,
-          ),
-        );
-      }
-
-      if (mergedList.isNotEmpty && !mergedList.any((a) => a.isActive)) {
-        mergedList[0] = mergedList[0].copyWith(isActive: true);
-      }
-      return mergedList;
+    final accounts = [
+      for (final entry in savedRegistry)
+        (
+          email: (entry['email']?.toString() ?? '').trim().toLowerCase(),
+          name: entry['name']?.toString(),
+        ),
+    ].where((entry) => entry.email.isNotEmpty).toList();
+    if (accounts.every((entry) => entry.email != loggedInEmail)) {
+      accounts.add((email: loggedInEmail, name: fallbackName ?? 'User'));
     }
 
-    // Phase 1: Instant local hydration (0ms network wait) so Profile never
-    // shows the "U / User" placeholder while the network is busy.
-    final localList = await buildAccounts(null);
-    if (localList.isNotEmpty && mounted) {
-      state = localList;
-    }
+    final localList = await Future.wait(
+      accounts.map(
+        (entry) => _readAccount(
+          entry.email,
+          entry.name ?? entry.email.split('@').first,
+          isActive: entry.email == loggedInEmail,
+        ),
+      ),
+    );
+    if (!mounted || revision != _accountRevision) return;
+    state = localList;
 
-    // Phase 2: Refresh from server profile and merge updates.
-    final userProfile = await UserRepository.getProfile();
-    if (!mounted) return;
-    final remoteList = await buildAccounts(userProfile);
-    if (remoteList.isNotEmpty) {
-      state = remoteList;
+    final localAccount = activeAccount;
+    final profile = await UserRepository.getProfile(email: loggedInEmail);
+    if (!mounted || revision != _accountRevision || profile == null) return;
+    final refreshed = await _readAccount(
+      loggedInEmail,
+      localAccount.name,
+      isActive: true,
+      profile: profile,
+    );
+    if (!mounted ||
+        revision != _accountRevision ||
+        !identical(activeAccount, localAccount)) {
+      return;
     }
+    state = [
+      for (final account in state)
+        if (identical(account, localAccount)) refreshed else account,
+    ];
+  }
+
+  Future<AccountModel> _readAccount(
+    String email,
+    String name, {
+    required bool isActive,
+    UserModel? profile,
+  }) async {
+    final (avatar, settings) = await (
+      TokenService.getUserAvatar(email),
+      TokenService.getUserSettings(email),
+    ).wait;
+    final dob = settings?['dob']?.toString();
+    return AccountModel(
+      id: email,
+      name: profile != null && profile.name.isNotEmpty ? profile.name : name,
+      email: email,
+      avatarColor: const Color(0xFF195BAC),
+      isActive: isActive,
+      avatarUrl: avatar ?? profile?.avatarUrl,
+      phone:
+          (settings?['phoneNumber'] ?? settings?['phone'])?.toString() ??
+          profile?.phone,
+      recoveryEmail:
+          settings?['recoveryEmail']?.toString() ?? profile?.recoveryEmail,
+      dob: dob == null ? null : DateTime.tryParse(dob),
+    );
   }
 
   void clear() {
+    _accountRevision++;
+    _inFlightLoad = null;
     state = [
       const AccountModel(
         id: 'loading',
@@ -180,6 +153,9 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
   Future<void> switchAccount(String id, [WidgetRef? ref]) async {
     final cleanId = id.trim().toLowerCase();
     print('[ACCOUNT SWITCH FAST] Switching active account to: $cleanId');
+
+    _accountRevision++;
+    _inFlightLoad = null;
 
     // 1. Instantly update tokens locally
     await TokenService.switchActiveAccountSession(cleanId);

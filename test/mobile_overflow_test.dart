@@ -1,20 +1,106 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_bnx_mail/standalone_macos_storage/pages/macos_storage_page.dart';
 import 'package:flutter_bnx_mail/features/profile/presentation/manage_account_screen.dart';
 import 'package:flutter_bnx_mail/features/profile/presentation/profile_screen.dart';
 import 'package:flutter_bnx_mail/features/settings/presentation/settings_screen.dart';
 import 'package:flutter_bnx_mail/features/dashboard/presentation/colab_screen.dart';
+import 'package:flutter_bnx_mail/features/dashboard/presentation/dashboard_shell.dart';
 import 'package:flutter_bnx_mail/data/app_state_provider.dart';
 import 'package:flutter_bnx_mail/data/account_provider.dart';
+import 'package:flutter_bnx_mail/core/network/api_client.dart';
 import 'package:flutter_bnx_mail/models/account_model.dart';
 import 'package:flutter_bnx_mail/data/colab_provider.dart';
 import 'package:flutter_bnx_mail/models/email_model.dart';
 import 'package:flutter_bnx_mail/features/auth/presentation/pages/business_onboarding_screen.dart';
 
 void main() {
+  testWidgets('Mobile section bar stays compact with 48px tab targets', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final interceptor = InterceptorsWrapper(
+      onRequest: (request, handler) {
+        handler.resolve(
+          Response(requestOptions: request, statusCode: 200, data: {}),
+        );
+      },
+    );
+    final interceptors = ApiClient.dio.interceptors;
+    interceptors.insert(0, interceptor);
+    addTearDown(() => interceptors.remove(interceptor));
+
+    final router = GoRouter(
+      initialLocation: '/home',
+      routes: [
+        ShellRoute(
+          builder: (_, _, child) => DashboardShell(child: child),
+          routes: [
+            for (final path in ['/home', '/colab', '/profile'])
+              GoRoute(
+                path: path,
+                pageBuilder: (_, state) => NoTransitionPage(
+                  key: state.pageKey,
+                  child: const SizedBox.shrink(),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    for (final width in [320.0, 390.0]) {
+      tester.view.physicalSize = Size(width, 780);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            casboxMessagesProvider.overrideWith(
+              (ref) => _TestCasboxNotifier([]),
+            ),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final scaffold = tester.widget<Scaffold>(
+        find
+            .descendant(
+              of: find.byType(DashboardShell),
+              matching: find.byType(Scaffold),
+            )
+            .first,
+      );
+      final bar = find.byWidget(scaffold.bottomNavigationBar!);
+      final pill = find
+          .descendant(of: bar, matching: find.byType(DecoratedBox))
+          .first;
+      expect(tester.getSize(pill).width, 252);
+      expect(tester.getCenter(pill).dx, closeTo(width / 2, 0.01));
+      for (final label in ['Mail', 'Casbox', 'Profile']) {
+        final tab = find.descendant(
+          of: bar,
+          matching: find.bySemanticsLabel(label),
+        );
+        expect(tester.getSize(tab).width, greaterThanOrEqualTo(48));
+        expect(tester.getSize(tab).height, greaterThanOrEqualTo(48));
+      }
+    }
+
+    await tester.tap(find.bySemanticsLabel('Profile').first);
+    await tester.pumpAndSettle();
+    expect(router.routeInformationProvider.value.uri.path, '/profile');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('MacOsStoragePage renders on 360px mobile viewport without overflow errors', (tester) async {
     final List<FlutterErrorDetails> errors = [];
     final oldOnError = FlutterError.onError;
@@ -424,6 +510,17 @@ void main() {
   });
 
   testWidgets('Casbox tabs and connections popup render on 360px mobile without overflow errors', (tester) async {
+    final interceptor = InterceptorsWrapper(
+      onRequest: (request, handler) {
+        handler.resolve(
+          Response(requestOptions: request, statusCode: 200, data: {}),
+        );
+      },
+    );
+    final interceptors = ApiClient.dio.interceptors;
+    interceptors.insert(0, interceptor);
+    addTearDown(() => interceptors.remove(interceptor));
+
     final List<FlutterErrorDetails> errors = [];
     final oldOnError = FlutterError.onError;
     FlutterError.onError = (details) {
@@ -483,7 +580,7 @@ void main() {
       final connectionsBtnFinder = find.byIcon(Icons.person_add_alt_1_rounded);
       if (connectionsBtnFinder.evaluate().isNotEmpty) {
         await tester.tap(connectionsBtnFinder.first, warnIfMissed: false);
-        await tester.pump();
+        await tester.pumpAndSettle();
       }
       expect(errors, isEmpty, reason: 'Overflow in Casbox Connections popup on mobile');
 
