@@ -22,6 +22,23 @@ import '../colab_provider.dart';
 ///     DELETE /api/chat/{id}
 ///     PATCH  /api/chat/{id}/name
 class GroupRepository {
+  /// Parses a server ISO-8601 timestamp, treating timezone-less strings as UTC
+  /// and converting to local time.
+  static DateTime parseServerTimestamp(dynamic rawDate) {
+    if (rawDate == null) return DateTime.now();
+    var str = rawDate.toString().trim();
+    if (str.isEmpty) return DateTime.now();
+    if (str.contains(' ') && !str.contains('T')) {
+      str = str.replaceAll(' ', 'T');
+    }
+    if (!str.endsWith('Z') &&
+        !str.contains('+') &&
+        !RegExp(r'-\d{2}:?\d{2}$').hasMatch(str)) {
+      str = '${str}Z';
+    }
+    return (DateTime.tryParse(str) ?? DateTime.now()).toLocal();
+  }
+
   /// Safely parses attachments JSON or List into AttachmentModel list
   static List<AttachmentModel> parseAttachments(dynamic rawJson) {
     if (rawJson == null) return [];
@@ -235,9 +252,9 @@ class GroupRepository {
                     raw['from']?.toString() ??
                     raw['sender']?.toString() ??
                     '',
-                timestamp: DateTime.tryParse(
-                        raw['createdAt']?.toString() ?? raw['timestamp']?.toString() ?? '') ??
-                    DateTime.now(),
+                timestamp: parseServerTimestamp(
+                  raw['createdAt'] ?? raw['timestamp'],
+                ),
               ))
           .where((inv) => inv.id.isNotEmpty)
           .toList();
@@ -295,9 +312,9 @@ class GroupRepository {
                 sender: raw['from']?.toString() ?? raw['sender']?.toString() ?? '',
                 subject: raw['subject']?.toString() ?? '(No Subject)',
                 body: raw['body']?.toString() ?? raw['content']?.toString() ?? '',
-                timestamp: DateTime.tryParse(
-                        raw['sentDate']?.toString() ?? raw['timestamp']?.toString() ?? '') ??
-                    DateTime.now(),
+                timestamp: parseServerTimestamp(
+                  raw['sentDate'] ?? raw['timestamp'],
+                ),
                 attachments: parseAttachments(raw['attachmentsJson'] ?? raw['attachments']),
               ))
           .toList();

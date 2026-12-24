@@ -5,7 +5,6 @@ import 'package:bit_tool_module/bit_tool_module.dart' hide BetaCalculator;
 import 'package:bit_tool_calculator_module/bit_tool_calculator_module.dart';
 import '../../core/network/token_service.dart';
 import '../../data/account_provider.dart';
-import 'beta_calculator.dart';
 
 class _RailColors {
   static const Color primary = Color(0xFF195BAC);
@@ -216,6 +215,24 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
                   onTap: () {
                     if (isEditingUtilities) {
                       ref.read(utilityRailProvider.notifier).togglePin(label);
+                    } else if (label == 'Calculator') {
+                      setState(() {
+                        _showInlineCalendarAdd = false;
+                        _showInlineNewContact = false;
+                      });
+                      ref
+                          .read(utilityRailProvider.notifier)
+                          .setExpandedTab(null);
+                      final rootNav = Navigator.of(context, rootNavigator: true);
+                      final scaffold = Scaffold.maybeOf(context);
+                      if (scaffold?.isDrawerOpen ?? false) {
+                        scaffold!.closeDrawer();
+                      }
+                      rootNav.push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const _CalculatorPage(),
+                        ),
+                      );
                     } else {
                       setState(() {
                         _showInlineCalendarAdd = false;
@@ -451,13 +468,12 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
   Widget _buildSlidingTabPanel() {
     final railState = ref.read(utilityRailProvider);
     final expandedUtilityTab = railState.expandedTab;
-    if (expandedUtilityTab == null) return const SizedBox.shrink();
+    if (expandedUtilityTab == null || expandedUtilityTab == 'Calculator') {
+      return const SizedBox.shrink();
+    }
 
     Widget content;
     switch (expandedUtilityTab) {
-      case 'Calculator':
-        content = _buildCalculatorTab();
-        break;
       case 'Calendar':
         content = _buildCalendarTab();
         break;
@@ -511,54 +527,6 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (expandedUtilityTab == 'Calculator')
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: InkWell(
-                        onTap: () {
-                          showDialog<void>(
-                            context: context,
-                            builder: (ctx) => Dialog(
-                              insetPadding: const EdgeInsets.all(16),
-                              clipBehavior: Clip.antiAlias,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(18),
-                              ),
-                              child: SizedBox(
-                                width: 460,
-                                height:
-                                    MediaQuery.sizeOf(ctx).height * 0.82,
-                                child: BitToolCalculatorModule(
-                                  tokenProvider: TokenService.getAccessToken,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                        borderRadius: BorderRadius.circular(6),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _RailColors.primary.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: _RailColors.primary.withValues(alpha: 0.3),
-                            ),
-                          ),
-                          child: const Text(
-                            'Full Mode',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: _RailColors.primary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                   GestureDetector(
                     onTap: () =>
                         ref.read(utilityRailProvider.notifier).setExpandedTab(null),
@@ -572,13 +540,6 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
           content,
         ],
       ),
-    );
-  }
-
-  Widget _buildCalculatorTab() {
-    return const SizedBox(
-      height: 460,
-      child: SingleChildScrollView(child: BetaCalculator()),
     );
   }
 
@@ -2178,5 +2139,28 @@ class _SidebarUtilityRailState extends ConsumerState<SidebarUtilityRail> {
     if (code <= 75) return LucideIcons.cloudSnow;
     if (code >= 95) return LucideIcons.cloudLightning;
     return LucideIcons.cloud;
+  }
+}
+
+class _CalculatorPage extends StatelessWidget {
+  const _CalculatorPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Scaffold(
+      backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+      appBar: AppBar(
+        title: const Text('Calculator'),
+        backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+        foregroundColor: isDark ? Colors.white : const Color(0xFF0F172A),
+        elevation: 0,
+      ),
+      body: const SafeArea(
+        child: BitToolCalculatorModule(
+          tokenProvider: TokenService.getAccessToken,
+        ),
+      ),
+    );
   }
 }

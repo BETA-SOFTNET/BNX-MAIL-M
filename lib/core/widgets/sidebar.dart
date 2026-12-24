@@ -149,25 +149,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
         )
         .length;
     final int allMailCount = emails.where((e) => !e.isTrash).length;
-    final int outboxCount = emails
-        .where((e) => e.isScheduled && !e.isTrash && !isCasboxMsg(e))
-        .length;
-    int categoryCount(String category) => emails
-        .where(
-          (email) =>
-              email.isInInboxCategory(category, activeAccount.email) &&
-              !isCasboxMsg(email),
-        )
-        .length;
-    final int promotionsCount = categoryCount('Promotions');
-    final int socialCount = categoryCount('Social');
-    final int updatesCount = categoryCount('Updates');
-    final jobKeywords = activeAccount.getKeywords();
-    final int jobMailsCount = emails
-        .where(
-          (email) => email.matchesJobMail(jobKeywords) && !isCasboxMsg(email),
-        )
-        .length;
     final double screenWidth = MediaQuery.of(context).size.width;
     final bool isMobile = screenWidth < 600;
     final bool isDesktopOS =
@@ -184,60 +165,21 @@ class _SidebarState extends ConsumerState<Sidebar> {
     final currentRoute = GoRouterState.of(context).uri.toString();
     final labelsVis = uiState.sidebarLabelVisibility;
 
+    final int importantCount = emails.where((e) => e.isImportant).length;
+
     final List<Widget> importantFolderTiles = [
-      if (!isDesktopOS && (labelsVis['Inbox'] ?? true))
-        _buildPillTile(
-          icon: Icons.all_inbox_rounded,
-          title: 'All Inboxes',
-          isSelected: uiState.activeFolder == 'All Inboxes',
-          badgeText: allInboxesCount > 0 ? '$allInboxesCount' : null,
-          collapsed: isCollapsed,
-          onTap: () => navigateToFolder('All Inboxes', '/'),
-        ),
       if (labelsVis['Inbox'] ?? true)
         _buildPillTile(
-          icon: Icons.inbox_outlined,
-          title: 'Primary',
+          icon: Icons.inbox_rounded,
+          title: 'Inbox',
           isSelected: uiState.activeFolder == 'Inbox',
           badgeText: primaryCount > 0 ? '$primaryCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Inbox', '/'),
         ),
-      _buildPillTile(
-        icon: Icons.local_offer_outlined,
-        title: 'Promotions',
-        isSelected: uiState.activeFolder == 'Promotions',
-        badgeText: promotionsCount > 0 ? '$promotionsCount' : null,
-        collapsed: isCollapsed,
-        onTap: () => navigateToFolder('Promotions', '/'),
-      ),
-      _buildPillTile(
-        icon: Icons.people_outline_rounded,
-        title: 'Social',
-        isSelected: uiState.activeFolder == 'Social',
-        badgeText: socialCount > 0 ? '$socialCount' : null,
-        collapsed: isCollapsed,
-        onTap: () => navigateToFolder('Social', '/'),
-      ),
-      _buildPillTile(
-        icon: Icons.info_outline_rounded,
-        title: 'Updates',
-        isSelected: uiState.activeFolder == 'Updates',
-        badgeText: updatesCount > 0 ? '$updatesCount' : null,
-        collapsed: isCollapsed,
-        onTap: () => navigateToFolder('Updates', '/'),
-      ),
-      _buildPillTile(
-        icon: Icons.work_outline_rounded,
-        title: 'Job Mails',
-        isSelected: uiState.activeFolder == 'Job Mails',
-        badgeText: jobMailsCount > 0 ? '$jobMailsCount' : null,
-        collapsed: isCollapsed,
-        onTap: () => navigateToFolder('Job Mails', '/'),
-      ),
       if (labelsVis['Starred'] ?? true)
         _buildPillTile(
-          icon: Icons.star_outline_rounded,
+          icon: Icons.star_border_rounded,
           title: 'Starred',
           isSelected: uiState.activeFolder == 'Starred',
           badgeText: starredCount > 0 ? '$starredCount' : null,
@@ -255,107 +197,12 @@ class _SidebarState extends ConsumerState<Sidebar> {
         ),
       if (labelsVis['Draft'] ?? true)
         _buildPillTile(
-          icon: Icons.file_present_outlined,
-          title: 'Drafts',
+          icon: Icons.description_outlined,
+          title: 'Draft',
           isSelected: uiState.activeFolder == 'Draft',
           badgeText: draftCount > 0 ? '$draftCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Draft', '/'),
-        ),
-    ];
-
-    final int importantCount = emails.where((e) => e.isImportant).length;
-    final int purchasesCount = emails
-        .where(
-          (e) =>
-              !e.isTrash &&
-              (e.labels.contains('Purchases') ||
-                  e.subject.toLowerCase().contains('payment') ||
-                  e.subject.toLowerCase().contains('order')),
-        )
-        .length;
-
-    final List<Widget> otherFolderTiles = [
-      if (labelsVis['Snoozed'] ?? true)
-        _buildPillTile(
-          icon: Icons.access_time_rounded,
-          title: 'Snoozed',
-          isSelected: uiState.activeFolder == 'Snoozed',
-          badgeText: snoozedCount > 0 ? '$snoozedCount' : null,
-          collapsed: isCollapsed,
-          onTap: () => navigateToFolder('Snoozed', '/'),
-        ),
-      _buildPillTile(
-        icon: Icons.label_important_outline_rounded,
-        title: 'Important',
-        isSelected: uiState.activeFolder == 'Important',
-        badgeText: importantCount > 0 ? '$importantCount' : null,
-        collapsed: isCollapsed,
-        onTap: () => navigateToFolder('Important', '/'),
-      ),
-      _buildPillTile(
-        icon: Icons.shopping_bag_outlined,
-        title: 'Purchases',
-        isSelected: uiState.activeFolder == 'Purchases',
-        badgeText: purchasesCount > 0 ? '$purchasesCount' : null,
-        collapsed: isCollapsed,
-        onTap: () => navigateToFolder('Purchases', '/'),
-      ),
-      if (labelsVis['Scheduled'] ?? true)
-        _buildPillTile(
-          icon: Icons.schedule_send_outlined,
-          title: 'Scheduled',
-          isSelected: uiState.activeFolder == 'Scheduled',
-          badgeText: scheduledCount > 0 ? '$scheduledCount' : null,
-          collapsed: isCollapsed,
-          onTap: () => navigateToFolder('Scheduled', '/'),
-        ),
-      _buildPillTile(
-        icon: Icons.outbox_outlined,
-        title: 'Outbox',
-        isSelected: uiState.activeFolder == 'Outbox',
-        badgeText: outboxCount > 0 ? '$outboxCount' : null,
-        collapsed: isCollapsed,
-        onTap: () => navigateToFolder('Outbox', '/'),
-      ),
-      if (labelsVis['Archive'] ?? true)
-        _buildPillTile(
-          icon: Icons.archive_outlined,
-          title: 'Archive',
-          isSelected: uiState.activeFolder == 'Archive',
-          badgeText: archiveCount > 0 ? '$archiveCount' : null,
-          collapsed: isCollapsed,
-          onTap: () => navigateToFolder('Archive', '/'),
-        ),
-      if (labelsVis['All Mail'] ?? true)
-        _buildPillTile(
-          icon: Icons.mail_outline_rounded,
-          title: 'All Mail',
-          isSelected: uiState.activeFolder == 'All Mail',
-          badgeText: allMailCount > 0 ? '$allMailCount' : null,
-          collapsed: isCollapsed,
-          onTap: () => navigateToFolder('All Mail', '/'),
-        ),
-      if (isDesktopOS &&
-          (labelsVis['All Inboxes'] ?? (labelsVis['All inboxes'] ?? true)))
-        _buildPillTile(
-          icon: Icons.all_inbox_rounded,
-          title: 'All inboxes',
-          isSelected:
-              uiState.activeFolder == 'All Inboxes' ||
-              uiState.activeFolder == 'All inboxes',
-          badgeText: allInboxesCount > 0 ? '$allInboxesCount' : null,
-          collapsed: isCollapsed,
-          onTap: () => navigateToFolder('All Inboxes', '/'),
-        ),
-      if ((labelsVis['Spam'] ?? true) && (labelsVis['Bulk Mail'] ?? true))
-        _buildPillTile(
-          icon: Icons.report_gmailerrorred_outlined,
-          title: 'Spam',
-          isSelected: uiState.activeFolder == 'Spam',
-          badgeText: spamCount > 0 ? '$spamCount' : null,
-          collapsed: isCollapsed,
-          onTap: () => navigateToFolder('Spam', '/'),
         ),
       if (labelsVis['Trash'] ?? true)
         _buildPillTile(
@@ -366,6 +213,83 @@ class _SidebarState extends ConsumerState<Sidebar> {
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Trash', '/'),
         ),
+      if (labelsVis['Snoozed'] ?? true)
+        _buildPillTile(
+          icon: Icons.access_time_rounded,
+          title: 'Snoozed',
+          isSelected: uiState.activeFolder == 'Snoozed',
+          badgeText: snoozedCount > 0 ? '$snoozedCount' : null,
+          collapsed: isCollapsed,
+          onTap: () => navigateToFolder('Snoozed', '/'),
+        ),
+    ];
+
+    final List<Widget> otherFolderTiles = [
+      if (labelsVis['All Inboxes'] ?? (labelsVis['All inboxes'] ?? true))
+        _buildPillTile(
+          icon: Icons.layers_outlined,
+          title: 'All Inbox',
+          isSelected:
+              uiState.activeFolder == 'All Inboxes' ||
+              uiState.activeFolder == 'All inboxes',
+          badgeText: allInboxesCount > 0 ? '$allInboxesCount' : null,
+          collapsed: isCollapsed,
+          onTap: () => navigateToFolder('All Inboxes', '/'),
+        ),
+      if (labelsVis['Scheduled'] ?? true)
+        _buildPillTile(
+          icon: Icons.schedule_rounded,
+          title: 'Scheduled',
+          isSelected: uiState.activeFolder == 'Scheduled',
+          badgeText: scheduledCount > 0 ? '$scheduledCount' : null,
+          collapsed: isCollapsed,
+          onTap: () => navigateToFolder('Scheduled', '/'),
+        ),
+      if (labelsVis['Important'] ?? true)
+        _buildPillTile(
+          icon: Icons.label_important_outline_rounded,
+          title: 'Important',
+          isSelected: uiState.activeFolder == 'Important',
+          badgeText: importantCount > 0 ? '$importantCount' : null,
+          collapsed: isCollapsed,
+          onTap: () => navigateToFolder('Important', '/'),
+        ),
+      if ((labelsVis['Spam'] ?? true) && (labelsVis['Bulk Mail'] ?? true))
+        _buildPillTile(
+          icon: Icons.error_outline_rounded,
+          title: 'Spam',
+          isSelected: uiState.activeFolder == 'Spam',
+          badgeText: spamCount > 0 ? '$spamCount' : null,
+          collapsed: isCollapsed,
+          onTap: () => navigateToFolder('Spam', '/'),
+        ),
+      if (labelsVis['All Mail'] ?? true)
+        _buildPillTile(
+          icon: Icons.mail_outline_rounded,
+          title: 'All Mail',
+          isSelected: uiState.activeFolder == 'All Mail',
+          badgeText: allMailCount > 0 ? '$allMailCount' : null,
+          collapsed: isCollapsed,
+          onTap: () => navigateToFolder('All Mail', '/'),
+        ),
+      if (labelsVis['Archive'] ?? true)
+        _buildPillTile(
+          icon: Icons.archive_outlined,
+          title: 'Archive',
+          isSelected: uiState.activeFolder == 'Archive',
+          badgeText: archiveCount > 0 ? '$archiveCount' : null,
+          collapsed: isCollapsed,
+          onTap: () => navigateToFolder('Archive', '/'),
+        ),
+      if (labelsVis['Unread'] ?? true)
+        _buildPillTile(
+          icon: Icons.mark_email_unread_outlined,
+          title: 'Unread',
+          isSelected: uiState.activeFolder == 'Unread',
+          badgeText: unreadCount > 0 ? '$unreadCount' : null,
+          collapsed: isCollapsed,
+          onTap: () => navigateToFolder('Unread', '/'),
+        ),
       _buildPillTile(
         icon: Icons.assignment_outlined,
         title: 'Templates',
@@ -373,13 +297,15 @@ class _SidebarState extends ConsumerState<Sidebar> {
         collapsed: isCollapsed,
         onTap: () => navigateToFolder('Templates', '/'),
       ),
-      _buildPillTile(
-        icon: Icons.notifications_none_rounded,
-        title: 'Subscriptions',
-        isSelected: uiState.activeFolder == 'Subscriptions',
-        collapsed: isCollapsed,
-        onTap: () => navigateToFolder('Subscriptions', '/home'),
-      ),
+      if ((labelsVis['Subscriptions'] ?? true) &&
+          (labelsVis['Notifications'] ?? true))
+        _buildPillTile(
+          icon: Icons.notifications_none_rounded,
+          title: 'Subscriptions',
+          isSelected: uiState.activeFolder == 'Subscriptions',
+          collapsed: isCollapsed,
+          onTap: () => navigateToFolder('Subscriptions', '/home'),
+        ),
       _buildPillTile(
         icon: Icons.label_outline_rounded,
         title: 'Manage Labels',
@@ -782,20 +708,20 @@ class _SidebarState extends ConsumerState<Sidebar> {
               if (!_isMoreExpanded)
                 _buildPillTile(
                   icon: Icons.keyboard_arrow_down_rounded,
-                  title: 'Show more',
+                  title: 'More',
                   isSelected: false,
                   collapsed: isCollapsed,
                   onTap: () => setState(() => _isMoreExpanded = true),
                 )
               else ...[
-                ...otherFolderTiles,
                 _buildPillTile(
                   icon: Icons.keyboard_arrow_up_rounded,
-                  title: 'Show less',
+                  title: 'Less',
                   isSelected: false,
                   collapsed: isCollapsed,
                   onTap: () => setState(() => _isMoreExpanded = false),
                 ),
+                ...otherFolderTiles,
               ],
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
@@ -1233,6 +1159,20 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 onTap: () =>
                                     setState(() => _isMoreExpanded = false),
                               ),
+                              if (labelsVis['All Inboxes'] ??
+                                  (labelsVis['All inboxes'] ?? true))
+                                _buildPillTile(
+                                  icon: Icons.layers_outlined,
+                                  title: 'All Inbox',
+                                  isSelected:
+                                      uiState.activeFolder == 'All Inboxes' ||
+                                      uiState.activeFolder == 'All inboxes',
+                                  badgeText: badgeFor('All Inboxes'),
+                                  hasLeftBar: true,
+                                  collapsed: effectiveCollapsed,
+                                  onTap: () =>
+                                      navigateToFolder('All Inboxes', '/home'),
+                                ),
                               if (labelsVis['Scheduled'] ?? true)
                                 _buildPillTile(
                                   icon: Icons.schedule_rounded,

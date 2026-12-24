@@ -594,7 +594,11 @@ class UserRepository {
       );
       final data = res['data'];
       if (data is Map) {
-        return Map<String, dynamic>.from(data['email'] ?? data);
+        final nestedEmail = data['email'];
+        if (nestedEmail is Map) {
+          return Map<String, dynamic>.from(nestedEmail);
+        }
+        return Map<String, dynamic>.from(data);
       }
       return Map<String, dynamic>.from(res);
     } catch (e) {

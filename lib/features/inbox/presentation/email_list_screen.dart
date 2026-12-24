@@ -176,7 +176,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     if (EmailModel.categoryName(folder) != null) {
       return notifier.fetchCategory(folder);
     }
-    return (refresh || folder == 'Unread')
+    return (refresh || folder == 'Unread' || folder == 'Important')
         ? notifier.forceRefreshFolder(folder)
         : notifier.loadFolder(folder);
   }

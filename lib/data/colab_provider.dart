@@ -144,6 +144,7 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>> {
   }
 
   bool _loading = false;
+  bool get isLoading => _loading;
   final Set<String> _fetchingMessages = {};
   final Set<String> _fetchingBroadcasts = {};
   final Map<String, List<ColabGroup>> _accountCaches = {};
@@ -191,17 +192,23 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>> {
       final email = (userEmail != null && userEmail.trim().isNotEmpty)
           ? userEmail.trim()
           : (await TokenService.getUserEmail() ?? '');
-      final persistentArchived = await TokenService.getArchivedColabGroupIds(email);
-      final persistentUnarchived = await TokenService.getUnarchivedColabGroupIds(email);
-      final persistentStarred = await TokenService.getStarredColabGroupIds(email);
-      final persistentUnstarred = await TokenService.getUnstarredColabGroupIds(email);
+      final results = await Future.wait<dynamic>([
+        TokenService.getArchivedColabGroupIds(email),
+        TokenService.getUnarchivedColabGroupIds(email),
+        TokenService.getStarredColabGroupIds(email),
+        TokenService.getUnstarredColabGroupIds(email),
+        GroupRepository.fetchGroups(email),
+      ]);
+      final persistentArchived = results[0] as Set<String>;
+      final persistentUnarchived = results[1] as Set<String>;
+      final persistentStarred = results[2] as Set<String>;
+      final persistentUnstarred = results[3] as Set<String>;
+      final fetchedGroups = results[4] as List<ColabGroup>;
 
       _archivedGroupIds.addAll(persistentArchived);
       _unarchivedGroupIds.addAll(persistentUnarchived);
       _starredGroupIds.addAll(persistentStarred);
       _unstarredGroupIds.addAll(persistentUnstarred);
-
-      final fetchedGroups = await GroupRepository.fetchGroups(email);
 
       // Preserve existing comments & broadcasts for groups already in state to avoid message reset glitches
       final Map<String, ColabGroup> existingMap = {
@@ -267,6 +274,22 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>> {
 
       state = updatedGroups;
       print('[COLLAB PROVIDER] Groups loaded. Count: ${updatedGroups.length}');
+
+      // Prefetch messages & broadcasts for top groups in background so opening a chat is instant
+      final toPrefetch = updatedGroups
+          .where((g) => !g.isArchived && !messagesLoadedIds.contains(g.id))
+          .take(6)
+          .toList();
+      if (toPrefetch.isNotEmpty) {
+        unawaited(
+          Future.wait(
+            toPrefetch.expand((g) => [
+              fetchMessagesForGroup(g.id),
+              fetchBroadcastsForGroup(g.id),
+            ]),
+          ),
+        );
+      }
     } catch (e) {
       print('[COLLAB ERROR] Failed to load groups: $e');
     } finally {
@@ -465,8 +488,9 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>> {
       final comments = rawList.map((raw) {
         final sender = raw['sender']?.toString() ?? raw['from']?.toString() ?? 'Unknown';
         final message = raw['content']?.toString() ?? raw['message']?.toString() ?? '';
-        final timestampStr = raw['timestamp']?.toString() ?? raw['createdAt']?.toString() ?? '';
-        final timestamp = DateTime.tryParse(timestampStr) ?? DateTime.now();
+        final timestamp = GroupRepository.parseServerTimestamp(
+          raw['timestamp'] ?? raw['createdAt'],
+        );
         final rawAtt = raw['attachmentsJson'] ?? raw['attachments'];
         final attachments = GroupRepository.parseAttachments(rawAtt);
         return ColabComment(
@@ -564,6 +588,7 @@ class ColabInvitationsNotifier extends StateNotifier<List<ColabInvitation>> {
   }
 
   bool _loading = false;
+  bool get isLoading => _loading;
   String? _loadedForEmail;
   final Map<String, List<ColabInvitation>> _accountCaches = {};
   String _currentAccountId = 'default';
@@ -604,7 +629,15 @@ class ColabInvitationsNotifier extends StateNotifier<List<ColabInvitation>> {
 
       print('[COLLAB PROVIDER] Loading invitations...');
       final invitations = await GroupRepository.fetchInvitations();
-      state = invitations;
+      final changed =
+          state.length != invitations.length ||
+          List.generate(
+            invitations.length,
+            (i) => state[i].id != invitations[i].id,
+          ).any((diff) => diff);
+      if (changed) {
+        state = invitations;
+      }
       _loadedForEmail = email;
       print('[COLLAB PROVIDER] Invitations loaded. Count: ${invitations.length}');
     } catch (e) {
@@ -615,25 +648,27 @@ class ColabInvitationsNotifier extends StateNotifier<List<ColabInvitation>> {
   }
 
   /// Accept invitation via POST /api/chat/invitations/{id}/accept
-  /// On success, refreshes invitations. Throws on failure.
+  /// On success, removes it immediately and force-refreshes invitations.
   Future<void> acceptInvitation(String invitationId) async {
     print('[COLLAB PROVIDER] Accepting invitation $invitationId');
     // Call backend — throws on failure
     await GroupRepository.acceptInvitation(invitationId);
     print('[COLLAB PROVIDER] Invitation $invitationId accepted.');
-    // Refresh invitations from server
-    await loadInvitations();
+    state = state.where((inv) => inv.id != invitationId).toList();
+    // Force-refresh invitations from server
+    await loadInvitations(force: true);
   }
 
   /// Reject invitation via POST /api/chat/invitations/{id}/reject
-  /// On success, refreshes invitations. Throws on failure.
+  /// On success, removes it immediately and force-refreshes invitations.
   Future<void> rejectInvitation(String invitationId) async {
     print('[COLLAB PROVIDER] Rejecting invitation $invitationId');
     // Call backend — throws on failure
     await GroupRepository.rejectInvitation(invitationId);
     print('[COLLAB PROVIDER] Invitation $invitationId rejected.');
-    // Refresh invitations from server
-    await loadInvitations();
+    state = state.where((inv) => inv.id != invitationId).toList();
+    // Force-refresh invitations from server
+    await loadInvitations(force: true);
   }
 }
 

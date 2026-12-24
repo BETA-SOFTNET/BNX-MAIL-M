@@ -195,6 +195,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       const remainingFolders = [
         'Inbox',
         'Unread',
+        'Important',
         'Sent',
         'Draft',
         'Starred',
@@ -300,6 +301,10 @@ class EmailNotifier extends StateNotifier<EmailState> {
     final merged = <String, EmailModel>{};
     for (final e in state.emails) {
       merged[e.canonicalKey] = e;
+    }
+
+    if (folderName == 'Important') {
+      _reconcileImportantFolder(merged, folderList);
     }
 
     for (final e in folderList) {
@@ -564,6 +569,23 @@ class EmailNotifier extends StateNotifier<EmailState> {
 
   // ── Load a specific folder (lazy) ───────────────────────────────────────
 
+  void _reconcileImportantFolder(
+    Map<String, EmailModel> merged,
+    List<EmailModel> fetched,
+  ) {
+    final fetchedKeys = fetched.map((e) => e.canonicalKey).toSet();
+    for (final entry in merged.entries) {
+      if (!fetchedKeys.contains(entry.key)) {
+        final e = entry.value;
+        if (e.memberOfFolders.contains('Important')) {
+          final newFolders = Set<String>.from(e.memberOfFolders)
+            ..remove('Important');
+          merged[entry.key] = e.copyWith(memberOfFolders: newFolders);
+        }
+      }
+    }
+  }
+
   void _reconcileUnreadFolder(
     Map<String, EmailModel> merged,
     List<EmailModel> fetched,
@@ -636,6 +658,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
         _clearStaleSnoozedEntries(merged, fetched);
       } else if (folder == 'Unread') {
         _reconcileUnreadFolder(merged, fetched);
+      } else if (folder == 'Important') {
+        _reconcileImportantFolder(merged, fetched);
       }
 
       for (final e in fetched) {
@@ -758,6 +782,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
         _clearStaleSnoozedEntries(merged, fetched);
       } else if (folder == 'Unread') {
         _reconcileUnreadFolder(merged, fetched);
+      } else if (folder == 'Important') {
+        _reconcileImportantFolder(merged, fetched);
       }
 
       // Add/merge freshly fetched emails
@@ -909,6 +935,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       final foldersToRefresh = <String>{
         currentFolder,
         'Inbox',
+        'Important',
         'Sent',
         'Draft',
         'Starred',
@@ -927,6 +954,9 @@ class EmailNotifier extends StateNotifier<EmailState> {
       // 2. Merge freshly fetched emails from server
       for (int i = 0; i < results.length; i++) {
         final folderName = foldersToRefresh.elementAt(i);
+        if (folderName == 'Important') {
+          _reconcileImportantFolder(merged, results[i]);
+        }
         for (final e in results[i]) {
           if (_knownStaleUids.contains(MailRepository.cleanUid(e.id))) continue;
           final key = e.canonicalKey;

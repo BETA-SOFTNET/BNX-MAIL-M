@@ -75,10 +75,7 @@ class EmailModel {
       !memberOfFolders.contains('Trash') &&
       !memberOfFolders.contains('Spam') &&
       !memberOfFolders.contains('Draft') &&
-      [
-        ...memberOfFolders,
-        ...labels,
-      ].any((value) => value.trim().toLowerCase() == 'important');
+      memberOfFolders.contains('Important');
 
   bool isSentFrom(String accountEmail) {
     if (isTrash ||
@@ -667,22 +664,7 @@ class EmailModel {
       (json['category'] ?? json['mailCategory'] ?? json['categoryName'] ?? '')
           .toString(),
     );
-    final isImportant =
-        json['isImportant'] == true ||
-        json['important'] == true ||
-        [json['folder'], json['folderName']].any(
-          (value) => value?.toString().trim().toLowerCase() == 'important',
-        ) ||
-        (rawFlags is Map &&
-            (rawFlags['important'] == true ||
-                rawFlags[r'\Important'] == true)) ||
-        (rawFlags is List &&
-            rawFlags.any(
-              (flag) => const {
-                'important',
-                r'\important',
-              }.contains(flag.toString().trim().toLowerCase()),
-            ));
+    final isImportant = folder == 'Important';
 
     // ── Snooze ────────────────────────────────────────────────────────────
     DateTime? snoozeUntil;

@@ -24,26 +24,36 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     with TickerProviderStateMixin {
   late AnimationController _progressController;
   late AnimationController _fadeController;
+  late AnimationController _pulseController;
   late Animation<double> _scaleAnimation;
+  late Animation<double> _pulseAnimation;
 
   @override
   void initState() {
     super.initState();
     _progressController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2500),
-    );
+      duration: const Duration(milliseconds: 1800),
+    )..repeat();
 
     _fadeController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1000),
+      duration: const Duration(milliseconds: 700),
     );
 
-    _scaleAnimation = Tween<double>(begin: 0.85, end: 1.0).animate(
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..repeat(reverse: true);
+
+    _scaleAnimation = Tween<double>(begin: 0.88, end: 1.0).animate(
       CurvedAnimation(parent: _fadeController, curve: Curves.easeOutBack),
     );
 
-    _progressController.forward();
+    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.08).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+    );
+
     _fadeController.forward();
 
     _initializeApp();
@@ -58,29 +68,26 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       ref.read(authProvider.notifier).login();
       ref.read(appUiProvider.notifier).selectFolder('Inbox');
 
-      // 1. Immediately hydrate Profile/Accounts, Inbox, and Casbox in parallel
-      //    so all 3 primary tabs are ready without waiting behind secondary syncs.
-      ref.read(accountsProvider.notifier).loadMailboxes();
-      ref.read(emailProvider.notifier).initialLoad();
       final casboxNotifier = ref.read(casboxMessagesProvider.notifier);
       unawaited(casboxNotifier.hydrateFromCache());
-      unawaited(casboxNotifier.fetchMessages());
 
-      // 2. Defer heavy secondary data so it does not compete with Inbox/Casbox
-      //    on mobile connections.
-      unawaited(Future<void>.delayed(
-        const Duration(milliseconds: 1200),
-        () => _loadSecondaryDataParallelly(email),
-      ));
+      // Stage 1 (High Priority): Hydrate Profile, Mail (Primary), and Casbox
+      // first with zero bandwidth competition from secondary sections.
+      try {
+        await Future.wait<void>([
+          Future<void>.delayed(const Duration(milliseconds: 700)),
+          ref.read(accountsProvider.notifier).loadMailboxes(),
+          ref.read(emailProvider.notifier).initialLoad(),
+          casboxNotifier.fetchMessages(),
+        ]).timeout(const Duration(seconds: 5));
+      } catch (_) {}
 
-      // 3. Business onboarding check runs in the background (after the Inbox
-      //    gets a head start); it still redirects when required, never blocking
-      //    the user from reaching /home.
+      // Stage 2 (Secondary Background): Hydrate Colab, settings, and Casbox
+      // metadata in the background so Stage 1 enters /home immediately.
+      _loadSecondaryDataInBackground(email);
+
       if (email.isNotEmpty) {
-        unawaited(Future<void>.delayed(
-          const Duration(milliseconds: 900),
-          () => _checkBusinessOnboardingInBackground(email),
-        ));
+        unawaited(_checkBusinessOnboardingInBackground(email));
       }
 
       if (mounted) {
@@ -121,26 +128,29 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     } catch (_) {}
   }
 
-  void _loadSecondaryDataParallelly(String email) {
-    Future.microtask(() async {
+  void _loadSecondaryDataInBackground(String email) {
+    unawaited(Future.microtask(() async {
       try {
-        ref.read(colabListProvider.notifier).loadGroups();
-        ref.read(colabInvitationsProvider.notifier).loadInvitations();
-
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-        ref.read(casboxConnectionsProvider.notifier).fetchConnections();
-        ref.read(casboxBlockedContactsProvider.notifier).fetchBlockedContacts();
-        ref.read(casboxAliasesProvider.notifier).fetchAliases();
+        await Future.wait<void>([
+          ref.read(colabListProvider.notifier).loadGroups(),
+          ref.read(colabInvitationsProvider.notifier).loadInvitations(force: true),
+          if (email.isNotEmpty)
+            ref.read(appUiProvider.notifier).loadUserSettings(email),
+          ref.read(casboxConnectionsProvider.notifier).fetchConnections(),
+          ref.read(casboxBlockedContactsProvider.notifier).fetchBlockedContacts(),
+          ref.read(casboxAliasesProvider.notifier).fetchAliases(),
+        ]);
       } catch (e) {
-        print('[PARALLEL LOAD] Background hydration notice: $e');
+        print('[SECONDARY LOAD] Background hydration notice: $e');
       }
-    });
+    }));
   }
 
   @override
   void dispose() {
     _progressController.dispose();
     _fadeController.dispose();
+    _pulseController.dispose();
     super.dispose();
   }
 
@@ -153,93 +163,143 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         statusBarBrightness: Brightness.light,
       ),
       child: Scaffold(
-        backgroundColor: const Color(0xFFF1F7FC),
-        body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Spacer(flex: 3),
-              // HD Animated Brand Logo Container
-              FadeTransition(
-                opacity: _fadeController,
-                child: ScaleTransition(
-                  scale: _scaleAnimation,
-                  child: Container(
-                    width: 200,
-                    height: 200,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE1EFFD),
-                      borderRadius: BorderRadius.circular(32),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(
-                            0xFF195bac,
-                          ).withValues(alpha: 0.08),
-                          blurRadius: 24,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    padding: const EdgeInsets.all(14),
-                    child: Image.asset(
-                      'assets/final_bnx_mail.png',
-                      fit: BoxFit.contain,
-                      errorBuilder: (context, error, stackTrace) {
-                        return CustomPaint(painter: _LogoPainter());
+        body: Container(
+          width: double.infinity,
+          height: double.infinity,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xFFF8FBFF),
+                Color(0xFFEAF3FD),
+                Color(0xFFDCEBFC),
+              ],
+            ),
+          ),
+          child: SafeArea(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Spacer(flex: 3),
+                // Smooth circular brand emblem with soft pulsing halo (no square box)
+                FadeTransition(
+                  opacity: _fadeController,
+                  child: ScaleTransition(
+                    scale: _scaleAnimation,
+                    child: AnimatedBuilder(
+                      animation: _pulseAnimation,
+                      builder: (context, child) {
+                        return Transform.scale(
+                          scale: _pulseAnimation.value,
+                          child: Container(
+                            width: 152,
+                            height: 152,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: const Color(0xFF195BAC).withValues(alpha: 0.07),
+                            ),
+                            child: child,
+                          ),
+                        );
                       },
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 40),
-              // Brand Name with slide-up fade transition
-              FadeTransition(
-                opacity: _fadeController,
-                child: const Text(
-                  'BNXmail',
-                  style: TextStyle(
-                    color: Color(0xFF195bac),
-                    fontSize: 32,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.5,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              // HD Animated loading bar
-              SizedBox(
-                width: 140,
-                height: 4,
-                child: AnimatedBuilder(
-                  animation: _progressController,
-                  builder: (context, child) {
-                    return ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: LinearProgressIndicator(
-                        value: _progressController.value,
-                        backgroundColor: const Color(0xFFD0E3F5),
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          Color(0xFF195bac),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: const Color(0xFFE1EFFD),
+                          border: Border.all(
+                            color: Colors.white,
+                            width: 3,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF195BAC).withValues(alpha: 0.16),
+                              blurRadius: 28,
+                              offset: const Offset(0, 10),
+                            ),
+                          ],
+                        ),
+                        child: ClipOval(
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Image.asset(
+                              'assets/final_bnx_mail.png',
+                              fit: BoxFit.contain,
+                              errorBuilder: (context, error, stackTrace) {
+                                return CustomPaint(painter: _LogoPainter());
+                              },
+                            ),
+                          ),
                         ),
                       ),
-                    );
-                  },
+                    ),
+                  ),
                 ),
-              ),
-              const Spacer(flex: 2),
-              // Tagline
-              Text(
-                'Secure. Fast. Reliable.',
-                style: TextStyle(
-                  color: const Color(0xFF195bac).withValues(alpha: 0.6),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1.5,
+                const SizedBox(height: 28),
+                FadeTransition(
+                  opacity: _fadeController,
+                  child: Column(
+                    children: [
+                      const Text(
+                        'BNXmail',
+                        style: TextStyle(
+                          color: Color(0xFF195BAC),
+                          fontSize: 32,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -0.6,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Smart Mail • Casbox • Colab',
+                        style: TextStyle(
+                          color: const Color(0xFF195BAC).withValues(alpha: 0.68),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 48),
-            ],
+                const SizedBox(height: 28),
+                // Engaging animated shimmer-style loading bar
+                SizedBox(
+                  width: 168,
+                  height: 5,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: const LinearProgressIndicator(
+                      backgroundColor: Color(0xFFCDE1F7),
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        Color(0xFF195BAC),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Preparing your workspace...',
+                  style: TextStyle(
+                    color: const Color(0xFF475569).withValues(alpha: 0.85),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const Spacer(flex: 2),
+                Text(
+                  'Secure. Fast. Reliable.',
+                  style: TextStyle(
+                    color: const Color(0xFF195BAC).withValues(alpha: 0.55),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 28),
+              ],
+            ),
           ),
         ),
       ),

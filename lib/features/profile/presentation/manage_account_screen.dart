@@ -57,13 +57,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
   bool _isLoadingSubIds = false;
 
   // Sub-IDs fallback state
-  final List<Map<String, String>> _subIds = [
-    {
-      'username': 'sales.ravinew2004',
-      'name': 'ravi kumar',
-      'type': 'BUSINESS',
-    },
-  ];
+  final List<Map<String, String>> _subIds = [];
 
   final List<_TabItem> _tabs = const [
     _TabItem(
@@ -85,11 +79,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
       title: 'Team & Sub-IDs',
       icon: Icons.people_outline_rounded,
       selectedIcon: Icons.people_outline_rounded,
-    ),
-    _TabItem(
-      title: 'B2Auth',
-      icon: Icons.verified_user_outlined,
-      selectedIcon: Icons.verified_user_outlined,
     ),
   ];
 
@@ -2089,8 +2078,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
         return _buildPaymentAndSubscriptionTab(account, isDark, isMobile);
       case 3:
         return _buildTeamAndSubIdsTab(account, isDark, isMobile);
-      case 4:
-        return _buildB2AuthTab(account, isDark, isMobile);
       default:
         return _buildHomeTab(account, isDark, isMobile);
     }
@@ -3135,7 +3122,10 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                                     Builder(
                                       builder: (context) {
                                         final is2Fa = ref.watch(settingsProvider.select((s) => s.settings?.twoFactorEnabled ?? false));
-                                        return Row(
+                                        return Wrap(
+                                          spacing: 8,
+                                          runSpacing: 4,
+                                          crossAxisAlignment: WrapCrossAlignment.center,
                                           children: [
                                             Text(
                                               '2-Step Verification',
@@ -3147,7 +3137,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                                                     : const Color(0xFF202124),
                                               ),
                                             ),
-                                            const SizedBox(width: 8),
                                             Container(
                                               padding: const EdgeInsets.symmetric(
                                                 horizontal: 8,
@@ -3420,7 +3409,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     final recoveryEmail = (account.recoveryEmail != null &&
             account.recoveryEmail!.isNotEmpty)
         ? account.recoveryEmail!
-        : 'chandran123@bnxmail.com';
+        : 'Not set';
 
     final phone = (account.phone != null && account.phone!.isNotEmpty)
         ? account.phone!
@@ -5051,83 +5040,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 5. B2AUTH TAB
-  // ═══════════════════════════════════════════════════════════════════════════
-  Widget _buildB2AuthTab(AccountModel account, bool isDark, bool isMobile) {
-    final is2Fa = ref.watch(settingsProvider.select((s) => s.settings?.twoFactorEnabled ?? false));
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildInfoCard(
-          isDark: isDark,
-          title: 'Account & Security',
-          subtitle: 'Security checkup and recommendations for your account.',
-          children: [
-            _SettingRow(
-              isDark: isDark,
-              icon: Icons.security_rounded,
-              label: '2-STEP VERIFICATION',
-              valueWidget: Row(
-                children: [
-                  Text(is2Fa ? 'On' : 'Off'),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: is2Fa
-                          ? const Color(0xFFE6F4EA)
-                          : (isDark ? const Color(0xFF3C4043) : const Color(0xFFF1F3F4)),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      is2Fa ? 'Secured' : 'Recommended',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: is2Fa
-                            ? const Color(0xFF137333)
-                            : const Color(0xFFE37400),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              onTap: () => _open2FAManagement(isDark, is2Fa),
-            ),
-            _SettingRow(
-              isDark: isDark,
-              icon: Icons.key_rounded,
-              label: 'PASSKEYS & SECURITY KEYS',
-              value: '1 passkey registered',
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Passkeys are synchronized with your device security settings.'),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              },
-            ),
-            _SettingRow(
-              isDark: isDark,
-              icon: Icons.password_rounded,
-              label: 'PASSWORD',
-              value: 'Change password',
-              onTap: () => _openChangePasswordDialog(isDark),
-              showDivider: false,
-            ),
-          ],
-        ),
-        const SizedBox(height: 40),
-      ],
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════════
   // DIALOGS & ACTION HANDLERS (Safe frontend data updates)
   // ═══════════════════════════════════════════════════════════════════════════
   void _editFullName(AccountModel account) {
@@ -5879,7 +5791,7 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
     final isDark = widget.isDark;
     final suffixEmail = widget.account.email.isNotEmpty
         ? widget.account.email
-        : 'chandran123@bnxmail.com';
+        : '';
 
     final surfaceColor = isDark ? const Color(0xFF23262B) : Colors.white;
     final borderColor = isDark ? const Color(0xFF383C44) : const Color(0xFFE2E4E8);
@@ -6554,7 +6466,7 @@ class _CreateSubIdDialogState extends State<_CreateSubIdDialog> {
 
     final baseEmail = widget.account.email.isNotEmpty
         ? widget.account.email
-        : 'chandran123@bnxmail.com';
+        : '';
 
     final username = prefix.isNotEmpty
         ? '$prefix.$baseEmail'

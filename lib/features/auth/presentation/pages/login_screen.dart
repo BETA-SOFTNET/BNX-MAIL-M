@@ -7,7 +7,6 @@ import '../pages/forgot_password_screen.dart';
 import '../notifiers/login_notifier.dart';
 import '../notifiers/auth_notifier.dart';
 import '../../../../data/email_provider.dart';
-import '../../../../data/account_provider.dart';
 import '../../../../data/colab_provider.dart';
 import '../../../../data/app_state_provider.dart';
 import '../../../../data/settings_provider.dart';
@@ -109,19 +108,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       ref.invalidate(settingsProvider);
       ref.read(settingsProvider.notifier).loadAllSettings(force: true);
 
-      // Preload account profile, settings, and Casbox metadata once in background
-      Future.microtask(() {
-        try {
-          ref.read(accountsProvider.notifier).loadMailboxes();
-          ref.read(appUiProvider.notifier).loadUserSettings(newEmail);
-          ref.read(colabListProvider.notifier).loadGroups();
-          ref.read(colabInvitationsProvider.notifier).loadInvitations();
-          ref.read(casboxConnectionsProvider.notifier).fetchConnections();
-          ref.read(casboxBlockedContactsProvider.notifier).fetchBlockedContacts();
-          ref.read(casboxAliasesProvider.notifier).fetchAliases();
-        } catch (_) {}
-      });
-
       // FAST PATH: Determine if onboarding is required.
       // Onboarding applies ONLY to BUSINESS accounts, and ONLY ONCE!
       final rawAccountType = user?.accountType?.toUpperCase();
@@ -175,7 +161,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
       if (mounted) {
         ref.read(appUiProvider.notifier).selectFolder('Inbox');
-        context.go('/home');
+        context.go('/');
       }
     } else if (mounted && _loginNotifier.value.generalError != null) {
       ScaffoldMessenger.of(context).showSnackBar(

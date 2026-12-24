@@ -69,17 +69,33 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
   String _archiveFilterTab = 'All';
   String _starFilterTab = 'All';
   Timer? _activeGroupSyncTimer;
+  bool _isLoadingGroups = false;
 
   @override
   void initState() {
     super.initState();
-    // Fast real-time sync for active open chat (only when Colab is active)
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      ref.read(colabInvitationsProvider.notifier).loadInvitations(force: true);
+      if (ref.read(colabListProvider).isEmpty) {
+        setState(() => _isLoadingGroups = true);
+        try {
+          await ref.read(colabListProvider.notifier).loadGroups();
+        } finally {
+          if (mounted) setState(() => _isLoadingGroups = false);
+        }
+      } else {
+        ref.read(colabListProvider.notifier).loadGroups();
+      }
+    });
+    // Fast real-time sync for active open chat & live invitations (when Colab is active)
     _activeGroupSyncTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       if (!mounted) return;
+      final activeFolder = ref.read(appUiProvider).activeFolder;
+      if (activeFolder == 'Casbox') return;
+      ref.read(colabInvitationsProvider.notifier).loadInvitations(force: true);
       final selectedGroupId = ref.read(selectedColabIdProvider);
       if (selectedGroupId != null && selectedGroupId.isNotEmpty) {
-        final activeFolder = ref.read(appUiProvider).activeFolder;
-        if (activeFolder == 'Casbox') return;
         ref
             .read(colabListProvider.notifier)
             .fetchMessagesForGroup(selectedGroupId);
@@ -412,7 +428,27 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                 // Group list or Empty state
                 Expanded(
                   child: displayedGroups.isEmpty
-                      ? Center(
+                      ? (_isLoadingGroups ||
+                              ref.read(colabListProvider.notifier).isLoading)
+                          ? const Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  CircularProgressIndicator(
+                                    color: Color(0xFF195BAC),
+                                  ),
+                                  SizedBox(height: 12),
+                                  Text(
+                                    'Loading colab groups...',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : Center(
                           child: Padding(
                             padding: EdgeInsets.only(
                               bottom: isMobile
@@ -470,7 +506,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                                 .loadGroups();
                             await ref
                                 .read(colabInvitationsProvider.notifier)
-                                .loadInvitations();
+                                .loadInvitations(force: true);
                           },
                           child: SingleChildScrollView(
                             physics: const BouncingScrollPhysics(
@@ -1272,40 +1308,62 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  group.name,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            group.name,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A),
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (group.isStarred) ...[
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.star_rounded,
+                            color: Color(0xFFF59E0B),
+                            size: 16,
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFDBEAFE),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: const Text(
+                        'GROUP',
+                        style: TextStyle(
+                          color: Color(0xFF1E40AF),
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 7,
-                  vertical: 2.5,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFDBEAFE),
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: const Text(
-                  'GROUP',
-                  style: TextStyle(
-                    color: Color(0xFF1E40AF),
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-              const Spacer(),
               if (group.isArchived) ...[
+                const SizedBox(width: 4),
                 Tooltip(
                   message: 'Unarchive group',
                   child: InkWell(
@@ -1340,52 +1398,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 4),
               ],
-              Tooltip(
-                message: group.isStarred ? 'Unstar group' : 'Star group',
-                child: InkWell(
-                  onTap: () async {
-                    final wasStarred = group.isStarred;
-                    await ref
-                        .read(colabListProvider.notifier)
-                        .toggleStarGroup(group.id);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            wasStarred
-                                ? 'Removed "${group.name}" from starred.'
-                                : 'Starred "${group.name}".',
-                          ),
-                          duration: const Duration(seconds: 2),
-                        ),
-                      );
-                    }
-                  },
-                  borderRadius: BorderRadius.circular(6),
-                  child: Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: group.isStarred
-                          ? const Color(0xFFFEF3C7)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Icon(
-                      group.isStarred
-                          ? Icons.star_rounded
-                          : Icons.star_border_rounded,
-                      color: group.isStarred
-                          ? const Color(0xFFF59E0B)
-                          : (isDark ? Colors.white60 : const Color(0xFF64748B)),
-                      size: 17,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
               PopupMenuButton<String>(
                 icon: Icon(
                   Icons.more_vert_rounded,
@@ -2706,6 +2719,14 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                         ),
                       ),
                     ),
+                    if (group.isStarred) ...[
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.star_rounded,
+                        size: 16,
+                        color: Color(0xFFF59E0B),
+                      ),
+                    ],
                     const SizedBox(width: 4),
                     Tooltip(
                       message: 'Colab Channel Info',
@@ -2742,54 +2763,25 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
               ],
             ),
           ),
-          IconButton(
-            icon: Icon(
-              Icons.print_outlined,
-              size: 20,
-              color: isDark ? Colors.white70 : const Color(0xFF64748B),
-            ),
-            padding: const EdgeInsets.all(4),
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Colab summary ready for print / export.'),
-                  duration: Duration(seconds: 2),
-                ),
-              );
-            },
-            tooltip: 'Print',
-          ),
-          IconButton(
-            icon: Icon(
-              group.isStarred ? Icons.star_rounded : Icons.star_border_rounded,
-              size: 20,
-              color: group.isStarred
-                  ? const Color(0xFFF59E0B)
-                  : (isDark ? Colors.white70 : const Color(0xFF64748B)),
-            ),
-            padding: const EdgeInsets.all(4),
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            tooltip: group.isStarred ? 'Unstar Group' : 'Star Group',
-            onPressed: () async {
-              final wasStarred = group.isStarred;
-              await ref
-                  .read(colabListProvider.notifier)
-                  .toggleStarGroup(group.id);
-              if (context.mounted) {
+          if (!isMobile)
+            IconButton(
+              icon: Icon(
+                Icons.print_outlined,
+                size: 20,
+                color: isDark ? Colors.white70 : const Color(0xFF64748B),
+              ),
+              padding: const EdgeInsets.all(4),
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              onPressed: () {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      wasStarred
-                          ? 'Removed "${group.name}" from starred.'
-                          : 'Starred "${group.name}".',
-                    ),
-                    duration: const Duration(seconds: 2),
+                  const SnackBar(
+                    content: Text('Colab summary ready for print / export.'),
+                    duration: Duration(seconds: 2),
                   ),
                 );
-              }
-            },
-          ),
+              },
+              tooltip: 'Print',
+            ),
           PopupMenuButton<String>(
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
@@ -3066,12 +3058,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                 Expanded(
                   child: Padding(
                     padding: isMobile
-                        ? const EdgeInsets.only(
-                            left: 16.0,
-                            right: 16.0,
-                            top: 16.0,
-                            bottom: 8.0,
-                          )
+                        ? const EdgeInsets.fromLTRB(12.0, 12.0, 12.0, 8.0)
                         : const EdgeInsets.all(16.0),
                     child: TabBarView(
                       children: [
@@ -3154,14 +3141,18 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
           ),
           backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
           insetPadding: const EdgeInsets.symmetric(
-            horizontal: 20,
-            vertical: 24,
+            horizontal: 16,
+            vertical: 20,
           ),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Padding(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(
+            constraints: BoxConstraints(
+              maxWidth: 480,
+              maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+            ),
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.all(20.0),
+                child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -3482,6 +3473,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                   ),
                 ],
               ),
+            ),
             ),
           ),
         );

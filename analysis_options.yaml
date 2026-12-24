@@ -8,6 +8,7 @@ analyzer:
     - macos/**
     - linux/**
     - bnx_account_module/**
+    - bit_tool_and_manage_account_export/**
 include: package:flutter_lints/flutter.yaml
 
 linter:
