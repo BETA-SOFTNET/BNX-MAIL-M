@@ -134,20 +134,21 @@ class _EmailTileState extends ConsumerState<EmailTile> {
     final bool isAllInboxes =
         uiState.activeFolder.toLowerCase() == 'all inboxes';
 
-    final FontWeight textWeight = (isAllInboxes || email.isRead)
+    final bool isDraftItem = email.isDraft || email.memberOfFolders.contains('Draft');
+    final bool isScheduledItem = email.isScheduled || email.memberOfFolders.contains('Scheduled');
+    final bool isSentFolderView = uiState.activeFolder == 'Sent';
+    final bool isSentItem = isSentFolderView || (email.isSent && !email.memberOfFolders.contains('Inbox'));
+    final bool hideReadUnread = isAllInboxes || isSentItem;
+
+    final FontWeight textWeight = (hideReadUnread || email.isRead)
         ? FontWeight.normal
         : FontWeight.bold;
-    final Color textColor = (isAllInboxes || email.isRead)
+    final Color textColor = (hideReadUnread || email.isRead)
         ? (isDark ? BNXColors.darkTextSecondary : BNXColors.lightTextSecondary)
         : (isDark ? Colors.white : BNXColors.lightTextPrimary);
 
     final double screenWidth = MediaQuery.of(context).size.width;
     final bool isMobile = screenWidth < 600;
-
-    final bool isDraftItem = email.isDraft || email.memberOfFolders.contains('Draft');
-    final bool isScheduledItem = email.isScheduled || email.memberOfFolders.contains('Scheduled');
-    final bool isSentFolderView = uiState.activeFolder == 'Sent';
-    final bool isSentItem = isSentFolderView || (email.isSent && !email.memberOfFolders.contains('Inbox'));
 
     final String rawSender = (email.senderName.isNotEmpty &&
             email.senderName != 'Bnx Mail' &&
@@ -380,8 +381,8 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                             const SizedBox(width: 8),
                           ],
 
-                          // Unread Dot (never show for All Inboxes, Drafts, or Scheduled items)
-                          if (!isAllInboxes &&
+                          // Unread Dot (never show for All Inboxes, Sent, Drafts, or Scheduled items)
+                          if (!hideReadUnread &&
                               !email.isRead &&
                               !isDraftItem &&
                               !isScheduledItem) ...[
@@ -545,7 +546,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                 margin: const EdgeInsets.only(right: 8),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: (!isAllInboxes && !email.isRead)
+                  color: (!hideReadUnread && !email.isRead)
                       ? (isDark
                             ? BNXColors.darkPrimary
                             : BNXColors.lightPrimary)
@@ -819,7 +820,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                                                 );
                                           },
                                         ),
-                                        if (!isAllInboxes)
+                                        if (!hideReadUnread)
                                           _buildQuickAction(
                                             icon: email.isRead
                                                 ? Icons.mark_email_unread_outlined

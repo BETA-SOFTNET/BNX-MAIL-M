@@ -58,6 +58,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
   final Set<String> _dispatchingIds = {};
   final Map<String, DateTime> _snoozeGraceKeys = {};
   final Map<String, DateTime> _unsnoozeGraceKeys = {};
+  final Map<String, ({bool isRead, DateTime expiresAt})> _readGraceKeys = {};
   static final Set<String> _knownStaleUids = {};
   Future<void>? _inFlightInitialLoad;
   CancelToken? _folderCancelToken;
@@ -69,6 +70,15 @@ class EmailNotifier extends StateNotifier<EmailState> {
         map.containsKey(MailRepository.cleanUid(e.id));
   }
 
+  bool _effectiveIsRead(EmailModel e, bool serverIsRead) {
+    final now = DateTime.now();
+    _readGraceKeys.removeWhere((_, entry) => !entry.expiresAt.isAfter(now));
+    final grace =
+        _readGraceKeys[e.canonicalKey] ??
+        _readGraceKeys[MailRepository.cleanUid(e.id)];
+    return grace != null ? grace.isRead : serverIsRead;
+  }
+
   void clear() {
     _accountRevision++;
     _pollingTimer?.cancel();
@@ -77,6 +87,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     _inFlightInitialLoad = null;
     _isSyncing = false;
     _pendingFolderMutation = false;
+    _readGraceKeys.clear();
     _knownStaleUids.clear();
     _currentAccountId = 'default';
     state = const EmailState();
@@ -94,6 +105,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     _inFlightInitialLoad = null;
     _isSyncing = false;
     _pendingFolderMutation = false;
+    _readGraceKeys.clear();
     _knownStaleUids.clear();
     if (_currentAccountId.isNotEmpty && _currentAccountId != 'default') {
       _accountCaches[_currentAccountId] = state;
@@ -182,6 +194,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       // so they do not saturate the mobile connection while Inbox & Casbox load.
       const remainingFolders = [
         'Inbox',
+        'Unread',
         'Sent',
         'Draft',
         'Starred',
@@ -422,8 +435,9 @@ class EmailNotifier extends StateNotifier<EmailState> {
               ? existing.date
               : e.date;
 
+          final bool effectiveRead = _effectiveIsRead(e, e.isRead);
           final bool dateChanged = effectiveDate != existing.date;
-          final bool readChanged = e.isRead != existing.isRead;
+          final bool readChanged = effectiveRead != existing.isRead;
           final bool starredChanged =
               (existing.isStarred || e.isStarred) != existing.isStarred;
 
@@ -487,7 +501,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
             merged[key] = existing.copyWith(
               id: uidChanged ? e.id : existing.id,
               isStarred: existing.isStarred || e.isStarred,
-              isRead: e.isRead,
+              isRead: effectiveRead,
               isSnoozed: isNowSnoozed,
               snoozeUntil: isNowSnoozed ? (existing.snoozeUntil ?? e.snoozeUntil) : null,
               isArchive: isNowSnoozed ? existing.isArchive : false,
@@ -550,10 +564,35 @@ class EmailNotifier extends StateNotifier<EmailState> {
 
   // ── Load a specific folder (lazy) ───────────────────────────────────────
 
+  void _reconcileUnreadFolder(
+    Map<String, EmailModel> merged,
+    List<EmailModel> fetched,
+  ) {
+    final fetchedKeys = fetched.map((e) => e.canonicalKey).toSet();
+    for (final entry in merged.entries) {
+      if (!fetchedKeys.contains(entry.key)) {
+        final e = entry.value;
+        final effectiveRead = _effectiveIsRead(e, true);
+        if (!e.isRead && effectiveRead) {
+          final newFolders = Set<String>.from(e.memberOfFolders)
+            ..remove('Unread');
+          merged[entry.key] = e.copyWith(
+            isRead: true,
+            memberOfFolders: newFolders,
+          );
+        }
+      }
+    }
+  }
+
   Future<void> loadFolder(String folder, {bool background = false}) async {
     if (MailRepository.nonMailFolders.contains(folder)) return;
     if (folder == 'Storage') return;
-    if (state.loadedFolders.contains(folder) && !background) return;
+    if (folder != 'Unread' &&
+        state.loadedFolders.contains(folder) &&
+        !background) {
+      return;
+    }
     if (state.isLoading && !background) return;
 
     final revision = _accountRevision;
@@ -595,6 +634,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
         }
       } else if (folder == 'Snoozed') {
         _clearStaleSnoozedEntries(merged, fetched);
+      } else if (folder == 'Unread') {
+        _reconcileUnreadFolder(merged, fetched);
       }
 
       for (final e in fetched) {
@@ -637,7 +678,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
             isSpam: folder == 'Spam' ? true : existing.isSpam,
             date: effectiveDate,
             isDateFallback: e.isDateFallback && existing.isDateFallback,
-            isRead: e.isRead,
+            isRead: _effectiveIsRead(e, e.isRead),
             memberOfFolders: updatedFolders,
           );
         } else {
@@ -715,6 +756,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
         }
       } else if (folder == 'Snoozed') {
         _clearStaleSnoozedEntries(merged, fetched);
+      } else if (folder == 'Unread') {
+        _reconcileUnreadFolder(merged, fetched);
       }
 
       // Add/merge freshly fetched emails
@@ -766,7 +809,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
             isSpam: existing.isSpam || e.isSpam || folder == 'Spam',
             date: effectiveDate,
             isDateFallback: e.isDateFallback && existing.isDateFallback,
-            isRead: e.isRead,
+            isRead: _effectiveIsRead(e, e.isRead),
             memberOfFolders: updatedFolders,
           );
         } else {
@@ -1138,12 +1181,26 @@ class EmailNotifier extends StateNotifier<EmailState> {
     bool? forceValue,
     String? tempToken,
   }) {
+    final cleanTargetId = MailRepository.cleanUid(emailId);
     EmailModel? target;
     try {
-      target = state.emails.firstWhere((e) => e.id == emailId);
+      target = state.emails.firstWhere(
+        (e) =>
+            e.id == emailId ||
+            (cleanTargetId.isNotEmpty &&
+                MailRepository.cleanUid(e.id) == cleanTargetId),
+      );
     } catch (_) {}
 
     final bool newVal = forceValue ?? !(target?.isRead ?? false);
+
+    final graceExp = DateTime.now().add(const Duration(seconds: 15));
+    if (cleanTargetId.isNotEmpty) {
+      _readGraceKeys[cleanTargetId] = (isRead: newVal, expiresAt: graceExp);
+    }
+    if (target != null) {
+      _readGraceKeys[target.canonicalKey] = (isRead: newVal, expiresAt: graceExp);
+    }
 
     final targetFingerprint =
         (target != null &&
@@ -1154,9 +1211,20 @@ class EmailNotifier extends StateNotifier<EmailState> {
     EmailModel? original;
     state = state.copyWith(
       emails: state.emails.map((e) {
-        if (e.id == emailId) {
-          original = e;
-          return e.copyWith(isRead: newVal);
+        final matchesTarget =
+            e.id == emailId ||
+            (cleanTargetId.isNotEmpty &&
+                MailRepository.cleanUid(e.id) == cleanTargetId) ||
+            (target != null && e.canonicalKey == target.canonicalKey);
+        if (matchesTarget) {
+          original ??= e;
+          final updatedFolders = Set<String>.from(e.memberOfFolders);
+          if (newVal) {
+            updatedFolders.remove('Unread');
+          } else {
+            updatedFolders.add('Unread');
+          }
+          return e.copyWith(isRead: newVal, memberOfFolders: updatedFolders);
         }
         if (targetFingerprint != null &&
             (e.isDraft || e.memberOfFolders.contains('Draft'))) {
@@ -1169,10 +1237,20 @@ class EmailNotifier extends StateNotifier<EmailState> {
         return e;
       }).toList(),
     );
+    final callRevision = _accountRevision;
     (newVal
             ? MailRepository.markRead(emailId, folder, tempToken: tempToken)
             : MailRepository.markUnread(emailId, folder, tempToken: tempToken))
+        .then((_) {
+          if (mounted &&
+              callRevision == _accountRevision &&
+              tempToken == null) {
+            unawaited(forceRefreshFolder('Unread'));
+          }
+        })
         .catchError((_) {
+          if (cleanTargetId.isNotEmpty) _readGraceKeys.remove(cleanTargetId);
+          if (target != null) _readGraceKeys.remove(target.canonicalKey);
           if (original != null) {
             _updateLocal(emailId, (_) => original!);
           }

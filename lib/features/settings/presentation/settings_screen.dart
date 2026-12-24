@@ -1784,6 +1784,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       const SizedBox(height: 8),
                       TextField(
                         controller: _recoveryEmailAddressController,
+                        keyboardType: TextInputType.emailAddress,
                         style: TextStyle(
                           fontSize: 14.5,
                           color: isDark
@@ -1791,7 +1792,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               : const Color(0xFF0F172A),
                         ),
                         decoration: InputDecoration(
-                          hintText: 'Not set',
+                          hintText: 'name@bnxmail.com',
                           hintStyle: TextStyle(
                             color: isDark
                                 ? Colors.white38
@@ -1857,7 +1858,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       const SizedBox(height: 8),
                       TextField(
                         controller: _recoveryPhoneNumberController,
-                        keyboardType: TextInputType.phone,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(10),
+                        ],
                         style: TextStyle(
                           fontSize: 14.5,
                           color: isDark
@@ -1865,7 +1870,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               : const Color(0xFF0F172A),
                         ),
                         decoration: InputDecoration(
-                          hintText: 'Not set',
+                          hintText: '10-digit phone number',
                           hintStyle: TextStyle(
                             color: isDark
                                 ? Colors.white38
@@ -2789,8 +2794,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     String rawEmail,
     String rawPhone,
   ) async {
-    final recEmail = rawEmail.trim();
+    final recEmail = rawEmail.trim().toLowerCase();
     final recPhone = rawPhone.trim();
+    if (recEmail.isEmpty && recPhone.isEmpty) {
+      if (mounted) {
+        _showSnackBar(
+          'Please enter a recovery email or 10-digit phone number.',
+        );
+      }
+      return;
+    }
+    if (recEmail.isNotEmpty &&
+        !RegExp(r'^[^@\s]+@bnxmail\.com$').hasMatch(recEmail)) {
+      if (mounted) {
+        _showSnackBar('Recovery email must end with @bnxmail.com.');
+      }
+      return;
+    }
+    if (recPhone.isNotEmpty && !RegExp(r'^\d{10}$').hasMatch(recPhone)) {
+      if (mounted) {
+        _showSnackBar('Recovery phone number must be exactly 10 digits.');
+      }
+      return;
+    }
     try {
       await UserRepository.updateRecovery(recEmail, recPhone);
       _recoveryEmailController.text = recEmail;
@@ -5704,18 +5730,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     Expanded(
                       child: _buildModernLabeledInput(
                         label: 'Recovery Email Address',
-                        hint: 'backup@example.com',
+                        hint: 'backup@bnxmail.com',
                         controller: _recoveryEmailController,
                         isDark: isDark,
+                        keyboardType: TextInputType.emailAddress,
                       ),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: _buildModernLabeledInput(
                         label: 'Recovery Phone Number (10 Digits)',
-                        hint: '+1234567890',
+                        hint: '10-digit phone number',
                         controller: _backupPhoneController,
                         isDark: isDark,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(10),
+                        ],
                       ),
                     ),
                   ],
@@ -5725,16 +5757,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   children: [
                     _buildModernLabeledInput(
                       label: 'Recovery Email Address',
-                      hint: 'backup@example.com',
+                      hint: 'backup@bnxmail.com',
                       controller: _recoveryEmailController,
                       isDark: isDark,
+                      keyboardType: TextInputType.emailAddress,
                     ),
                     const SizedBox(height: 14),
                     _buildModernLabeledInput(
                       label: 'Recovery Phone Number (10 Digits)',
-                      hint: '+1234567890',
+                      hint: '10-digit phone number',
                       controller: _backupPhoneController,
                       isDark: isDark,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(10),
+                      ],
                     ),
                   ],
                 );
@@ -7319,6 +7357,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required TextEditingController controller,
     required bool isDark,
     bool isPassword = false,
+    TextInputType? keyboardType,
+    List<TextInputFormatter>? inputFormatters,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -7337,6 +7377,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           controller: controller,
           isDark: isDark,
           isPassword: isPassword,
+          keyboardType: keyboardType,
+          inputFormatters: inputFormatters,
         ),
       ],
     );
@@ -7347,6 +7389,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required TextEditingController controller,
     required bool isDark,
     bool isPassword = false,
+    TextInputType? keyboardType,
+    List<TextInputFormatter>? inputFormatters,
   }) {
     return Container(
       height: 48,
@@ -7363,6 +7407,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: TextField(
         controller: controller,
         obscureText: isPassword,
+        keyboardType: keyboardType,
+        inputFormatters: inputFormatters,
         style: TextStyle(
           fontSize: 13.5,
           color: isDark ? Colors.white : const Color(0xFF1E293B),

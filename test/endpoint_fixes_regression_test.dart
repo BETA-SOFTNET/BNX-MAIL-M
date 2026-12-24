@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_bnx_mail/data/email_provider.dart';
 import 'package:flutter_bnx_mail/data/repositories/mail_repository.dart';
 
 /// Verifies that the corrected mail endpoints use the documented paths,
@@ -71,6 +73,56 @@ void main() {
     expect(recorded[0].method, 'DELETE');
     expect(recorded[0].uri.path, '/api/mail/empty-trash');
   });
+
+  test('end-to-end: fetch Unread -> open mail -> POST /api/mail/read/{uid} -> refresh Unread removes it', () async {
+    bool serverMarkedRead = false;
+    final e2eRecorded = <({String method, Uri uri})>[];
+
+    await HttpOverrides.runZoned(
+      () async {
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+        final notifier = container.read(emailProvider.notifier);
+
+        await notifier.forceRefreshFolder('Unread');
+        expect(container.read(emailProvider).emails.length, 1);
+        expect(container.read(emailProvider).emails.first.id, '1');
+        expect(container.read(emailProvider).emails.first.isRead, isFalse);
+
+        notifier.toggleRead('1', 'Inbox', forceValue: true);
+        expect(container.read(emailProvider).emails.first.isRead, isTrue);
+        expect(
+          container.read(emailProvider).emails.first.memberOfFolders.contains('Unread'),
+          isFalse,
+        );
+
+        // Allow async POST /api/mail/read/1 and follow-up GET /api/mail/unread to complete.
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+
+        expect(serverMarkedRead, isTrue);
+        expect(
+          e2eRecorded.any(
+            (r) => r.method == 'POST' && r.uri.path == '/api/mail/read/1',
+          ),
+          isTrue,
+        );
+        expect(
+          e2eRecorded.where(
+            (r) => r.method == 'GET' && r.uri.path == '/api/mail/unread',
+          ).length,
+          greaterThanOrEqualTo(2),
+        );
+        expect(container.read(emailProvider).emails.first.isRead, isTrue);
+      },
+      createHttpClient: (_) => _StatefulUnreadHttpClient(
+        e2eRecorded,
+        onRead: (uid) {
+          if (uid == '1') serverMarkedRead = true;
+        },
+        isServerRead: () => serverMarkedRead,
+      ),
+    );
+  });
 }
 
 class _RecordingHttpClient implements HttpClient {
@@ -82,6 +134,64 @@ class _RecordingHttpClient implements HttpClient {
     recorded.add((method: method, uri: url));
     return _FakeHttpClientRequest();
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _StatefulUnreadHttpClient implements HttpClient {
+  final List<({String method, Uri uri})> recorded;
+  final void Function(String uid) onRead;
+  final bool Function() isServerRead;
+
+  _StatefulUnreadHttpClient(
+    this.recorded, {
+    required this.onRead,
+    required this.isServerRead,
+  });
+
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) async {
+    recorded.add((method: method, uri: url));
+    if (method == 'POST' && url.path.startsWith('/api/mail/read/')) {
+      final uid = url.path.split('/').last;
+      onRead(uid);
+      return _CustomHttpClientRequest(
+        '{"success":true,"message":"Email marked as read","data":null}',
+      );
+    }
+    if (method == 'GET' && url.path == '/api/mail/unread') {
+      final emailsJson = isServerRead()
+          ? '[]'
+          : '[{"uid":"1","messageId":"3b6427cd-373c-4e45-901a-e1737eb5689b@mail.bnxmail.com","from":"test@bnxmail.com","to":"ramkrish025@bnxmail.com","subject":"INDIA","body":"FACE OF ARMY","htmlBody":"<p>FACE OF ARMY</p>","receivedDate":"2026-12-18T09:35:15.000+00:00","folderName":"INBOX","read":false,"isRead":false}]';
+      final count = isServerRead() ? 0 : 1;
+      return _CustomHttpClientRequest(
+        '{"success":true,"message":"Unread emails fetched successfully","data":{"email":"ramkrish025@bnxmail.com","totalCount":$count,"unreadCount":$count,"emails":$emailsJson}}',
+      );
+    }
+    return _FakeHttpClientRequest();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _CustomHttpClientRequest implements HttpClientRequest {
+  final String responseBody;
+  _CustomHttpClientRequest(this.responseBody);
+
+  @override
+  final HttpHeaders headers = _FakeHttpHeaders();
+
+  @override
+  void add(List<int> data) {}
+
+  @override
+  Future<void> addStream(Stream<List<int>> stream) async {}
+
+  @override
+  Future<HttpClientResponse> close() async =>
+      _FakeHttpClientResponse(responseBody);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
@@ -114,7 +224,9 @@ class _FakeHttpHeaders implements HttpHeaders {
 
 class _FakeHttpClientResponse extends Stream<List<int>>
     implements HttpClientResponse {
-  final _bytes = utf8.encode('{"success":true}');
+  final List<int> _bytes;
+  _FakeHttpClientResponse([String body = '{"success":true}'])
+      : _bytes = utf8.encode(body);
 
   @override
   int get statusCode => 200;

@@ -137,6 +137,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     _tabController = TabController(length: _tabs.length, vsync: this);
     _tabController.addListener(() {
       if (mounted && !_tabController.indexIsChanging) {
+        if (_tabController.index == 1) {
+          ref.read(emailProvider.notifier).forceRefreshFolder('Unread');
+        }
         setState(() {});
       }
     });
@@ -173,7 +176,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     if (EmailModel.categoryName(folder) != null) {
       return notifier.fetchCategory(folder);
     }
-    return refresh
+    return (refresh || folder == 'Unread')
         ? notifier.forceRefreshFolder(folder)
         : notifier.loadFolder(folder);
   }
@@ -181,7 +184,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
   bool _isIncomingOrSelf(EmailModel e, AccountModel activeAccount) {
     // Assert folder provenance before any inbox/unread classification: the
     // merged cache also holds Sent/Draft rows which must never render here.
-    if (!e.memberOfFolders.contains('Inbox')) return false;
+    if (!e.memberOfFolders.contains('Inbox') &&
+        !e.memberOfFolders.contains('Unread')) {
+      return false;
+    }
     final userEmail = activeAccount.email.trim().toLowerCase();
     if (userEmail.isEmpty) return true;
     final senderEmail = e.senderEmail.trim().toLowerCase();
@@ -457,7 +463,12 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           return e.recipient.trim().toLowerCase().contains(targetTo);
         }).toList();
       }
-      if (effectiveFolder.toLowerCase() != 'all inboxes') {
+      final bool isSentFilterView =
+          effectiveFolder.toLowerCase() == 'sent' ||
+          (!isDesktopOS &&
+              (effectiveFolder == 'Inbox' || effectiveFolder == 'Primary') &&
+              currentTabIndex == 2);
+      if (effectiveFolder.toLowerCase() != 'all inboxes' && !isSentFilterView) {
         if (_allMailReadStatus == 'unread') {
           filtered = filtered.where((e) => !e.isRead).toList();
         } else if (_allMailReadStatus == 'read') {
@@ -1117,7 +1128,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     final bool isArchiveSection = effectiveFolder == 'Archive';
     final bool isTrashSection = effectiveFolder == 'Trash';
     final bool isAllInboxesSection =
-        effectiveFolder.toLowerCase() == 'all inboxes';
+        effectiveFolder.toLowerCase() == 'all inboxes' ||
+        effectiveFolder.toLowerCase() == 'sent';
 
     final selectedEmails = visibleEmails
         .where((e) => selectedIds.contains(e.id))
@@ -2027,8 +2039,16 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
               (e) =>
                   !e.isRead &&
                   !e.isSnoozed &&
-                  !e.memberOfFolders.contains('Snoozed') &&
+                  !e.isDraft &&
+                  !e.isScheduled &&
+                  !e.isArchive &&
+                  !e.isSpam &&
                   !e.isTrash &&
+                  !e.memberOfFolders.contains('Snoozed') &&
+                  !e.memberOfFolders.contains('Draft') &&
+                  !e.memberOfFolders.contains('Scheduled') &&
+                  !e.memberOfFolders.contains('Archive') &&
+                  !e.memberOfFolders.contains('Spam') &&
                   !e.memberOfFolders.contains('Trash'),
             )
             .toList();
@@ -2741,7 +2761,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                 },
               ),
               if (ref.read(appUiProvider).activeFolder.toLowerCase() !=
-                  'all inboxes') ...[
+                      'all inboxes' &&
+                  ref.read(appUiProvider).activeFolder.toLowerCase() !=
+                      'sent') ...[
                 const SizedBox(height: 12),
                 Text(
                   'MESSAGE STATUS',

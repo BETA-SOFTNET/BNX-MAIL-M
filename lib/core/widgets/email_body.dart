@@ -331,18 +331,20 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
         ? listFolder
         : email.memberOfFolders.where(mailboxFolders.contains).firstOrNull ??
               (email.isSent ? 'Sent' : 'Inbox');
+    final bool isSentView =
+        (navigation?.folder ?? uiState.activeFolder).toLowerCase() == 'sent' ||
+        folder == 'Sent';
     final canManage =
         email.id != 'error' &&
         !fromAllInboxes &&
         !isAllInboxesMessage &&
         (ownerEmail.isEmpty || ownerEmail == accountEmail);
 
-    if (!_openedFromList && canManage) {
+    if (!_openedFromList && canManage && !isSentView) {
       _openedFromList = true;
       if (!email.isRead) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted &&
-              ref.read(activeAccountProvider).id == activeAccount.id) {
+          if (mounted) {
             ref
                 .read(emailProvider.notifier)
                 .toggleRead(email.id, folder, forceValue: true);
@@ -637,7 +639,7 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                           : 'Could not archive the message.',
                     ),
                   )),
-                  actionButton(readAction),
+                  if (!isSentView) actionButton(readAction),
                 ],
                 if (isTrash || !isMobile) actionButton(deleteAction),
                 const Spacer(),
