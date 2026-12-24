@@ -181,6 +181,62 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         : notifier.loadFolder(folder);
   }
 
+  Future<void> _openDraftInCompose(
+    EmailModel email,
+    bool isDesktopOS,
+  ) async {
+    if (!email.isRead) {
+      ref.read(emailProvider.notifier).toggleRead(
+        email.id,
+        'Draft',
+        forceValue: true,
+      );
+    }
+    var resolved = email;
+    if (!resolved.id.startsWith('local_') &&
+        resolved.body.trim().isEmpty &&
+        resolved.htmlBody.trim().isEmpty) {
+      await ref
+          .read(emailProvider.notifier)
+          .fetchFullEmailDetails(resolved.id, 'Draft');
+      if (!mounted) return;
+      for (final e in ref.read(emailProvider).emails) {
+        if (e.id == resolved.id || e.canonicalKey == resolved.canonicalKey) {
+          resolved = e;
+          break;
+        }
+      }
+    }
+
+    final cleanTo = resolved.recipient.trim() == '(No Recipient)'
+        ? ''
+        : resolved.recipient.trim();
+    final cleanCc = resolved.cc.trim();
+    final cleanBcc = resolved.bcc.trim();
+    final cleanSubject = resolved.subject.trim() == '(No Subject)'
+        ? ''
+        : resolved.subject.trim();
+    final cleanBody = resolved.htmlBody.isNotEmpty
+        ? resolved.htmlBody
+        : (resolved.body.trim() == '(No Content)' ? '' : resolved.body);
+
+    ref.read(appUiProvider.notifier).clearComposeDraft();
+    ref.read(appUiProvider.notifier).updateComposeDraft(
+      to: cleanTo,
+      cc: cleanCc,
+      bcc: cleanBcc,
+      subject: cleanSubject,
+      body: cleanBody,
+      draftId: resolved.id,
+    );
+
+    if (isDesktopOS) {
+      ref.read(appUiProvider.notifier).setComposeStatus(ComposeStatus.normal);
+    } else {
+      context.push('/compose');
+    }
+  }
+
   bool _isIncomingOrSelf(EmailModel e, AccountModel activeAccount) {
     // Assert folder provenance before any inbox/unread classification: the
     // merged cache also holds Sent/Draft rows which must never render here.
@@ -772,16 +828,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                                 } else if (email.isDraft ||
                                     email.memberOfFolders.contains('Draft') ||
                                     effectiveFolder == 'Draft') {
-                                  if (!email.isRead) {
-                                    ref
-                                        .read(emailProvider.notifier)
-                                        .toggleRead(
-                                          email.id,
-                                          'Draft',
-                                          forceValue: true,
-                                        );
-                                  }
-                                  context.push('/draft/${email.id}');
+                                  _openDraftInCompose(email, isDesktopOS);
                                 } else {
                                   openEmailDetails(email);
                                 }
@@ -937,16 +984,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                                               'Draft',
                                             ) ||
                                             effectiveFolder == 'Draft') {
-                                          if (!email.isRead) {
-                                            ref
-                                                .read(emailProvider.notifier)
-                                                .toggleRead(
-                                                  email.id,
-                                                  'Draft',
-                                                  forceValue: true,
-                                                );
-                                          }
-                                          context.push('/draft/${email.id}');
+                                          _openDraftInCompose(
+                                            email,
+                                            isDesktopOS,
+                                          );
                                         } else {
                                           openEmailDetails(email);
                                         }
@@ -1027,9 +1068,11 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       child: finalBody,
     );
     if (!hasWallpaper) return container;
-    return BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-      child: container,
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: container,
+      ),
     );
   }
 
@@ -1887,10 +1930,19 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                     color: Color(0xFF195BAC),
                   ),
                   const SizedBox(width: 8),
+                ] else if (effectiveFolder == 'Draft') ...[
+                  const Icon(
+                    Icons.drafts_outlined,
+                    size: 18,
+                    color: Color(0xFF195BAC),
+                  ),
+                  const SizedBox(width: 8),
                 ],
                 Flexible(
                   child: Text(
-                    sectionTitle,
+                    effectiveFolder == 'Draft' && sectionTitle == 'Draft'
+                        ? 'Drafts'
+                        : sectionTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

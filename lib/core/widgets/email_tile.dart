@@ -163,9 +163,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
             ? 'Scheduled: $displayRecipient'
             : 'Scheduled Mail')
         : isDraftItem
-            ? (displayRecipient.isNotEmpty
-                ? 'Draft: $displayRecipient'
-                : 'Draft')
+            ? 'Draft'
             : isSentItem
                 ? (displayRecipient.isNotEmpty ? 'To: $displayRecipient' : displaySender)
                 : displaySender;
@@ -256,8 +254,15 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                               tileSenderName,
                               style: TextStyle(
                                 fontSize: 14,
-                                fontWeight: textWeight,
-                                color: textColor,
+                                fontWeight: isDraftItem
+                                    ? FontWeight.w600
+                                    : textWeight,
+                                fontStyle: isDraftItem
+                                    ? FontStyle.italic
+                                    : FontStyle.normal,
+                                color: isDraftItem
+                                    ? const Color(0xFFDC2626)
+                                    : textColor,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -1188,8 +1193,11 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                   tileSenderName,
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: textWeight,
-                    color: textColor,
+                    fontWeight: isDraftItem ? FontWeight.w600 : textWeight,
+                    fontStyle: isDraftItem
+                        ? FontStyle.italic
+                        : FontStyle.normal,
+                    color: isDraftItem ? const Color(0xFFDC2626) : textColor,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

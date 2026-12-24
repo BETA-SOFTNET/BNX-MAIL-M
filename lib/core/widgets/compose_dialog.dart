@@ -486,6 +486,176 @@ class RichTextEditingController extends TextEditingController {
     closeBlock();
     return buf.toString();
   }
+
+  /// Parses simple HTML (such as output from [toHtml]) back into plain [text]
+  /// and [FmtRange] formatting spans without exposing raw HTML tags.
+  void loadFromHtml(String html) {
+    formats.clear();
+    activeTypingFormats.clear();
+    activeTextSize = 'Normal';
+
+    if (html.isEmpty) {
+      value = TextEditingValue.empty;
+      return;
+    }
+
+    if (!html.contains('<')) {
+      value = TextEditingValue(
+        text: html,
+        selection: TextSelection.collapsed(offset: html.length),
+      );
+      return;
+    }
+
+    final buf = StringBuffer();
+    final activeCounts = <String, int>{};
+    final tagStack = <String?>[];
+
+    void pushFmt(String? type) {
+      tagStack.add(type);
+      if (type != null) {
+        activeCounts[type] = (activeCounts[type] ?? 0) + 1;
+      }
+    }
+
+    void popFmt(String? type) {
+      if (type == null) {
+        if (tagStack.isNotEmpty) {
+          final popped = tagStack.removeLast();
+          if (popped != null) {
+            final c = (activeCounts[popped] ?? 1) - 1;
+            if (c <= 0) {
+              activeCounts.remove(popped);
+            } else {
+              activeCounts[popped] = c;
+            }
+          }
+        }
+        return;
+      }
+      final c = (activeCounts[type] ?? 0) - 1;
+      if (c <= 0) {
+        activeCounts.remove(type);
+      } else {
+        activeCounts[type] = c;
+      }
+      final idx = tagStack.lastIndexOf(type);
+      if (idx != -1) {
+        tagStack.removeAt(idx);
+      }
+    }
+
+    void appendText(String raw) {
+      if (raw.isEmpty) return;
+      final decoded = raw
+          .replaceAll('&nbsp;', ' ')
+          .replaceAll('&amp;', '&')
+          .replaceAll('&lt;', '<')
+          .replaceAll('&gt;', '>')
+          .replaceAll('&quot;', '"')
+          .replaceAll('&#39;', "'");
+      if (decoded.isEmpty) return;
+      final start = buf.length;
+      buf.write(decoded);
+      final end = buf.length;
+      for (final entry in activeCounts.entries) {
+        if (entry.value > 0) {
+          formats.add(FmtRange(start, end, entry.key));
+        }
+      }
+    }
+
+    void appendNewline() {
+      final s = buf.toString();
+      if (s.isNotEmpty && !s.endsWith('\n')) {
+        buf.write('\n');
+      }
+    }
+
+    final tagRegex = RegExp(r'<[^>]+>');
+    int cursor = 0;
+    for (final match in tagRegex.allMatches(html)) {
+      if (match.start > cursor) {
+        appendText(html.substring(cursor, match.start));
+      }
+      cursor = match.end;
+      final tag = match.group(0)!;
+      final lower = tag.toLowerCase();
+
+      if (lower.startsWith('<br')) {
+        buf.write('\n');
+      } else if (lower.startsWith('</p') ||
+          lower.startsWith('</div') ||
+          lower.startsWith('</li') ||
+          lower.startsWith('</blockquote')) {
+        if (lower.startsWith('</blockquote')) {
+          popFmt('quote');
+        }
+        appendNewline();
+      } else if (lower.startsWith('<li')) {
+        appendNewline();
+        appendText('• ');
+      } else if (lower == '<b>' ||
+          lower.startsWith('<b ') ||
+          lower == '<strong>' ||
+          lower.startsWith('<strong ')) {
+        pushFmt('bold');
+      } else if (lower == '</b>' || lower == '</strong>') {
+        popFmt('bold');
+      } else if (lower == '<i>' ||
+          lower.startsWith('<i ') ||
+          lower == '<em>' ||
+          lower.startsWith('<em ')) {
+        pushFmt('italic');
+      } else if (lower == '</i>' || lower == '</em>') {
+        popFmt('italic');
+      } else if (lower == '<u>' || lower.startsWith('<u ')) {
+        pushFmt('underline');
+      } else if (lower == '</u>') {
+        popFmt('underline');
+      } else if (lower == '<s>' ||
+          lower.startsWith('<s ') ||
+          lower == '<del>' ||
+          lower.startsWith('<del ') ||
+          lower == '<strike>' ||
+          lower.startsWith('<strike ')) {
+        pushFmt('strike');
+      } else if (lower == '</s>' || lower == '</del>' || lower == '</strike>') {
+        popFmt('strike');
+      } else if (lower.startsWith('<blockquote')) {
+        pushFmt('quote');
+      } else if (lower.startsWith('<span')) {
+        if (lower.contains('12px')) {
+          pushFmt('size_small');
+        } else if (lower.contains('18px')) {
+          pushFmt('size_big');
+        } else {
+          pushFmt(null);
+        }
+      } else if (lower == '</span>') {
+        popFmt(null);
+      }
+    }
+    if (cursor < html.length) {
+      appendText(html.substring(cursor));
+    }
+
+    var plain = buf.toString();
+    while (plain.endsWith('\n')) {
+      plain = plain.substring(0, plain.length - 1);
+    }
+    formats.removeWhere((f) {
+      f.start = f.start.clamp(0, plain.length);
+      f.end = f.end.clamp(0, plain.length);
+      return f.start >= f.end;
+    });
+    _normalizeFormats();
+
+    value = TextEditingValue(
+      text: plain,
+      selection: TextSelection.collapsed(offset: plain.length),
+    );
+  }
 }
 
 class _Fmt {
@@ -578,6 +748,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   /// operate on the previously-highlighted text.
   TextSelection? _savedSelection;
   String _lastExternalBody = '';
+  String _lastLoadedDraftId = '';
   bool _lastQuoteActive = false;
 
   void _trackSelection() {
@@ -843,6 +1014,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         _subCtrl.text = s.composeSubject;
         _bodyCtrl.loadFromTextOrHtml(s.composeBody);
         _lastExternalBody = s.composeBody;
+        _lastLoadedDraftId = s.composeDraftId;
         if (s.composeStatus != ComposeStatus.closed ||
             widget.fullScreen) {
           _loadDefaultSignature();
@@ -1035,23 +1207,20 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     }
 
     final draftId = ref.read(appUiProvider).composeDraftId;
+    final emailNotifier = ref.read(emailProvider.notifier);
     _dismiss(msg: 'Sending message...');
     try {
-      await ref
-          .read(emailProvider.notifier)
-          .composeEmail(
-            to: toText,
-            cc: ccText.isNotEmpty ? ccText : null,
-            bcc: bccText.isNotEmpty ? bccText : null,
-            subject: subText,
-            body: body,
-            isHtml: hasFormatting,
-            attachments: attachmentsToSend,
-          );
-      if (draftId.isNotEmpty && mounted) {
-        ref
-            .read(emailProvider.notifier)
-            .permanentlyDeleteEmail(draftId, folder: 'Draft');
+      await emailNotifier.composeEmail(
+        to: toText,
+        cc: ccText.isNotEmpty ? ccText : null,
+        bcc: bccText.isNotEmpty ? bccText : null,
+        subject: subText,
+        body: body,
+        isHtml: hasFormatting,
+        attachments: attachmentsToSend,
+      );
+      if (draftId.isNotEmpty) {
+        await emailNotifier.permanentlyDeleteEmail(draftId, folder: 'Draft');
       }
       _snack('Message sent ✓');
     } catch (e) {
@@ -1083,6 +1252,25 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (isComposeRoute || status != ComposeStatus.closed) {
+        if (ui.composeDraftId.isNotEmpty &&
+            ui.composeDraftId != _lastLoadedDraftId) {
+          _lastLoadedDraftId = ui.composeDraftId;
+          _toChips.clear();
+          _ccChips.clear();
+          _bccChips.clear();
+          _toCtrl.clear();
+          _ccCtrl.clear();
+          _bccCtrl.clear();
+          _hydrateRecipientField(ui.composeTo, _toChips, _toCtrl);
+          _hydrateRecipientField(ui.composeCc, _ccChips, _ccCtrl);
+          _hydrateRecipientField(ui.composeBcc, _bccChips, _bccCtrl);
+          _showCcBcc = ui.composeCc.isNotEmpty || ui.composeBcc.isNotEmpty;
+          _subCtrl.text = ui.composeSubject;
+          _bodyCtrl.loadFromTextOrHtml(ui.composeBody);
+          _lastExternalBody = ui.composeBody;
+          setState(() {});
+          return;
+        }
         if (_subCtrl.text != ui.composeSubject) {
           _subCtrl.text = ui.composeSubject;
         }
@@ -1444,6 +1632,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     await ref
         .read(emailProvider.notifier)
         .composeEmail(
+          draftUid: oldDraftId.isNotEmpty ? oldDraftId : null,
           to: _toValue,
           cc: _ccValue.isNotEmpty ? _ccValue : null,
           bcc: _bccValue.isNotEmpty ? _bccValue : null,
@@ -1455,11 +1644,6 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
           isDraft: true,
           attachments: List.from(_emailFiles),
         );
-    if (oldDraftId.isNotEmpty) {
-      ref
-          .read(emailProvider.notifier)
-          .permanentlyDeleteEmail(oldDraftId, folder: 'Draft');
-    }
     _dismiss(msg: successMsg);
     return true;
   }

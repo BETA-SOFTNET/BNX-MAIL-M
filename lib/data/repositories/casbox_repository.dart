@@ -31,7 +31,7 @@ class CasboxRepository {
         'connections',
         'aliases',
         'blockedContacts',
-        'blockedUsers'
+        'blockedUsers',
       ];
       for (final key in listKeys) {
         if (json.containsKey(key)) {
@@ -54,7 +54,10 @@ class CasboxRepository {
     return null;
   }
 
-  static List<CasboxMessage> _parseMessagesFromResponse(dynamic res, [String? currentUserEmail]) {
+  static List<CasboxMessage> _parseMessagesFromResponse(
+    dynamic res, [
+    String? currentUserEmail,
+  ]) {
     final rawList = _extractList(res);
     if (rawList == null) return [];
     return _parseMessages(rawList, currentUserEmail);
@@ -68,42 +71,49 @@ class CasboxRepository {
     for (final item in rawList) {
       if (item is Map) {
         final itemMap = Map<String, dynamic>.from(item);
-        final innerMessages = itemMap['messages'] ??
+        final innerMessages =
+            itemMap['messages'] ??
             itemMap['threadMessages'] ??
             itemMap['chatMessages'];
         if (innerMessages is List && innerMessages.isNotEmpty) {
-          final contactEmail = itemMap['contactEmail']?.toString() ??
+          final contactEmail =
+              itemMap['contactEmail']?.toString() ??
               itemMap['sender']?.toString() ??
               itemMap['email']?.toString() ??
               itemMap['senderEmail']?.toString() ??
               '';
           final status = itemMap['status']?.toString() ?? 'SENT';
-          final threadId = itemMap['id']?.toString() ??
+          final threadId =
+              itemMap['id']?.toString() ??
               itemMap['threadId']?.toString() ??
               '';
 
           for (final msg in innerMessages) {
             if (msg is Map) {
               final msgMap = Map<String, dynamic>.from(msg);
-              result.add(CasboxMessage.fromJson({
-                ...msgMap,
-                if (!msgMap.containsKey('contactEmail') &&
-                    contactEmail.isNotEmpty)
-                  'contactEmail': contactEmail,
-                if (!msgMap.containsKey('status')) 'status': status,
-                if (!msgMap.containsKey('threadId') && threadId.isNotEmpty)
-                  'threadId': threadId,
-                if (currentUserEmail != null && currentUserEmail.isNotEmpty)
-                  'currentUserEmail': currentUserEmail,
-              }, currentUserEmail));
+              result.add(
+                CasboxMessage.fromJson({
+                  ...msgMap,
+                  if (!msgMap.containsKey('contactEmail') &&
+                      contactEmail.isNotEmpty)
+                    'contactEmail': contactEmail,
+                  if (!msgMap.containsKey('status')) 'status': status,
+                  if (!msgMap.containsKey('threadId') && threadId.isNotEmpty)
+                    'threadId': threadId,
+                  if (currentUserEmail != null && currentUserEmail.isNotEmpty)
+                    'currentUserEmail': currentUserEmail,
+                }, currentUserEmail),
+              );
             }
           }
         } else {
-          result.add(CasboxMessage.fromJson({
-            ...itemMap,
-            if (currentUserEmail != null && currentUserEmail.isNotEmpty)
-              'currentUserEmail': currentUserEmail,
-          }, currentUserEmail));
+          result.add(
+            CasboxMessage.fromJson({
+              ...itemMap,
+              if (currentUserEmail != null && currentUserEmail.isNotEmpty)
+                'currentUserEmail': currentUserEmail,
+            }, currentUserEmail),
+          );
         }
       }
     }
@@ -134,11 +144,7 @@ class CasboxRepository {
     if (rawList != null && rawList.isNotEmpty && curEmail.isNotEmpty) {
       // Background write so the next cold start can show Casbox instantly.
       unawaited(
-        LocalCacheService.instance.writeRawFolder(
-          curEmail,
-          'Casbox',
-          rawList,
-        ),
+        LocalCacheService.instance.writeRawFolder(curEmail, 'Casbox', rawList),
       );
     }
     if (rawList == null) return [];
@@ -168,7 +174,10 @@ class CasboxRepository {
 
   /// API 2: Fetch Conversation Thread: GET /api/casbox/thread/{contactEmail}
   /// Retrieves historical messages between user and counterpart sorted timestamp ASC.
-  static Future<List<CasboxMessage>> fetchThread(String contactEmail, [String? userEmail]) async {
+  static Future<List<CasboxMessage>> fetchThread(
+    String contactEmail, [
+    String? userEmail,
+  ]) async {
     final cleanContact = contactEmail.trim();
     if (cleanContact.isEmpty) return [];
 
@@ -193,15 +202,21 @@ class CasboxRepository {
     final body = <String, dynamic>{
       'receiverEmail': cleanRecipient,
       'body': message,
-      if (subject != null && subject.trim().isNotEmpty) 'subject': subject.trim(),
+      if (subject != null && subject.trim().isNotEmpty)
+        'subject': subject.trim(),
     };
 
     if (attachments.isNotEmpty) {
-      final attachList = attachments.map((a) => {
-            'fileName': a.fileName,
-            'fileSize': a.fileSize,
-            if (a.filePath != null && a.filePath!.isNotEmpty) 'url': a.filePath,
-          }).toList();
+      final attachList = attachments
+          .map(
+            (a) => {
+              'fileName': a.fileName,
+              'fileSize': a.fileSize,
+              if (a.filePath != null && a.filePath!.isNotEmpty)
+                'url': a.filePath,
+            },
+          )
+          .toList();
       body['attachmentsJson'] = jsonEncode(attachList);
     }
 
@@ -217,7 +232,9 @@ class CasboxRepository {
   /// API 4: Batch Archive / Unarchive Messages: PATCH /api/casbox/archive
   /// Body: {"messageIds":[1040,1041],"archived":true}
   static Future<void> batchArchiveMessages(
-      List<dynamic> messageIds, bool archived) async {
+    List<dynamic> messageIds,
+    bool archived,
+  ) async {
     if (messageIds.isEmpty) return;
     final validIds = messageIds
         .map((id) => int.tryParse(id.toString()))
@@ -227,10 +244,7 @@ class CasboxRepository {
 
     await ApiClient.patch(
       '/api/casbox/archive',
-      body: {
-        'messageIds': validIds,
-        'archived': archived,
-      },
+      body: {'messageIds': validIds, 'archived': archived},
     );
   }
 
@@ -238,7 +252,9 @@ class CasboxRepository {
   static Future<void> archiveMessage(dynamic messageId, bool archived) async {
     final parsedId = int.tryParse(messageId.toString());
     if (parsedId == null) {
-      print('[CASBOX REPO WARNING] archiveMessage: non-numeric id "$messageId", skipping');
+      print(
+        '[CASBOX REPO WARNING] archiveMessage: non-numeric id "$messageId", skipping',
+      );
       return;
     }
 
@@ -257,7 +273,9 @@ class CasboxRepository {
 
   /// API 6 (Batch): Update multiple message status
   static Future<void> updateStatusBatch(
-      List<dynamic> messageIds, String status) async {
+    List<dynamic> messageIds,
+    String status,
+  ) async {
     if (messageIds.isEmpty) return;
     final intIds = messageIds
         .map((id) => int.tryParse(id.toString()))
@@ -267,21 +285,20 @@ class CasboxRepository {
 
     final targetStatus =
         (status.toUpperCase() == 'READ' || status.toUpperCase() == 'SEEN')
-            ? 'SEEN'
-            : status.toUpperCase();
+        ? 'SEEN'
+        : status.toUpperCase();
 
     await ApiClient.patch(
       '/api/casbox/status',
-      body: {
-        'messageIds': intIds,
-        'status': targetStatus,
-      },
+      body: {'messageIds': intIds, 'status': targetStatus},
     );
   }
 
   /// Backward-compatible alias.
   static Future<void> updateMessagesStatus(
-      List<dynamic> messageIds, String status) async {
+    List<dynamic> messageIds,
+    String status,
+  ) async {
     await updateStatusBatch(messageIds, status);
   }
 
@@ -305,10 +322,7 @@ class CasboxRepository {
   /// API 8: Edit Sent Message: PATCH /api/casbox/{id}
   /// Body: {"body":"New content"}
   static Future<void> editMessage(dynamic messageId, String newBody) async {
-    await ApiClient.patch(
-      '/api/casbox/$messageId',
-      body: {'body': newBody},
-    );
+    await ApiClient.patch('/api/casbox/$messageId', body: {'body': newBody});
   }
 
   /// API 11: Delete Conversation: DELETE /api/casbox/conversation/{contactEmail}
@@ -346,10 +360,14 @@ class CasboxRepository {
   /// API 14: Update Connection Status: PATCH /api/connections/{connectionId}/status
   /// Body: {"status":"DISCONNECTED" | "CONNECTED"}
   static Future<void> updateConnectionStatus(
-      dynamic connectionId, String status) async {
+    dynamic connectionId,
+    String status,
+  ) async {
     final parsedId = int.tryParse(connectionId.toString());
     if (parsedId == null) {
-      throw ArgumentError('updateConnectionStatus requires numeric connectionId');
+      throw ArgumentError(
+        'updateConnectionStatus requires numeric connectionId',
+      );
     }
     await ApiClient.patch(
       '/api/connections/$parsedId/status',
@@ -368,13 +386,18 @@ class CasboxRepository {
     if (rawList == null) return result;
     for (final item in rawList) {
       if (item is! Map) continue;
-      final id = item['contactUserId']?.toString() ??
+      final id =
+          item['contactUserId']?.toString() ??
           item['email']?.toString() ??
           item['userId']?.toString();
-      final name = item['customName']?.toString() ??
+      final name =
+          item['customName']?.toString() ??
           item['alias']?.toString() ??
           item['name']?.toString();
-      if (id != null && id.trim().isNotEmpty && name != null && name.trim().isNotEmpty) {
+      if (id != null &&
+          id.trim().isNotEmpty &&
+          name != null &&
+          name.trim().isNotEmpty) {
         result[id.trim()] = name.trim();
       }
     }
@@ -397,7 +420,9 @@ class CasboxRepository {
   /// API 17: Set/Update Alias: PUT /api/contact-aliases/{contactUserId}
   /// Body: {"customName":"Alice (CEO Office)"}
   static Future<void> setContactAlias(
-      dynamic contactUserId, String customName) async {
+    dynamic contactUserId,
+    String customName,
+  ) async {
     try {
       await ApiClient.put(
         '/api/contact-aliases/$contactUserId',
@@ -435,7 +460,8 @@ class CasboxRepository {
           if (item is String) {
             emails.add(item.trim().toLowerCase());
           } else if (item is Map) {
-            final email = item['email']?.toString() ??
+            final email =
+                item['email']?.toString() ??
                 item['contactEmail']?.toString() ??
                 item['blockedEmail']?.toString();
             if (email != null && email.trim().isNotEmpty) {
@@ -468,8 +494,10 @@ class CasboxRepository {
 
   /// API 21: Block Contact: POST /api/blocked-contacts
   /// Body: {"email":"spammer@bnxmail.com","reason":"Spam"}
-  static Future<void> blockContact(String email,
-      {String reason = 'Spam'}) async {
+  static Future<void> blockContact(
+    String email, {
+    String reason = 'Spam',
+  }) async {
     final clean = email.trim().toLowerCase();
     try {
       await ApiClient.post(

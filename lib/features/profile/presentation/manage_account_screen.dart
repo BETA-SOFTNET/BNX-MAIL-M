@@ -2522,143 +2522,207 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                           horizontal: 16,
                           vertical: 14,
                         ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF24272B) : Colors.white,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: isDark
-                                      ? const Color(0xFF3C4043)
-                                      : const Color(0xFFDADCE0),
-                                ),
-                              ),
-                              child: Icon(
-                                Icons.mail_outline_rounded,
-                                size: 20,
-                                color: isDark
-                                    ? Colors.white70
-                                    : const Color(0xFF5F6368),
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    emailStr,
-                                    style: TextStyle(
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w600,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final isCompactCard =
+                                isMobile || constraints.maxWidth < 540;
+                            final identityRow = Row(
+                              children: [
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? const Color(0xFF24272B)
+                                        : Colors.white,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
                                       color: isDark
-                                          ? Colors.white
-                                          : const Color(0xFF202124),
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    isPrimary ? 'Primary email' : 'Connected mailbox / alias',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      color: isDark
-                                          ? Colors.white60
-                                          : const Color(0xFF5F6368),
+                                          ? const Color(0xFF3C4043)
+                                          : const Color(0xFFDADCE0),
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            if (isPrimary)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF137333),
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: const Text(
-                                  'Primary',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.white,
+                                  child: Icon(
+                                    Icons.mail_outline_rounded,
+                                    size: 20,
+                                    color: isDark
+                                        ? Colors.white70
+                                        : const Color(0xFF5F6368),
                                   ),
                                 ),
-                              )
-                            else
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  if (item['isVerified'] == false || item['verified'] == false)
-                                    OutlinedButton(
-                                      onPressed: emailId != null && !_isVerifyingEmail
-                                          ? () => _initiateEmailVerification(emailId, emailStr)
-                                          : null,
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: const Color(0xFFE37400),
-                                        side: const BorderSide(color: Color(0xFFE37400)),
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(16),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        emailStr,
+                                        style: TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: isDark
+                                              ? Colors.white
+                                              : const Color(0xFF202124),
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        isPrimary
+                                            ? 'Primary email'
+                                            : 'Connected mailbox / alias',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: isDark
+                                              ? Colors.white60
+                                              : const Color(0xFF5F6368),
                                         ),
                                       ),
-                                      child: const Text(
-                                        'Verify',
-                                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
-                                      ),
-                                    ),
-                                  OutlinedButton(
-                                    onPressed: emailId != null
-                                        ? () => _openPrimaryVerificationDialog(
-                                              emailId,
-                                              emailStr,
-                                              isDark,
-                                            )
-                                        : null,
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: const Color(0xFF4F46E5),
-                                      side: const BorderSide(color: Color(0xFF4F46E5)),
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(16),
-                                      ),
-                                    ),
-                                    child: const Text(
-                                      'Verify PAN/GST',
-                                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
-                                    ),
+                                    ],
                                   ),
-                                  OutlinedButton(
-                                    onPressed: emailId != null
-                                        ? () => _switchPrimaryEmail(emailId)
-                                        : null,
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: const Color(0xFF1A73E8),
-                                      side: const BorderSide(color: Color(0xFF1A73E8)),
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(16),
-                                      ),
+                                ),
+                                if (isPrimary) ...[
+                                  const SizedBox(width: 12),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF137333),
+                                      borderRadius: BorderRadius.circular(16),
                                     ),
                                     child: const Text(
-                                      'Set as Primary',
-                                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                                      'Primary',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.white,
+                                      ),
                                     ),
                                   ),
                                 ],
-                              ),
-                          ],
+                              ],
+                            );
+
+                            if (isPrimary) {
+                              return identityRow;
+                            }
+
+                            final actionButtons = Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                if (item['isVerified'] == false ||
+                                    item['verified'] == false)
+                                  OutlinedButton(
+                                    onPressed:
+                                        emailId != null && !_isVerifyingEmail
+                                            ? () => _initiateEmailVerification(
+                                                  emailId,
+                                                  emailStr,
+                                                )
+                                            : null,
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: const Color(0xFFE37400),
+                                      side: const BorderSide(
+                                        color: Color(0xFFE37400),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 6,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Verify',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                OutlinedButton(
+                                  onPressed: emailId != null
+                                      ? () => _openPrimaryVerificationDialog(
+                                            emailId,
+                                            emailStr,
+                                            isDark,
+                                          )
+                                      : null,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: const Color(0xFF4F46E5),
+                                    side: const BorderSide(
+                                      color: Color(0xFF4F46E5),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                  ),
+                                  child: const Text(
+                                    'Verify PAN/GST',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                OutlinedButton(
+                                  onPressed: emailId != null
+                                      ? () => _switchPrimaryEmail(emailId)
+                                      : null,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: const Color(0xFF1A73E8),
+                                    side: const BorderSide(
+                                      color: Color(0xFF1A73E8),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                  ),
+                                  child: const Text(
+                                    'Set as Primary',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+
+                            if (isCompactCard) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  identityRow,
+                                  const SizedBox(height: 12),
+                                  actionButtons,
+                                ],
+                              );
+                            }
+
+                            return Row(
+                              children: [
+                                Expanded(child: identityRow),
+                                const SizedBox(width: 12),
+                                Flexible(child: actionButtons),
+                              ],
+                            );
+                          },
                         ),
                       ),
                     );
@@ -4646,301 +4710,8 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             );
           }(),
         ),
-        const SizedBox(height: 24),
-        _buildBusinessDomainAndInvitesCard(account, isDark),
         const SizedBox(height: 40),
       ],
-    );
-  }
-
-  Widget _buildBusinessDomainAndInvitesCard(AccountModel account, bool isDark) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF24272B) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark ? const Color(0xFF3C4043) : const Color(0xFFE8EAED),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Business Domain & Team Invites',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: isDark ? Colors.white : const Color(0xFF202124),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Initialize/verify your organization domain or invite team members.',
-            style: TextStyle(
-              fontSize: 13,
-              color: isDark ? Colors.white60 : const Color(0xFF5F6368),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => _openDomainVerificationDialog(isDark),
-                icon: const Icon(Icons.dns_outlined, size: 17),
-                label: const Text('Domain Verification'),
-              ),
-              FilledButton.icon(
-                onPressed: () => _openInviteMemberDialog(isDark),
-                icon: const Icon(Icons.person_add_alt_1_outlined, size: 17),
-                label: const Text('Invite Member'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF1A73E8),
-                  foregroundColor: Colors.white,
-                ),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => _openAcceptInviteDialog(isDark),
-                icon: const Icon(Icons.mark_email_read_outlined, size: 17),
-                label: const Text('Accept Invite'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _openDomainVerificationDialog(bool isDark) {
-    final orgIdCtrl = TextEditingController(text: '1');
-    String? resultText;
-    bool isBusy = false;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDlgState) => AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF23262B) : Colors.white,
-          title: const Text('Business Domain Verification'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: orgIdCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Organization ID'),
-              ),
-              if (resultText != null) ...[
-                const SizedBox(height: 12),
-                Text(resultText!, style: const TextStyle(fontSize: 12)),
-              ],
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: isBusy
-                  ? null
-                  : () async {
-                      final orgId = int.tryParse(orgIdCtrl.text.trim()) ?? 1;
-                      setDlgState(() => isBusy = true);
-                      try {
-                        final res = await UserRepository.initBusinessDomain(orgId);
-                        setDlgState(() {
-                          isBusy = false;
-                          resultText = 'Init OK: ${res['data'] ?? res['message']}';
-                        });
-                      } catch (e) {
-                        setDlgState(() {
-                          isBusy = false;
-                          resultText = 'Init Error: $e';
-                        });
-                      }
-                    },
-              child: const Text('Init Domain'),
-            ),
-            TextButton(
-              onPressed: isBusy
-                  ? null
-                  : () async {
-                      final orgId = int.tryParse(orgIdCtrl.text.trim()) ?? 1;
-                      setDlgState(() => isBusy = true);
-                      try {
-                        final res = await UserRepository.verifyBusinessDomain(orgId);
-                        setDlgState(() {
-                          isBusy = false;
-                          resultText = 'Verify OK: ${res['data'] ?? res['message']}';
-                        });
-                      } catch (e) {
-                        setDlgState(() {
-                          isBusy = false;
-                          resultText = 'Verify Error: $e';
-                        });
-                      }
-                    },
-              child: const Text('Verify Domain'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _openInviteMemberDialog(bool isDark) {
-    final emailNameCtrl = TextEditingController();
-    final firstNameCtrl = TextEditingController();
-    final lastNameCtrl = TextEditingController();
-    final roleCtrl = TextEditingController(text: 'ROLE_USER');
-    bool isBusy = false;
-    String? msg;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDlgState) => AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF23262B) : Colors.white,
-          title: const Text('Invite Business Member'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: emailNameCtrl,
-                  decoration: const InputDecoration(labelText: 'Email Handle'),
-                ),
-                TextField(
-                  controller: firstNameCtrl,
-                  decoration: const InputDecoration(labelText: 'First Name'),
-                ),
-                TextField(
-                  controller: lastNameCtrl,
-                  decoration: const InputDecoration(labelText: 'Last Name'),
-                ),
-                TextField(
-                  controller: roleCtrl,
-                  decoration: const InputDecoration(labelText: 'Role (ROLE_USER / ORG_ADMIN)'),
-                ),
-                if (msg != null) ...[
-                  const SizedBox(height: 8),
-                  Text(msg!, style: const TextStyle(fontSize: 12)),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: isBusy
-                  ? null
-                  : () async {
-                      setDlgState(() => isBusy = true);
-                      try {
-                        final res = await UserRepository.inviteBusinessMember(
-                          emailName: emailNameCtrl.text,
-                          firstName: firstNameCtrl.text,
-                          lastName: lastNameCtrl.text,
-                          role: roleCtrl.text.trim().isEmpty
-                              ? 'ROLE_USER'
-                              : roleCtrl.text.trim(),
-                        );
-                        setDlgState(() {
-                          isBusy = false;
-                          msg = 'Invited: ${res['data']?['inviteEmail'] ?? res['message']}';
-                        });
-                      } catch (e) {
-                        setDlgState(() {
-                          isBusy = false;
-                          msg = 'Error: $e';
-                        });
-                      }
-                    },
-              child: const Text('Send Invite'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _openAcceptInviteDialog(bool isDark) {
-    final tokenCtrl = TextEditingController();
-    final usernameCtrl = TextEditingController();
-    final passwordCtrl = TextEditingController();
-    bool isBusy = false;
-    String? msg;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDlgState) => AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF23262B) : Colors.white,
-          title: const Text('Accept Business Invite'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: tokenCtrl,
-                  decoration: const InputDecoration(labelText: 'Invite Token'),
-                ),
-                TextField(
-                  controller: usernameCtrl,
-                  decoration: const InputDecoration(labelText: 'Username'),
-                ),
-                TextField(
-                  controller: passwordCtrl,
-                  obscureText: true,
-                  decoration: const InputDecoration(labelText: 'Password'),
-                ),
-                if (msg != null) ...[
-                  const SizedBox(height: 8),
-                  Text(msg!, style: const TextStyle(fontSize: 12)),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: isBusy
-                  ? null
-                  : () async {
-                      setDlgState(() => isBusy = true);
-                      try {
-                        final res = await UserRepository.acceptBusinessInvite(
-                          inviteToken: tokenCtrl.text,
-                          username: usernameCtrl.text,
-                          password: passwordCtrl.text,
-                        );
-                        setDlgState(() {
-                          isBusy = false;
-                          msg = 'Accepted: ${res['data']?['email'] ?? res['message']}';
-                        });
-                      } catch (e) {
-                        setDlgState(() {
-                          isBusy = false;
-                          msg = 'Error: $e';
-                        });
-                      }
-                    },
-              child: const Text('Accept'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-      ),
     );
   }
 

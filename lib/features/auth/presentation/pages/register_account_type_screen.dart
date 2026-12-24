@@ -1938,16 +1938,6 @@ class _RegisterAccountTypeScreenState
     );
   }
 
-  Future<void> _openCountryPickerDialog() async {
-    final selected = await showDialog<CountryOption>(
-      context: context,
-      builder: (ctx) => _CountryPickerDialog(selectedCountry: _selectedCountry),
-    );
-    if (selected != null && mounted) {
-      setState(() => _selectedCountry = selected);
-    }
-  }
-
   Widget _buildPersonalMobileVerifyStep(bool isMobile) {
     if (!_phoneOtpSent) {
       // Step 4A: Phone Number entry
@@ -1998,25 +1988,14 @@ class _RegisterAccountTypeScreenState
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
             child: Row(
               children: [
-                InkWell(
-                  onTap: _openCountryPickerDialog,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_selectedCountry.flag, style: const TextStyle(fontSize: 16)),
-                        const SizedBox(width: 4),
-                        const Icon(Icons.arrow_drop_down, color: Color(0xFF64748B), size: 18),
-                      ],
-                    ),
-                  ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                  child: Text('🇮🇳', style: TextStyle(fontSize: 16)),
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  _selectedCountryCode,
-                  style: const TextStyle(
+                const Text(
+                  '+91',
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
                     color: Color(0xFF0F172A),
@@ -2027,6 +2006,11 @@ class _RegisterAccountTypeScreenState
                   child: TextField(
                     controller: _personalPhoneController,
                     keyboardType: TextInputType.phone,
+                    maxLength: 10,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(10),
+                    ],
                     onChanged: (v) {
                       if (_personalPhoneError != null) {
                         setState(() => _personalPhoneError = null);
@@ -2035,7 +2019,8 @@ class _RegisterAccountTypeScreenState
                     style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
                     decoration: const InputDecoration(
                       border: InputBorder.none,
-                      hintText: '',
+                      hintText: '10-digit mobile number',
+                      counterText: '',
                       isDense: true,
                       contentPadding: EdgeInsets.symmetric(vertical: 12),
                     ),
@@ -3355,11 +3340,13 @@ class _RegisterAccountTypeScreenState
       return;
     }
     final digitsOnly = phone.replaceAll(RegExp(r'\D'), '');
-    if (digitsOnly.length < 6 || digitsOnly.length > 15) {
-      setState(() => _personalPhoneError = 'Please enter a valid mobile number');
+    if (digitsOnly.length != 10) {
+      setState(
+        () => _personalPhoneError = 'Please enter a valid 10-digit mobile number',
+      );
       return;
     }
-    final fullPhone = phone.startsWith('+') ? phone : '$_selectedCountryCode$phone';
+    final fullPhone = '+91$digitsOnly';
 
     setState(() {
       _personalPhoneError = null;
@@ -4800,12 +4787,16 @@ class _RegisterAccountTypeScreenState
 
               // 3. Phone Number
               _buildFormField(
-                label: 'Phone Number',
-                hintText: '+1 234 567 8900',
+                label: 'Phone Number (+91)',
+                hintText: '9876543210',
                 icon: Icons.phone_outlined,
                 controller: _phoneController,
                 errorText: _phoneError,
-                maxLength: 20,
+                maxLength: 10,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(10),
+                ],
                 keyboardType: TextInputType.phone,
                 onChanged: (val) {
                   if (_phoneError != null) {
@@ -5803,12 +5794,16 @@ class _RegisterAccountTypeScreenState
                 },
               ),
               _buildFormField(
-                label: 'Phone Number',
-                hintText: '+1 234 567 8900',
+                label: 'Phone Number (+91)',
+                hintText: '9876543210',
                 icon: Icons.phone_outlined,
                 controller: _personalPhoneController,
                 errorText: _personalPhoneError,
-                maxLength: 20,
+                maxLength: 10,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(10),
+                ],
                 keyboardType: TextInputType.phone,
                 onChanged: (val) {
                   if (_personalPhoneError != null) {
@@ -6649,53 +6644,7 @@ class _CountryPickerDialogState extends State<_CountryPickerDialog> {
 }
 
 const List<CountryOption> _countryOptions = [
-  CountryOption(flag: '🇦🇫', code: '+93', name: 'Afghanistan'),
-  CountryOption(flag: '🇦🇺', code: '+61', name: 'Australia'),
-  CountryOption(flag: '🇦🇹', code: '+43', name: 'Austria'),
-  CountryOption(flag: '🇧🇩', code: '+880', name: 'Bangladesh'),
-  CountryOption(flag: '🇧🇪', code: '+32', name: 'Belgium'),
-  CountryOption(flag: '🇧🇷', code: '+55', name: 'Brazil'),
-  CountryOption(flag: '🇨🇦', code: '+1', name: 'Canada'),
-  CountryOption(flag: '🇨🇳', code: '+86', name: 'China'),
-  CountryOption(flag: '🇩🇰', code: '+45', name: 'Denmark'),
-  CountryOption(flag: '🇪🇬', code: '+20', name: 'Egypt'),
-  CountryOption(flag: '🇫🇮', code: '+358', name: 'Finland'),
-  CountryOption(flag: '🇫🇷', code: '+33', name: 'France'),
-  CountryOption(flag: '🇩🇪', code: '+49', name: 'Germany'),
   CountryOption(flag: '🇮🇳', code: '+91', name: 'India'),
-  CountryOption(flag: '🇮🇩', code: '+62', name: 'Indonesia'),
-  CountryOption(flag: '🇮🇪', code: '+353', name: 'Ireland'),
-  CountryOption(flag: '🇮🇱', code: '+972', name: 'Israel'),
-  CountryOption(flag: '🇮🇹', code: '+39', name: 'Italy'),
-  CountryOption(flag: '🇯🇵', code: '+81', name: 'Japan'),
-  CountryOption(flag: '🇰🇪', code: '+254', name: 'Kenya'),
-  CountryOption(flag: '🇲🇾', code: '+60', name: 'Malaysia'),
-  CountryOption(flag: '🇲🇽', code: '+52', name: 'Mexico'),
-  CountryOption(flag: '🇳🇱', code: '+31', name: 'Netherlands'),
-  CountryOption(flag: '🇳🇿', code: '+64', name: 'New Zealand'),
-  CountryOption(flag: '🇳🇬', code: '+234', name: 'Nigeria'),
-  CountryOption(flag: '🇳🇴', code: '+47', name: 'Norway'),
-  CountryOption(flag: '🇵🇰', code: '+92', name: 'Pakistan'),
-  CountryOption(flag: '🇵🇭', code: '+63', name: 'Philippines'),
-  CountryOption(flag: '🇵🇱', code: '+48', name: 'Poland'),
-  CountryOption(flag: '🇵🇹', code: '+351', name: 'Portugal'),
-  CountryOption(flag: '🇶🇦', code: '+974', name: 'Qatar'),
-  CountryOption(flag: '🇷🇺', code: '+7', name: 'Russia'),
-  CountryOption(flag: '🇸🇦', code: '+966', name: 'Saudi Arabia'),
-  CountryOption(flag: '🇸🇬', code: '+65', name: 'Singapore'),
-  CountryOption(flag: '🇿🇦', code: '+27', name: 'South Africa'),
-  CountryOption(flag: '🇰🇷', code: '+82', name: 'South Korea'),
-  CountryOption(flag: '🇪🇸', code: '+34', name: 'Spain'),
-  CountryOption(flag: '🇱🇰', code: '+94', name: 'Sri Lanka'),
-  CountryOption(flag: '🇸🇪', code: '+46', name: 'Sweden'),
-  CountryOption(flag: '🇨🇭', code: '+41', name: 'Switzerland'),
-  CountryOption(flag: '🇹🇭', code: '+66', name: 'Thailand'),
-  CountryOption(flag: '🇹🇷', code: '+90', name: 'Turkey'),
-  CountryOption(flag: '🇺🇦', code: '+380', name: 'Ukraine'),
-  CountryOption(flag: '🇦🇪', code: '+971', name: 'United Arab Emirates'),
-  CountryOption(flag: '🇬🇧', code: '+44', name: 'United Kingdom'),
-  CountryOption(flag: '🇺🇸', code: '+1', name: 'United States'),
-  CountryOption(flag: '🇻🇳', code: '+84', name: 'Vietnam'),
 ];
 
 class _ChoiceCard extends StatefulWidget {

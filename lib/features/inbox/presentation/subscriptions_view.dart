@@ -257,29 +257,34 @@ class _SubscriptionsViewState extends ConsumerState<SubscriptionsView>
     final filteredSenders = _getFilteredSenders(allSenders);
     final int currentTabBadgeCount = filteredSenders.length;
 
-    return Container(
-      color: isDark ? const Color(0xFF0F172A) : Colors.white,
+    final double screenWidth = MediaQuery.sizeOf(context).width;
+    final double bottomClearance =
+        MediaQuery.paddingOf(context).bottom + (screenWidth < 680 ? 124 : 36);
+
+    return ColoredBox(
+      color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final double screenWidth = constraints.maxWidth;
-          final bool isNarrow = screenWidth < 680;
-          final double horizontalPadding = screenWidth < 500 ? 12 : 24;
+          final double layoutWidth = constraints.maxWidth;
+          final bool isNarrow = layoutWidth < 680;
+          final double horizontalPadding = layoutWidth < 500 ? 14 : 24;
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // ── 1. TOP HEADER ROW (PILL & REFRESH) ──────────────────────────
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPadding,
-                  18,
-                  horizontalPadding,
-                  12,
-                ),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
+          return CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
+            slivers: [
+              // ── 1. TOP HEADER ROW (PILL & REFRESH) ────────────────────────
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    16,
+                    horizontalPadding,
+                    12,
+                  ),
                   child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       // Blue pill: SUBSCRIPTIONS (Count)
                       Container(
@@ -319,7 +324,6 @@ class _SubscriptionsViewState extends ConsumerState<SubscriptionsView>
                           ],
                         ),
                       ),
-                      const SizedBox(width: 14),
                       // Refresh circular button
                       MouseRegion(
                         cursor: SystemMouseCursors.click,
@@ -329,20 +333,25 @@ class _SubscriptionsViewState extends ConsumerState<SubscriptionsView>
                           child: RotationTransition(
                             turns: _refreshAnimController,
                             child: Container(
-                              width: 32,
-                              height: 32,
+                              width: 36,
+                              height: 36,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: isDark
                                     ? const Color(0xFF1E293B)
-                                    : Colors.transparent,
+                                    : Colors.white,
+                                border: Border.all(
+                                  color: isDark
+                                      ? const Color(0xFF334155)
+                                      : const Color(0xFFE2E8F0),
+                                ),
                               ),
                               child: Icon(
                                 Icons.refresh_rounded,
-                                size: 20,
+                                size: 19,
                                 color: isDark
                                     ? Colors.white70
-                                    : const Color(0xFF64748B),
+                                    : const Color(0xFF475569),
                               ),
                             ),
                           ),
@@ -353,71 +362,77 @@ class _SubscriptionsViewState extends ConsumerState<SubscriptionsView>
                 ),
               ),
 
-              // ── 2. SUB-HEADER: TABS & SEARCH BAR (RESPONSIVE) ───────────────
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPadding,
-                  4,
-                  horizontalPadding,
-                  14,
+              // ── 2. SUB-HEADER: TABS & SEARCH BAR (RESPONSIVE) ─────────────
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    2,
+                    horizontalPadding,
+                    14,
+                  ),
+                  child: isNarrow
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildTabsRow(isDark),
+                            const SizedBox(height: 12),
+                            _buildSearchBar(isDark, isFullWidth: true),
+                          ],
+                        )
+                      : Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(child: _buildTabsRow(isDark)),
+                            const SizedBox(width: 16),
+                            _buildSearchBar(isDark, isFullWidth: false),
+                          ],
+                        ),
                 ),
-                child: isNarrow
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildTabsRow(isDark),
-                          const SizedBox(height: 12),
-                          _buildSearchBar(isDark, isFullWidth: true),
-                        ],
-                      )
-                    : Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(child: _buildTabsRow(isDark)),
-                          const SizedBox(width: 16),
-                          _buildSearchBar(isDark, isFullWidth: false),
-                        ],
-                      ),
               ),
 
-              const SizedBox(height: 4),
+              // ── 3. SENDERS LIST, LOADING, ERROR, OR EMPTY STATE ───────────
+              if (subscriptionState.isLoading && allSenders.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      color: Color(0xFF195BAC),
+                    ),
+                  ),
+                )
+              else if (subscriptionState.error != null && allSenders.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _buildErrorState(isDark, subscriptionState.error!),
+                )
+              else if (filteredSenders.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _buildEmptyState(isDark),
+                )
+              else
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                  sliver: SliverList.builder(
+                    itemCount: filteredSenders.length,
+                    itemBuilder: (context, index) {
+                      final sender = filteredSenders[index];
+                      final isPending = subscriptionState.pendingEmails
+                          .contains(sender.email.toLowerCase().trim());
+                      return _buildSenderCard(
+                        sender: sender,
+                        isDark: isDark,
+                        screenWidth: layoutWidth,
+                        isPending: isPending,
+                      );
+                    },
+                  ),
+                ),
 
-              // ── 3. SENDERS LIST, LOADING, ERROR, OR EMPTY STATE ─────────────
-              Expanded(
-                child: subscriptionState.isLoading && allSenders.isEmpty
-                    ? Center(
-                        child: CircularProgressIndicator(
-                          color: const Color(0xFF195BAC),
-                        ),
-                      )
-                    : subscriptionState.error != null && allSenders.isEmpty
-                        ? _buildErrorState(isDark, subscriptionState.error!)
-                        : filteredSenders.isEmpty
-                            ? _buildEmptyState(isDark)
-                            : ListView.builder(
-                                padding: EdgeInsets.fromLTRB(
-                                  horizontalPadding,
-                                  4,
-                                  horizontalPadding,
-                                  32,
-                                ),
-                                physics: const AlwaysScrollableScrollPhysics(
-                                  parent: BouncingScrollPhysics(),
-                                ),
-                                itemCount: filteredSenders.length,
-                                itemBuilder: (context, index) {
-                                  final sender = filteredSenders[index];
-                                  final isPending = subscriptionState
-                                      .pendingEmails
-                                      .contains(sender.email.toLowerCase().trim());
-                                  return _buildSenderCard(
-                                    sender: sender,
-                                    isDark: isDark,
-                                    screenWidth: screenWidth,
-                                    isPending: isPending,
-                                  );
-                                },
-                              ),
+              // ── 4. CLEAR FOOTER GAP ABOVE FLOATING BOTTOM TAB BAR ─────────
+              SliverToBoxAdapter(
+                child: SizedBox(height: bottomClearance),
               ),
             ],
           );
@@ -588,16 +603,30 @@ class _SubscriptionsViewState extends ConsumerState<SubscriptionsView>
     final String initial = sender.name.isNotEmpty
         ? sender.name.trim()[0].toUpperCase()
         : (sender.email.isNotEmpty ? sender.email[0].toUpperCase() : 'S');
+    final bool showEmailSubtitle =
+        sender.name.trim().toLowerCase() != sender.email.trim().toLowerCase();
 
-    final Widget avatarWidget = CircleAvatar(
-      radius: 20,
-      backgroundColor: sender.avatarColor ?? const Color(0xFF1E60B8),
+    final Widget avatarWidget = Container(
+      width: 42,
+      height: 42,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isDark
+            ? const Color(0xFF195BAC).withValues(alpha: 0.25)
+            : const Color(0xFFEFF6FF),
+        border: Border.all(
+          color: isDark
+              ? const Color(0xFF3B82F6).withValues(alpha: 0.35)
+              : const Color(0xFFBFDBFE),
+        ),
+      ),
+      alignment: Alignment.center,
       child: Text(
         initial,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 15,
-          fontWeight: FontWeight.bold,
+        style: TextStyle(
+          color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF195BAC),
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -613,27 +642,28 @@ class _SubscriptionsViewState extends ConsumerState<SubscriptionsView>
           style: TextStyle(
             fontSize: 14.5,
             fontWeight: FontWeight.w700,
-            color: isDark ? Colors.white : const Color(0xFF1E293B),
+            color: isDark ? Colors.white : const Color(0xFF0F172A),
           ),
         ),
-        const SizedBox(height: 3),
-        Text(
-          sender.email,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12.5,
-            color: isDark ? Colors.white70 : const Color(0xFF64748B),
+        if (showEmailSubtitle) ...[
+          const SizedBox(height: 2),
+          Text(
+            sender.email,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: isDark ? Colors.white60 : const Color(0xFF64748B),
+            ),
           ),
-        ),
-        const SizedBox(height: 3),
+        ],
+        const SizedBox(height: 4),
         Text(
           '${sender.emailCount} ${sender.emailCount == 1 ? 'email' : 'emails'} in inbox',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 11.5,
-            fontStyle: FontStyle.italic,
             color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
           ),
         ),
@@ -742,18 +772,18 @@ class _SubscriptionsViewState extends ConsumerState<SubscriptionsView>
 
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E293B) : Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
+          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
           width: 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.02),
-            blurRadius: 4,
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
+            blurRadius: 8,
             offset: const Offset(0, 2),
           ),
         ],

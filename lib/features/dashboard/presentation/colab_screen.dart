@@ -613,10 +613,18 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                       ),
                       const SizedBox(width: 8),
                     ],
-                    const Icon(
-                      Icons.archive_outlined,
-                      color: Color(0xFF195BAC),
-                      size: 24,
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF195BAC),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: const Icon(
+                        Icons.archive_rounded,
+                        color: Colors.white,
+                        size: 16,
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -653,19 +661,17 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
 
                 // Search Bar: 🔍 Search archived items...
                 Container(
-                  height: 42,
+                  height: 44,
                   decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(10),
+                    color: isDark ? const Color(0xFF0F172A) : Colors.white,
+                    borderRadius: BorderRadius.circular(22),
                     border: Border.all(
                       color: isDark
                           ? const Color(0xFF334155)
                           : const Color(0xFFE2E8F0),
                     ),
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(
                     children: [
                       const Icon(
@@ -825,33 +831,40 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                             if (showMsgs && filteredMsgs.isNotEmpty) ...[
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 12),
-                                child: Text(
-                                  'MESSAGES (${filteredMsgs.length})',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF64748B),
-                                    letterSpacing: 0.8,
-                                  ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.chat_bubble_outline_rounded,
+                                      size: 15,
+                                      color: Color(0xFF195BAC),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'MESSAGES (${filteredMsgs.length})',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark
+                                            ? Colors.white70
+                                            : const Color(0xFF334155),
+                                        letterSpacing: 0.6,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              Align(
-                                alignment: Alignment.topLeft,
-                                child: Wrap(
-                                  spacing: 16,
-                                  runSpacing: 16,
-                                  children: filteredMsgs
-                                      .map(
-                                        (m) => _buildCasboxArchiveMessageCard(
-                                          context,
-                                          ref,
-                                          m,
-                                          isDark,
-                                          isMobile: isMobile,
-                                        ),
-                                      )
-                                      .toList(),
-                                ),
+                              Column(
+                                children: filteredMsgs
+                                    .map(
+                                      (m) => _buildCasboxArchiveMessageCard(
+                                        context,
+                                        ref,
+                                        m,
+                                        isDark,
+                                        isMobile: isMobile,
+                                      ),
+                                    )
+                                    .toList(),
                               ),
                             ],
                           ],
@@ -1588,242 +1601,306 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
 
     final initial = contactName.isNotEmpty ? contactName[0].toUpperCase() : 'C';
     final (avatarBg, avatarFg) = _getCasboxAvatarColors(contactName, isDark);
-    final dateText = _formatGroupDate(
-      '${msg.timestamp.day.toString().padLeft(2, '0')}/${msg.timestamp.month.toString().padLeft(2, '0')}/${msg.timestamp.year}',
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final localTs = msg.timestamp.toLocal();
+    final dateText = '${localTs.day} ${months[localTs.month - 1]}';
+    final subjectText = msg.subject.trim();
+    final bodyText = msg.body.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+    Future<void> unarchiveMessage() async {
+      final allMsgs = ref.read(casboxMessagesProvider);
+      final targetIds = allMsgs
+          .where(
+            (m) =>
+                (msg.subject.trim().isNotEmpty &&
+                    m.subject.trim().toLowerCase() ==
+                        msg.subject.trim().toLowerCase()) ||
+                (m.sender == msg.sender && m.to == msg.to) ||
+                m.id == msg.id,
+          )
+          .map((m) => m.id)
+          .toList();
+      await ref
+          .read(casboxMessagesProvider.notifier)
+          .batchArchiveMessages(targetIds, false);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Message restored to Casbox.'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    }
+
+    final statusPill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: sentByMe
+            ? (isDark ? const Color(0xFF064E3B) : const Color(0xFFECFDF5))
+            : (isDark ? const Color(0xFF1E3A8A) : const Color(0xFFEFF6FF)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        sentByMe ? 'Sent' : 'Received',
+        style: TextStyle(
+          color: sentByMe
+              ? (isDark ? const Color(0xFF6EE7B7) : const Color(0xFF15803D))
+              : (isDark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8)),
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+
+    final unarchiveButton = Tooltip(
+      message: 'Unarchive message',
+      child: InkWell(
+        onTap: unarchiveMessage,
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            color: const Color(0xFF195BAC),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: const Icon(
+            Icons.unarchive_rounded,
+            color: Colors.white,
+            size: 14,
+          ),
+        ),
+      ),
     );
 
     return Container(
-      width: isMobile ? double.infinity : 330,
-      margin: EdgeInsets.only(bottom: isMobile ? 12 : 0),
-      padding: const EdgeInsets.all(16),
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.15 : 0.02),
-            blurRadius: 4,
+            color: Colors.black.withValues(alpha: isDark ? 0.14 : 0.02),
+            blurRadius: 6,
             offset: const Offset(0, 2),
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: avatarBg,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  initial,
-                  style: TextStyle(
-                    color: avatarFg,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  contactName,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 7,
-                  vertical: 2.5,
-                ),
-                decoration: BoxDecoration(
-                  color: sentByMe
-                      ? const Color(0xFFDCFCE7)
-                      : const Color(0xFFDBEAFE),
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: Text(
-                  sentByMe ? 'SENT' : 'RECEIVED',
-                  style: TextStyle(
-                    color: sentByMe
-                        ? const Color(0xFF15803D)
-                        : const Color(0xFF1E40AF),
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-              const Spacer(),
-              Tooltip(
-                message: 'Unarchive message',
-                child: InkWell(
-                  onTap: () async {
-                    final allMsgs = ref.read(casboxMessagesProvider);
-                    final targetIds = allMsgs
-                        .where(
-                          (m) =>
-                              (msg.subject.trim().isNotEmpty &&
-                                  m.subject.trim().toLowerCase() ==
-                                      msg.subject.trim().toLowerCase()) ||
-                              (m.sender == msg.sender && m.to == msg.to) ||
-                              m.id == msg.id,
-                        )
-                        .map((m) => m.id)
-                        .toList();
-                    await ref
-                        .read(casboxMessagesProvider.notifier)
-                        .batchArchiveMessages(targetIds, false);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Message restored to Casbox.'),
-                          duration: Duration(seconds: 2),
-                        ),
-                      );
-                    }
-                  },
-                  borderRadius: BorderRadius.circular(6),
-                  child: Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF195BAC),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Icon(
-                      Icons.unarchive_rounded,
-                      color: Colors.white,
-                      size: 15,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              PopupMenuButton<String>(
-                icon: Icon(
-                  Icons.more_vert_rounded,
-                  size: 18,
-                  color: isDark ? Colors.white60 : const Color(0xFF64748B),
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                itemBuilder: (ctx) => [
-                  const PopupMenuItem<String>(
-                    value: 'unarchive',
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.unarchive_outlined,
-                          size: 16,
-                          color: Color(0xFF64748B),
-                        ),
-                        SizedBox(width: 8),
-                        Text('Unarchive'),
-                      ],
-                    ),
-                  ),
-                ],
-                onSelected: (val) async {
-                  if (val == 'unarchive') {
-                    final allMsgs = ref.read(casboxMessagesProvider);
-                    final targetIds = allMsgs
-                        .where(
-                          (m) =>
-                              (msg.subject.trim().isNotEmpty &&
-                                  m.subject.trim().toLowerCase() ==
-                                      msg.subject.trim().toLowerCase()) ||
-                              (m.sender == msg.sender && m.to == msg.to) ||
-                              m.id == msg.id,
-                        )
-                        .map((m) => m.id)
-                        .toList();
-                    await ref
-                        .read(casboxMessagesProvider.notifier)
-                        .batchArchiveMessages(targetIds, false);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Message restored to Casbox.'),
-                          duration: Duration(seconds: 2),
-                        ),
-                      );
-                    }
-                  }
-                },
-              ),
-            ],
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          ref.read(selectedCasboxThreadProvider.notifier).state = msg.id;
+          ref.read(appUiProvider.notifier).selectFolder('Casbox');
+        },
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: isMobile ? 14 : 18,
+            vertical: isMobile ? 12 : 14,
           ),
-          const SizedBox(height: 12),
-          Text(
-            msg.body.isNotEmpty
-                ? msg.body
-                : (msg.subject.isNotEmpty ? msg.subject : 'No content'),
-            style: TextStyle(
-              fontSize: 13,
-              color: isDark ? Colors.white60 : const Color(0xFF64748B),
-            ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                dateText,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
-                ),
-              ),
-              InkWell(
-                borderRadius: BorderRadius.circular(4),
-                onTap: () {
-                  ref.read(selectedCasboxThreadProvider.notifier).state =
-                      msg.id;
-                  ref.read(appUiProvider.notifier).selectFolder('Casbox');
-                },
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
+          child: isMobile
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Text(
-                      'Open chat',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF195BAC),
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: avatarBg,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        initial,
+                        style: TextStyle(
+                          color: avatarFg,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
                       ),
                     ),
-                    SizedBox(width: 4),
-                    Icon(
-                      Icons.arrow_forward_rounded,
-                      size: 14,
-                      color: Color(0xFF195BAC),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  contactName,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: isDark
+                                        ? Colors.white
+                                        : const Color(0xFF0F172A),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              statusPill,
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          RichText(
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            text: TextSpan(
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: isDark
+                                    ? Colors.white70
+                                    : const Color(0xFF64748B),
+                              ),
+                              children: [
+                                if (subjectText.isNotEmpty)
+                                  TextSpan(
+                                    text: subjectText,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      color: isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                if (bodyText.isNotEmpty)
+                                  TextSpan(
+                                    text: subjectText.isNotEmpty
+                                        ? '  —  $bodyText'
+                                        : bodyText,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          dateText,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: isDark
+                                ? Colors.white54
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        unarchiveButton,
+                      ],
                     ),
                   ],
+                )
+              : Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: avatarBg,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        initial,
+                        style: TextStyle(
+                          color: avatarFg,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    SizedBox(
+                      width: 145,
+                      child: Text(
+                        contactName,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF0F172A),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    statusPill,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: RichText(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        text: TextSpan(
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: isDark
+                                ? Colors.white60
+                                : const Color(0xFF64748B),
+                          ),
+                          children: [
+                            if (subjectText.isNotEmpty)
+                              TextSpan(
+                                text: subjectText,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF0F172A),
+                                ),
+                              ),
+                            if (bodyText.isNotEmpty)
+                              TextSpan(
+                                text: subjectText.isNotEmpty
+                                    ? '  —  $bodyText'
+                                    : bodyText,
+                              ),
+                            if (subjectText.isEmpty && bodyText.isEmpty)
+                              const TextSpan(text: 'No content'),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Text(
+                      dateText,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark
+                            ? Colors.white54
+                            : const Color(0xFF64748B),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    unarchiveButton,
+                  ],
                 ),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -4971,13 +5048,15 @@ class _CasboxInteractiveWidgetState
         }
 
         return ColoredBox(
-          color: colors.canvas.withValues(alpha: hasWallpaper ? 0.92 : 1),
+          color: colors.canvas.withValues(alpha: hasWallpaper ? 0.86 : 1),
           child: Stack(
             children: [
               Column(
                 children: [
                   ColoredBox(
-                    color: colors.surface,
+                    color: hasWallpaper
+                        ? colors.surface.withValues(alpha: 0.90)
+                        : colors.surface,
                     child: Column(
                       children: [
                         _buildCasboxToolbar(colors, paneWidth, gutter),
@@ -6440,7 +6519,7 @@ class _CasboxInteractiveWidgetState
         gutter,
         12,
         gutter,
-        widget.isMobile ? MediaQuery.paddingOf(context).bottom + 84 : 20,
+        widget.isMobile ? MediaQuery.paddingOf(context).bottom + 96 : 20,
       ),
       separatorBuilder: (context, index) =>
           Divider(height: 1, thickness: 1, color: colors.border),
@@ -6503,7 +6582,7 @@ class _CasboxInteractiveWidgetState
           child: InkWell(
             onTap: () => _openCasboxThreadPage(context, msg, isDark),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
+              padding: const EdgeInsets.fromLTRB(6, 12, 6, 12),
               child: Row(
                 children: [
                   if (!isCombineTab)
@@ -6651,16 +6730,29 @@ class _CasboxInteractiveWidgetState
                                 Flexible(
                                   child: Align(
                                     alignment: Alignment.centerRight,
-                                    child: Text(
-                                      sentByMe ? 'Sent' : 'Received',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: sentByMe
-                                            ? colors.accent
-                                            : colors.received,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: (sentByMe
+                                                ? colors.accent
+                                                : colors.received)
+                                            .withValues(alpha: 0.10),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text(
+                                        sentByMe ? 'Sent' : 'Received',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: sentByMe
+                                              ? colors.accent
+                                              : colors.received,
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -7587,6 +7679,8 @@ class _CasboxInteractiveWidgetState
           child: Row(
             children: [
               IconButton(
+                padding: isMobile ? const EdgeInsets.all(6) : null,
+                constraints: isMobile ? const BoxConstraints() : null,
                 icon: Icon(
                   Icons.arrow_back_rounded,
                   size: 20,
@@ -7598,10 +7692,10 @@ class _CasboxInteractiveWidgetState
                 },
                 tooltip: 'Back',
               ),
-              const SizedBox(width: 4),
+              SizedBox(width: isMobile ? 6 : 4),
               Container(
-                width: 36,
-                height: 36,
+                width: isMobile ? 34 : 36,
+                height: isMobile ? 34 : 36,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: avatarBg,
@@ -7611,15 +7705,16 @@ class _CasboxInteractiveWidgetState
                   avatarLetter,
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    fontSize: 15,
+                    fontSize: isMobile ? 14 : 15,
                     color: avatarFg,
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              SizedBox(width: isMobile ? 10 : 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       displayName,
@@ -7628,8 +7723,8 @@ class _CasboxInteractiveWidgetState
                         fontWeight: FontWeight.bold,
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
+                      softWrap: true,
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -7640,114 +7735,120 @@ class _CasboxInteractiveWidgetState
                             ? Colors.white54
                             : const Color(0xFF64748B),
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
+                      softWrap: true,
                     ),
                   ],
                 ),
               ),
-              IconButton(
-                icon: Icon(
-                  selectedMsg.isStarred
-                      ? Icons.star_rounded
-                      : Icons.star_outline_rounded,
-                  size: 20,
-                  color: selectedMsg.isStarred
-                      ? const Color(0xFFF59E0B)
-                      : (isDark ? Colors.white70 : const Color(0xFF64748B)),
-                ),
-                tooltip: selectedMsg.isStarred ? 'Unstar' : 'Star',
-                onPressed: () async {
-                  final wasStarred = selectedMsg.isStarred;
-                  await ref
-                      .read(casboxMessagesProvider.notifier)
-                      .toggleStar(selectedMsg.id);
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          wasStarred
-                              ? 'Conversation unstarred'
-                              : 'Conversation starred',
-                        ),
-                        duration: const Duration(seconds: 2),
-                      ),
-                    );
-                  }
-                },
-              ),
-              IconButton(
-                icon: Icon(
-                  selectedMsg.isArchived
-                      ? Icons.unarchive_outlined
-                      : Icons.archive_outlined,
-                  size: 20,
-                  color: selectedMsg.isArchived
-                      ? const Color(0xFF195BAC)
-                      : (isDark ? Colors.white70 : const Color(0xFF64748B)),
-                ),
-                tooltip: selectedMsg.isArchived ? 'Unarchive' : 'Archive',
-                onPressed: () async {
-                  final newArchiveState = !selectedMsg.isArchived;
-                  final subjectMatches = threadMessages
-                      .where(
-                        (m) =>
-                            selectedMsg.subject.trim().isEmpty ||
-                            m.subject.trim().toLowerCase() ==
-                                selectedMsg.subject.trim().toLowerCase(),
-                      )
-                      .map((m) => m.id)
-                      .toList();
-                  final threadIds = subjectMatches.isNotEmpty
-                      ? subjectMatches
-                      : [selectedMsg.id];
-                  setState(() => _selectedDesktopMessage = null);
-                  ref.read(selectedCasboxThreadProvider.notifier).state = null;
-                  await ref
-                      .read(casboxMessagesProvider.notifier)
-                      .batchArchiveMessages(threadIds, newArchiveState);
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          newArchiveState
-                              ? 'Archived conversation.'
-                              : 'Unarchived conversation.',
-                        ),
-                      ),
-                    );
-                  }
-                },
-              ),
-              IconButton(
-                icon: Icon(
-                  Icons.delete_outline_rounded,
-                  size: 20,
-                  color: isDark ? Colors.white70 : const Color(0xFF64748B),
-                ),
-                tooltip: 'Delete conversation',
-                onPressed: () async {
-                  await ref
-                      .read(casboxMessagesProvider.notifier)
-                      .deleteConversation(otherEmail);
-                  if (mounted) {
+              if (!isMobile) ...[
+                IconButton(
+                  icon: Icon(
+                    selectedMsg.isArchived
+                        ? Icons.unarchive_outlined
+                        : Icons.archive_outlined,
+                    size: 20,
+                    color: selectedMsg.isArchived
+                        ? const Color(0xFF195BAC)
+                        : (isDark ? Colors.white70 : const Color(0xFF64748B)),
+                  ),
+                  tooltip: selectedMsg.isArchived ? 'Unarchive' : 'Archive',
+                  onPressed: () async {
+                    final newArchiveState = !selectedMsg.isArchived;
+                    final subjectMatches = threadMessages
+                        .where(
+                          (m) =>
+                              selectedMsg.subject.trim().isEmpty ||
+                              m.subject.trim().toLowerCase() ==
+                                  selectedMsg.subject.trim().toLowerCase(),
+                        )
+                        .map((m) => m.id)
+                        .toList();
+                    final threadIds = subjectMatches.isNotEmpty
+                        ? subjectMatches
+                        : [selectedMsg.id];
                     setState(() => _selectedDesktopMessage = null);
                     ref.read(selectedCasboxThreadProvider.notifier).state =
                         null;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Conversation deleted')),
-                    );
-                  }
-                },
-              ),
+                    await ref
+                        .read(casboxMessagesProvider.notifier)
+                        .batchArchiveMessages(threadIds, newArchiveState);
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            newArchiveState
+                                ? 'Archived conversation.'
+                                : 'Unarchived conversation.',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                ),
+                IconButton(
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    size: 20,
+                    color: isDark ? Colors.white70 : const Color(0xFF64748B),
+                  ),
+                  tooltip: 'Delete conversation',
+                  onPressed: () async {
+                    await ref
+                        .read(casboxMessagesProvider.notifier)
+                        .deleteConversation(otherEmail);
+                    if (mounted) {
+                      setState(() => _selectedDesktopMessage = null);
+                      ref.read(selectedCasboxThreadProvider.notifier).state =
+                          null;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Conversation deleted')),
+                      );
+                    }
+                  },
+                ),
+              ],
               PopupMenuButton<String>(
+                padding: isMobile ? const EdgeInsets.all(6) : const EdgeInsets.all(8),
+                constraints: isMobile ? const BoxConstraints() : null,
                 icon: Icon(
                   Icons.more_vert_rounded,
                   size: 20,
                   color: isDark ? Colors.white70 : const Color(0xFF64748B),
                 ),
                 onSelected: (val) async {
-                  if (val == 'edit_name') {
+                  if (val == 'archive') {
+                    final newArchiveState = !selectedMsg.isArchived;
+                    final subjectMatches = threadMessages
+                        .where(
+                          (m) =>
+                              selectedMsg.subject.trim().isEmpty ||
+                              m.subject.trim().toLowerCase() ==
+                                  selectedMsg.subject.trim().toLowerCase(),
+                        )
+                        .map((m) => m.id)
+                        .toList();
+                    final threadIds = subjectMatches.isNotEmpty
+                        ? subjectMatches
+                        : [selectedMsg.id];
+                    setState(() => _selectedDesktopMessage = null);
+                    ref.read(selectedCasboxThreadProvider.notifier).state =
+                        null;
+                    await ref
+                        .read(casboxMessagesProvider.notifier)
+                        .batchArchiveMessages(threadIds, newArchiveState);
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            newArchiveState
+                                ? 'Archived conversation.'
+                                : 'Unarchived conversation.',
+                          ),
+                        ),
+                      );
+                    }
+                  } else if (val == 'edit_name') {
                     _showEditContactNameDialog(otherHandle, displayName);
                   } else if (val == 'block') {
                     await ref
@@ -7805,6 +7906,28 @@ class _CasboxInteractiveWidgetState
                       ],
                     ),
                   ),
+                  if (isMobile)
+                    PopupMenuItem(
+                      value: 'archive',
+                      child: Row(
+                        children: [
+                          Icon(
+                            selectedMsg.isArchived
+                                ? Icons.unarchive_outlined
+                                : Icons.archive_outlined,
+                            size: 16,
+                            color: isDark
+                                ? Colors.white70
+                                : const Color(0xFF64748B),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            selectedMsg.isArchived ? 'Unarchive' : 'Archive',
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
                   PopupMenuItem(
                     value: isBlocked ? 'unblock' : 'block',
                     child: Row(

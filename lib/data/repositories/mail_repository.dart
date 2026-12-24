@@ -14,7 +14,7 @@ import '../../models/attachment_model.dart';
 const Map<String, String> _folderPaths = {
   'Inbox': '/api/mail/inbox',
   'Sent': '/api/mail/sent',
-  'Draft': '/api/mail/drafts',
+  'Draft': '/api/mail/draft',
   'Starred': '/api/mail/starred',
   'Trash': '/api/mail/trash',
   'Spam': '/api/mail/spam',
@@ -143,21 +143,32 @@ class MailRepository {
     final path = _folderPaths[folder] ?? '/api/mail/inbox';
     dynamic res;
 
-    final candidates = <Map<String, dynamic>>[
-      {
-        'path': path,
-        'queryParams': {'limit': '$limit'},
-      },
-      {'path': path, 'queryParams': null},
-    ];
+    final candidates = <Map<String, dynamic>>[];
 
     if (folder == 'Draft') {
+      candidates.add({
+        'path': '/api/mail/draft',
+        'queryParams': {'page': '1', 'limit': '$limit'},
+      });
       candidates.add({
         'path': '/api/mail/draft',
         'queryParams': {'limit': '$limit'},
       });
       candidates.add({'path': '/api/mail/draft', 'queryParams': null});
-    } else if (folder == 'Scheduled') {
+      candidates.add({
+        'path': '/api/mail/drafts',
+        'queryParams': {'limit': '$limit'},
+      });
+      candidates.add({'path': '/api/mail/drafts', 'queryParams': null});
+    } else {
+      candidates.add({
+        'path': path,
+        'queryParams': {'limit': '$limit'},
+      });
+      candidates.add({'path': path, 'queryParams': null});
+    }
+
+    if (folder == 'Scheduled') {
       candidates.add({
         'path': '/api/mail/schedule',
         'queryParams': {'limit': '$limit'},
@@ -443,6 +454,7 @@ class MailRepository {
     String? tempToken,
   }) async {
     for (final attempt in [
+      () => ApiClient.get('/api/mail/draft/$cleanId', tempToken: tempToken),
       () => ApiClient.get('/api/mail/drafts/$cleanId', tempToken: tempToken),
       () => ApiClient.get(
         '/api/mail/email/$cleanId',
@@ -585,17 +597,19 @@ class MailRepository {
     if (hasLocalFiles) {
       // 1. Create draft
       final body = <String, dynamic>{
+        'uid': null,
         'to': to,
+        'cc': cc ?? '',
+        'bcc': bcc ?? '',
         'subject': subject,
-        'content': content,
         'body': content,
         'isHtml': isHtml,
+        'isStarred': false,
+        'starred': false,
         'attachments': const [],
       };
-      if (cc != null && cc.isNotEmpty) body['cc'] = cc;
-      if (bcc != null && bcc.isNotEmpty) body['bcc'] = bcc;
 
-      final res = await ApiClient.post('/api/mail/drafts', body: body);
+      final res = await ApiClient.post('/api/mail/draft', body: body);
       final draftId =
           (res['uid'] ?? res['id'] ?? res['data']?['id'] ?? res['data']?['uid'])
               ?.toString();
@@ -614,7 +628,11 @@ class MailRepository {
       }
 
       // 3. Send the draft
-      await ApiClient.post('/api/mail/drafts/$draftId/send');
+      try {
+        await ApiClient.post('/api/mail/draft/$draftId/send');
+      } catch (_) {
+        await ApiClient.post('/api/mail/drafts/$draftId/send');
+      }
     } else {
       // Direct send
       final body = <String, dynamic>{
@@ -632,28 +650,65 @@ class MailRepository {
 
   // ── Save Draft ────────────────────────────────────────────────────────────
 
-  static Future<void> saveDraft({
+  static Future<EmailModel?> saveDraft({
+    String? uid,
     required String to,
     required String subject,
     required String content,
     String? cc,
     String? bcc,
+    bool isHtml = false,
+    bool isStarred = false,
+    List<AttachmentModel> attachments = const [],
   }) async {
+    final cleanId =
+        (uid != null && uid.trim().isNotEmpty && !uid.startsWith('local_'))
+        ? cleanUid(uid)
+        : null;
     final body = <String, dynamic>{
+      'uid': cleanId,
       'to': to,
+      'cc': cc ?? '',
+      'bcc': bcc ?? '',
       'subject': subject,
-      'content': content,
-      'body': content, // Send both body and content
+      'body': content,
+      'isHtml': isHtml,
+      'isStarred': isStarred,
+      'starred': isStarred,
+      'attachments': attachments
+          .where((a) => a.filePath == null)
+          .map((a) => a.toJson())
+          .toList(),
     };
-    if (cc != null && cc.isNotEmpty) body['cc'] = cc;
-    if (bcc != null && bcc.isNotEmpty) body['bcc'] = bcc;
 
-    await ApiClient.post('/api/mail/drafts', body: body);
+    final res = await ApiClient.post('/api/mail/draft', body: body);
+    final rawData = res['data'];
+    EmailModel? savedDraft;
+    if (rawData is Map<String, dynamic>) {
+      savedDraft = EmailModel.fromJson(rawData, folder: 'Draft');
+    } else if (res['uid'] != null || res['id'] != null) {
+      savedDraft = EmailModel.fromJson(res, folder: 'Draft');
+    }
+
+    final savedId = savedDraft?.id ?? cleanId;
+    if (savedId != null && savedId.isNotEmpty) {
+      for (final file in attachments) {
+        if (file.filePath != null) {
+          await ApiClient.uploadAttachment(cleanUid(savedId), file.filePath!);
+        }
+      }
+    }
+
+    return savedDraft;
   }
 
   static Future<void> sendDraft(String draftId) async {
     final cleanId = cleanUid(draftId);
-    await ApiClient.post('/api/mail/drafts/$cleanId/send');
+    try {
+      await ApiClient.post('/api/mail/draft/$cleanId/send');
+    } catch (_) {
+      await ApiClient.post('/api/mail/drafts/$cleanId/send');
+    }
   }
 
   static Future<void> uploadDraftAttachment(
@@ -723,7 +778,11 @@ class MailRepository {
     final cleanId = cleanUid(uid);
     if (folder.toLowerCase() == 'draft') {
       // Drafts are not a regular inbox message; delete the draft resource.
-      await ApiClient.delete('/api/mail/drafts/$cleanId');
+      try {
+        await ApiClient.delete('/api/mail/draft/$cleanId');
+      } catch (_) {
+        await ApiClient.delete('/api/mail/drafts/$cleanId');
+      }
       return;
     }
     // API 3.5: Move to Trash => DELETE /api/mail/{uid}?folder={folder}
@@ -758,7 +817,11 @@ class MailRepository {
     final cleanId = cleanUid(uid);
 
     if (folder.toLowerCase() == 'draft') {
-      await ApiClient.delete('/api/mail/drafts/$cleanId');
+      try {
+        await ApiClient.delete('/api/mail/draft/$cleanId');
+      } catch (_) {
+        await ApiClient.delete('/api/mail/drafts/$cleanId');
+      }
       return;
     }
 

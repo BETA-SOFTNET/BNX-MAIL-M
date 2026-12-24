@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'profile_button.dart';
+import 'wallpaper_image.dart';
 import '../../data/app_state_provider.dart';
 import '../../data/notification_provider.dart';
 import '../../data/email_provider.dart';
 import '../../data/all_inboxes_provider.dart';
+import '../../data/settings_provider.dart';
 import 'create_label_dialog.dart';
 import '../../features/inbox/presentation/snooze_scheduler_dialog.dart';
 import '../../models/label_model.dart';
@@ -49,9 +51,17 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
         effectiveFolder != 'Inbox';
     final String folderTitle = uiState.activeLabel ?? effectiveFolder;
 
+    final bool hasWallpaper = WallpaperImage.isValidSource(
+      ref.watch(settingsProvider.select((s) => s.wallpaper)),
+    );
+
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? BNXColors.darkBg : Colors.white,
+        color: hasWallpaper
+            ? (isDark
+                  ? BNXColors.darkBg.withValues(alpha: 0.58)
+                  : Colors.white.withValues(alpha: 0.54))
+            : (isDark ? BNXColors.darkBg : Colors.white),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -780,6 +790,7 @@ class _ReloadIconButtonState extends ConsumerState<_ReloadIconButton>
       );
     }
 
+    bool refreshFailed = false;
     try {
       if (currentFolder.toLowerCase() == 'all inboxes') {
         await Future.wait([
@@ -788,12 +799,14 @@ class _ReloadIconButtonState extends ConsumerState<_ReloadIconButton>
         ]);
       } else {
         await Future.wait([
-          ref.read(emailProvider.notifier).forceRefreshFolder(currentFolder),
+          ref
+              .read(emailProvider.notifier)
+              .forceRefreshFolder(currentFolder, throwOnError: true),
           Future.delayed(const Duration(milliseconds: 600)),
         ]);
       }
     } catch (_) {
-      // Ignored
+      refreshFailed = true;
     } finally {
       if (mounted) {
         setState(() {
@@ -805,10 +818,16 @@ class _ReloadIconButtonState extends ConsumerState<_ReloadIconButton>
         if (!isMobileOS) {
           ScaffoldMessenger.of(context).hideCurrentSnackBar();
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Mailbox refreshed successfully ✓'),
-              duration: Duration(seconds: 2),
-              backgroundColor: Color(0xFF2E7D32),
+            SnackBar(
+              content: Text(
+                refreshFailed
+                    ? 'Failed to refresh $currentFolder'
+                    : 'Mailbox refreshed successfully ✓',
+              ),
+              duration: const Duration(seconds: 2),
+              backgroundColor: refreshFailed
+                  ? const Color(0xFFDC2626)
+                  : const Color(0xFF2E7D32),
               behavior: SnackBarBehavior.floating,
             ),
           );

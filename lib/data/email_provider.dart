@@ -569,6 +569,34 @@ class EmailNotifier extends StateNotifier<EmailState> {
 
   // ── Load a specific folder (lazy) ───────────────────────────────────────
 
+  void _reconcileDraftFolder(
+    Map<String, EmailModel> merged,
+    List<EmailModel> fetched,
+  ) {
+    final fetchedKeys = fetched.map((e) => e.canonicalKey).toSet();
+    final idsToRemove = <String>[];
+    for (final entry in merged.entries) {
+      if (!fetchedKeys.contains(entry.key)) {
+        final e = entry.value;
+        if (e.isDraft || e.memberOfFolders.contains('Draft')) {
+          final newFolders = Set<String>.from(e.memberOfFolders)
+            ..remove('Draft');
+          if (newFolders.isEmpty) {
+            idsToRemove.add(entry.key);
+          } else {
+            merged[entry.key] = e.copyWith(
+              isDraft: false,
+              memberOfFolders: newFolders,
+            );
+          }
+        }
+      }
+    }
+    for (final key in idsToRemove) {
+      merged.remove(key);
+    }
+  }
+
   void _reconcileImportantFolder(
     Map<String, EmailModel> merged,
     List<EmailModel> fetched,
@@ -631,14 +659,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       );
       if (!mounted || revision != _accountRevision) return;
       final merged = <String, EmailModel>{};
-      final localDrafts = <EmailModel>[];
       for (final e in state.emails) {
-        if (folder == 'Draft' &&
-            e.id.startsWith('local_') &&
-            (e.isDraft || e.memberOfFolders.contains('Draft'))) {
-          localDrafts.add(e);
-          continue;
-        }
         merged[e.canonicalKey] = e;
       }
 
@@ -660,6 +681,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
         _reconcileUnreadFolder(merged, fetched);
       } else if (folder == 'Important') {
         _reconcileImportantFolder(merged, fetched);
+      } else if (folder == 'Draft') {
+        _reconcileDraftFolder(merged, fetched);
       }
 
       for (final e in fetched) {
@@ -706,28 +729,10 @@ class EmailNotifier extends StateNotifier<EmailState> {
             memberOfFolders: updatedFolders,
           );
         } else {
-          var incoming = e;
-          if (folder == 'Draft' && localDrafts.isNotEmpty) {
-            for (final ld in localDrafts) {
-              if (ld.recipient.trim().toLowerCase() ==
-                      incoming.recipient.trim().toLowerCase() &&
-                  ld.subject.trim() == incoming.subject.trim()) {
-                incoming = incoming.copyWith(
-                  cc: incoming.cc.isNotEmpty ? incoming.cc : ld.cc,
-                  bcc: incoming.bcc.isNotEmpty ? incoming.bcc : ld.bcc,
-                  body: incoming.body.isNotEmpty ? incoming.body : ld.body,
-                  htmlBody: incoming.htmlBody.isNotEmpty
-                      ? incoming.htmlBody
-                      : ld.htmlBody,
-                );
-                break;
-              }
-            }
-          }
-          merged[key] = incoming.copyWith(
-            memberOfFolders: incoming.memberOfFolders.isEmpty
+          merged[key] = e.copyWith(
+            memberOfFolders: e.memberOfFolders.isEmpty
                 ? {folder}
-                : incoming.memberOfFolders,
+                : e.memberOfFolders,
           );
         }
       }
@@ -745,7 +750,10 @@ class EmailNotifier extends StateNotifier<EmailState> {
   }
 
   /// Force-reloads a folder, bypassing the cache guard.
-  Future<void> forceRefreshFolder(String folder) async {
+  Future<void> forceRefreshFolder(
+    String folder, {
+    bool throwOnError = false,
+  }) async {
     if (MailRepository.nonMailFolders.contains(folder)) return;
     if (folder == 'Storage') return;
     final revision = _accountRevision;
@@ -754,15 +762,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
       if (!mounted || revision != _accountRevision) return;
       final merged = <String, EmailModel>{};
 
-      final localDrafts = <EmailModel>[];
       // Keep all existing emails in state to preserve multi-folder tags
       for (final e in state.emails) {
-        if (folder == 'Draft' &&
-            e.id.startsWith('local_') &&
-            (e.isDraft || e.memberOfFolders.contains('Draft'))) {
-          localDrafts.add(e);
-          continue;
-        }
         merged[e.canonicalKey] = e;
       }
 
@@ -784,6 +785,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
         _reconcileUnreadFolder(merged, fetched);
       } else if (folder == 'Important') {
         _reconcileImportantFolder(merged, fetched);
+      } else if (folder == 'Draft') {
+        _reconcileDraftFolder(merged, fetched);
       }
 
       // Add/merge freshly fetched emails
@@ -839,28 +842,10 @@ class EmailNotifier extends StateNotifier<EmailState> {
             memberOfFolders: updatedFolders,
           );
         } else {
-          var incoming = e;
-          if (folder == 'Draft' && localDrafts.isNotEmpty) {
-            for (final ld in localDrafts) {
-              if (ld.recipient.trim().toLowerCase() ==
-                      incoming.recipient.trim().toLowerCase() &&
-                  ld.subject.trim() == incoming.subject.trim()) {
-                incoming = incoming.copyWith(
-                  cc: incoming.cc.isNotEmpty ? incoming.cc : ld.cc,
-                  bcc: incoming.bcc.isNotEmpty ? incoming.bcc : ld.bcc,
-                  body: incoming.body.isNotEmpty ? incoming.body : ld.body,
-                  htmlBody: incoming.htmlBody.isNotEmpty
-                      ? incoming.htmlBody
-                      : ld.htmlBody,
-                );
-                break;
-              }
-            }
-          }
-          merged[key] = incoming.copyWith(
-            memberOfFolders: incoming.memberOfFolders.isEmpty
+          merged[key] = e.copyWith(
+            memberOfFolders: e.memberOfFolders.isEmpty
                 ? {folder}
-                : incoming.memberOfFolders,
+                : e.memberOfFolders,
           );
         }
       }
@@ -874,6 +859,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
         loadedFolders: updated,
       );
     } catch (_) {
+      if (throwOnError) rethrow;
       // Silent on background refresh
     }
   }
@@ -956,6 +942,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
         final folderName = foldersToRefresh.elementAt(i);
         if (folderName == 'Important') {
           _reconcileImportantFolder(merged, results[i]);
+        } else if (folderName == 'Draft') {
+          _reconcileDraftFolder(merged, results[i]);
         }
         for (final e in results[i]) {
           if (_knownStaleUids.contains(MailRepository.cleanUid(e.id))) continue;
@@ -1749,7 +1737,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
   /// Sends an email via API and then fetches the Sent folder from the
   /// server to get the real server-assigned ID — this ensures the sent
   /// mail persists across logouts.
-  Future<void> composeEmail({
+  Future<EmailModel?> composeEmail({
+    String? draftUid,
     required String to,
     required String subject,
     required String body,
@@ -1773,8 +1762,37 @@ class EmailNotifier extends StateNotifier<EmailState> {
           plainBody.isEmpty &&
           attachments.isEmpty;
       if (isEmptyDraft) {
-        return;
+        return null;
       }
+
+      final savedDraft = await MailRepository.saveDraft(
+        uid: draftUid,
+        to: to,
+        subject: subject,
+        content: body,
+        cc: cc,
+        bcc: bcc,
+        isHtml: isHtml,
+        attachments: attachments,
+      );
+
+      if (savedDraft != null) {
+        final updatedEmails = state.emails
+            .where(
+              (e) =>
+                  e.id != savedDraft.id &&
+                  e.canonicalKey != savedDraft.canonicalKey &&
+                  (draftUid == null || e.id != draftUid),
+            )
+            .toList();
+        state = state.copyWith(
+          emails: [savedDraft, ...updatedEmails]
+            ..sort((a, b) => b.date.compareTo(a.date)),
+        );
+      }
+
+      await forceRefreshFolder('Draft');
+      return savedDraft;
     }
     final isScheduled = scheduledAt != null;
     // 1. Generate local optimistic copy and add to state immediately
@@ -1793,15 +1811,14 @@ class EmailNotifier extends StateNotifier<EmailState> {
       htmlBody: isHtml ? body : '',
       date: scheduledAt ?? DateTime.now(),
       isRead: true,
-      isDraft: isDraft,
-      isSent: !isDraft && !isScheduled,
+      isDraft: false,
+      isSent: !isScheduled,
       isScheduled: isScheduled,
       labels: labels,
       attachments: attachments,
       hasAttachment: attachments.isNotEmpty,
       memberOfFolders: {
-        if (isDraft) 'Draft',
-        if (!isDraft && !isScheduled) 'Sent',
+        if (!isScheduled) 'Sent',
         if (isScheduled) 'Scheduled',
       },
     );
@@ -1809,7 +1826,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     print('[INFO] Adding optimistic local email tile: $tempId');
     state = state.copyWith(emails: [newEmail, ...state.emails]);
 
-    // 2. Perform server API send/draft/schedule save. Surface failures so UI can show them.
+    // 2. Perform server API send/schedule save. Surface failures so UI can show them.
     try {
       if (isScheduled) {
         await MailRepository.scheduleEmail(
@@ -1820,14 +1837,6 @@ class EmailNotifier extends StateNotifier<EmailState> {
           cc: cc,
           bcc: bcc,
           attachments: attachments,
-        );
-      } else if (isDraft) {
-        await MailRepository.saveDraft(
-          to: to,
-          subject: subject,
-          content: body,
-          cc: cc,
-          bcc: bcc,
         );
       } else {
         await MailRepository.sendEmail(
@@ -1851,13 +1860,12 @@ class EmailNotifier extends StateNotifier<EmailState> {
     // 3. Refresh affected folders so local state matches server state.
     if (isScheduled) {
       await forceRefreshFolder('Scheduled');
-    } else if (!isDraft) {
+    } else {
       await forceRefreshFolder('Sent');
       await forceRefreshFolder('Inbox');
       await forceRefreshFolder('Draft');
-    } else {
-      await forceRefreshFolder('Draft');
     }
+    return null;
   }
 
   // ── Scheduled Email Actions ───────────────────────────────────────────────

@@ -7,11 +7,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/network/token_service.dart';
+import '../../../core/widgets/compose_dialog.dart';
 import '../../../core/widgets/create_label_dialog.dart';
 import '../../../core/widgets/wallpaper_image.dart';
 import '../../../data/app_state_provider.dart';
 import '../../../data/account_provider.dart';
-import '../../../data/repositories/storage_repository.dart';
 import '../../../data/repositories/user_repository.dart';
 import '../../../data/settings_provider.dart';
 import '../../../data/storage_provider.dart';
@@ -44,8 +44,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   int _selectedSignatureIndex = 0;
   final TextEditingController _signatureNameController =
       TextEditingController();
-  final TextEditingController _signatureContentController =
-      TextEditingController();
+  final RichTextEditingController _signatureContentController =
+      RichTextEditingController();
+  final FocusNode _signatureContentFocusNode = FocusNode();
 
 
   // ── Notifications & Quiet State ───────────────────────────────────────────
@@ -172,42 +173,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return text.trim();
   }
 
-  String _formatContentForBackend(String text) {
-    if (text.isEmpty) return '<p></p>';
-    if (text.contains('<p>') || text.contains('<div>')) return text;
-    final lines = text.split('\n');
-    final htmlLines = lines.map((l) => l.isEmpty ? '<br/>' : l).join('<br/>');
-    return '<p>$htmlLines</p>';
-  }
-
-  void _applyFormattingToSignature(String prefix, [String suffix = '']) {
-    final text = _signatureContentController.text;
-    final selection = _signatureContentController.selection;
-    if (selection.start >= 0 && selection.end >= 0 && selection.start != selection.end) {
-      final selectedText = text.substring(selection.start, selection.end);
-      final newText = text.replaceRange(
-        selection.start,
-        selection.end,
-        '$prefix$selectedText$suffix',
-      );
-      _signatureContentController.value = TextEditingValue(
-        text: newText,
-        selection: TextSelection(
-          baseOffset: selection.start + prefix.length,
-          extentOffset: selection.end + prefix.length,
-        ),
-      );
-    } else {
-      final cursor = selection.start >= 0 ? selection.start : text.length;
-      final newText = text.replaceRange(cursor, cursor, '$prefix$suffix');
-      _signatureContentController.value = TextEditingValue(
-        text: newText,
-        selection: TextSelection.collapsed(offset: cursor + prefix.length),
-      );
+  String _signatureHtmlForSave() {
+    if (_signatureContentController.text.isEmpty) {
+      return '<p></p>';
     }
-    if (_selectedSignatureIndex >= 0 && _selectedSignatureIndex < _signatureItems.length) {
-      _signatureItems[_selectedSignatureIndex]['content'] = _signatureContentController.text;
-    }
+    return _signatureContentController.toHtml();
   }
 
   Future<void> _onAddSignature() async {
@@ -215,7 +185,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (_selectedSignatureIndex >= 0 &&
         _selectedSignatureIndex < _signatureItems.length) {
       _signatureItems[_selectedSignatureIndex]['content'] =
-          _signatureContentController.text;
+          _signatureContentController.text.isEmpty
+              ? ''
+              : _signatureContentController.toHtml();
       if (_signatureNameController.text.trim().isNotEmpty) {
         _signatureItems[_selectedSignatureIndex]['name'] =
             _signatureNameController.text.trim();
@@ -234,8 +206,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         _selectedSignatureIndex = existingEmptyDraftIdx;
         final cur = _signatureItems[existingEmptyDraftIdx];
         _signatureNameController.text = cur['name']?.toString() ?? 'New Signature';
-        _signatureContentController.text =
-            _cleanHtmlForEditor(cur['content']?.toString() ?? '');
+        _signatureContentController.loadFromHtml(
+          cur['content']?.toString() ?? '',
+        );
       });
       return;
     }
@@ -251,7 +224,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       });
       _selectedSignatureIndex = _signatureItems.length - 1;
       _signatureNameController.text = newName;
-      _signatureContentController.text = '';
+      _signatureContentController.loadFromHtml('');
     });
   }
 
@@ -265,7 +238,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final name = _signatureNameController.text.trim().isNotEmpty
         ? _signatureNameController.text.trim()
         : (sig['name']?.toString() ?? 'Signature');
-    final content = _formatContentForBackend(_signatureContentController.text);
+    final content = _signatureHtmlForSave();
     final isDefault = sig['isDefault'] == true;
 
     if (id.isNotEmpty) {
@@ -397,8 +370,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         final nextSig = _signatureItems[_selectedSignatureIndex];
         _signatureNameController.text =
             nextSig['name']?.toString() ?? 'Signature';
-        _signatureContentController.text =
-            _cleanHtmlForEditor(nextSig['content']?.toString() ?? '');
+        _signatureContentController.loadFromHtml(
+          nextSig['content']?.toString() ?? '',
+        );
       }
     });
     _showSnackBar('Signature deleted');
@@ -602,7 +576,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           wasDraftSelected = true;
           activeDraft = Map<String, dynamic>.from(currentItem);
           activeDraft['name'] = _signatureNameController.text.trim();
-          activeDraft['content'] = _signatureContentController.text;
+          activeDraft['content'] = _signatureContentController.text.isEmpty
+              ? ''
+              : _signatureContentController.toHtml();
         }
       } else {
         final draftIdx = _signatureItems.indexWhere(
@@ -683,13 +659,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (_signatureItems.isNotEmpty) {
         final cur = _signatureItems[_selectedSignatureIndex];
         final expectedName = cur['name']?.toString() ?? 'New Signature';
-        final expectedContent =
-            _cleanHtmlForEditor(cur['content']?.toString() ?? '');
+        final rawHtml = cur['content']?.toString() ?? '';
+        final expectedContent = _cleanHtmlForEditor(rawHtml);
         if (_signatureNameController.text != expectedName) {
           _signatureNameController.text = expectedName;
         }
-        if (_signatureContentController.text != expectedContent) {
-          _signatureContentController.text = expectedContent;
+        if (!_signatureContentFocusNode.hasFocus &&
+            _signatureContentController.text != expectedContent) {
+          _signatureContentController.loadFromHtml(rawHtml);
         }
       }
     } else {
@@ -886,6 +863,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _recoveryPhoneNumberController.dispose();
     _signatureNameController.dispose();
     _signatureContentController.dispose();
+    _signatureContentFocusNode.dispose();
     _customWallpaperController.dispose();
     super.dispose();
   }
@@ -1619,7 +1597,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
 
         const SizedBox(height: 20),
-        _buildStorageQuotaOverviewCard(isDark),
 
         // ── Card 2: Account Information ────────────────────────────────────
         _buildAccountsSectionCard(
@@ -2088,222 +2065,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  // ── Storage Quota Overview Card (Live GET /api/mail/storage-quota) ────────
-  Widget _buildStorageQuotaOverviewCard(bool isDark) {
-    final quotaAsync = ref.watch(storageQuotaProvider);
-
-    return _buildAccountsSectionCard(
-      isDark: isDark,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          LayoutBuilder(
-            builder: (context, headerConstraints) {
-              final isNarrow = headerConstraints.maxWidth < 650;
-              final infoWidget = Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF155EEF).withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.cloud_queue_rounded,
-                      color: Color(0xFF155EEF),
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Mailbox Storage & Quota',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: isDark ? Colors.white : const Color(0xFF0F172A),
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          'Live IMAP Dovecot server mailbox allocation and usage',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: isDark ? Colors.white60 : const Color(0xFF64748B),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-
-              final actionsWidget = SizedBox(
-                width: isNarrow ? double.infinity : null,
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: isNarrow ? WrapAlignment.spaceBetween : WrapAlignment.end,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.refresh_rounded, size: 20),
-                      color: isDark ? Colors.white70 : const Color(0xFF64748B),
-                      tooltip: 'Refresh Storage Quota',
-                      onPressed: () {
-                        ref.read(storageQuotaProvider.notifier).refresh();
-                      },
-                    ),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF155EEF),
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      ),
-                      onPressed: () => context.go('/storage'),
-                      child: const Text(
-                        'Manage Storage',
-                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-
-              if (isNarrow) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    infoWidget,
-                    const SizedBox(height: 12),
-                    actionsWidget,
-                  ],
-                );
-              }
-
-              return Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(child: infoWidget),
-                  const SizedBox(width: 16),
-                  actionsWidget,
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 18),
-          quotaAsync.when(
-            data: (quota) {
-              final usedStr = StorageQuota.formatBytes(quota.storageUsed);
-              final limitStr = StorageQuota.formatBytes(quota.storageLimit);
-              final pct = quota.storagePercentage;
-              final pctStr = '${pct.toStringAsFixed(2)}%';
-
-              Color progressColor = const Color(0xFF155EEF);
-              if (pct > 90) {
-                progressColor = const Color(0xFFEF4444);
-              } else if (pct > 75) {
-                progressColor = const Color(0xFFF59E0B);
-              }
-
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '$usedStr used of $limitStr ($pctStr)',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: isDark ? Colors.white : const Color(0xFF1E293B),
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: progressColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          pctStr,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: progressColor,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      value: (pct / 100.0).clamp(0.0, 1.0),
-                      minHeight: 8,
-                      backgroundColor: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-                      valueColor: AlwaysStoppedAnimation<Color>(progressColor),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFF10B981),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'Dovecot IMAP Mail Server Connected & Synced',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: isDark ? Colors.white54 : const Color(0xFF64748B),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            },
-            loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
-              child: LinearProgressIndicator(),
-            ),
-            error: (err, _) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                'Unable to load live storage quota: $err',
-                style: const TextStyle(fontSize: 13, color: Colors.red),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
   Widget _buildAccountsSectionCard({
     required Widget child,
     required bool isDark,
@@ -3680,7 +3441,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       if (_selectedSignatureIndex >= 0 &&
                           _selectedSignatureIndex < _signatureItems.length) {
                         _signatureItems[_selectedSignatureIndex]['content'] =
-                            _signatureContentController.text;
+                            _signatureContentController.text.isEmpty
+                                ? ''
+                                : _signatureContentController.toHtml();
                         if (_signatureNameController.text.trim().isNotEmpty) {
                           _signatureItems[_selectedSignatureIndex]['name'] =
                               _signatureNameController.text.trim();
@@ -3689,8 +3452,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       _selectedSignatureIndex = index;
                       _signatureNameController.text =
                           sig['name']?.toString() ?? 'New Signature';
-                      _signatureContentController.text =
-                          _cleanHtmlForEditor(sig['content']?.toString() ?? '');
+                      _signatureContentController.loadFromHtml(
+                        sig['content']?.toString() ?? '',
+                      );
                     });
                   },
                   borderRadius: BorderRadius.circular(20),
@@ -4067,117 +3831,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
                   ),
 
-                  // Signature Editor Toolbar
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF1E293B)
-                          : const Color(0xFFF8FAFC),
-                    ),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Normal',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: isDark
-                                      ? Colors.white70
-                                      : const Color(0xFF334155),
-                                ),
-                              ),
-                              const SizedBox(width: 2),
-                              const Icon(
-                                Icons.unfold_more_rounded,
-                                size: 14,
-                                color: Colors.grey,
-                              ),
-                            ],
-                          ),
-                          _buildToolbarVerticalDivider(isDark),
-                          _buildToolbarIconButton(
-                            icon: Icons.format_bold_rounded,
-                            isDark: isDark,
-                            onTap: () => _applyFormattingToSignature('<b>', '</b>'),
-                          ),
-                          _buildToolbarIconButton(
-                            icon: Icons.format_italic_rounded,
-                            isDark: isDark,
-                            onTap: () => _applyFormattingToSignature('<i>', '</i>'),
-                          ),
-                          _buildToolbarIconButton(
-                            icon: Icons.format_underlined_rounded,
-                            isDark: isDark,
-                            onTap: () => _applyFormattingToSignature('<u>', '</u>'),
-                          ),
-                          _buildToolbarIconButton(
-                            icon: Icons.format_strikethrough_rounded,
-                            isDark: isDark,
-                            onTap: () => _applyFormattingToSignature('<s>', '</s>'),
-                          ),
-                          _buildToolbarIconButton(
-                            icon: Icons.format_quote_rounded,
-                            isDark: isDark,
-                            onTap: () => _applyFormattingToSignature(
-                              '<blockquote>',
-                              '</blockquote>',
-                            ),
-                          ),
-                          _buildToolbarVerticalDivider(isDark),
-                          _buildToolbarIconButton(
-                            icon: Icons.format_list_numbered_rounded,
-                            isDark: isDark,
-                            onTap: () => _applyFormattingToSignature('1. '),
-                          ),
-                          _buildToolbarIconButton(
-                            icon: Icons.format_list_bulleted_rounded,
-                            isDark: isDark,
-                            onTap: () => _applyFormattingToSignature('• '),
-                          ),
-                          _buildToolbarIconButton(
-                            icon: Icons.format_indent_decrease_rounded,
-                            isDark: isDark,
-                            onTap: () => _applyFormattingToSignature(''),
-                          ),
-                          _buildToolbarIconButton(
-                            icon: Icons.format_indent_increase_rounded,
-                            isDark: isDark,
-                            onTap: () => _applyFormattingToSignature('    '),
-                          ),
-                          _buildToolbarVerticalDivider(isDark),
-                          _buildToolbarIconButton(
-                            icon: Icons.link_rounded,
-                            isDark: isDark,
-                            onTap: () => _applyFormattingToSignature(
-                              '<a href="https://">',
-                              '</a>',
-                            ),
-                          ),
-                          _buildToolbarIconButton(
-                            icon: Icons.format_clear_rounded,
-                            isDark: isDark,
-                            onTap: () {
-                              setState(() {
-                                _signatureContentController.text =
-                                    _cleanHtmlForEditor(
-                                  _signatureContentController.text,
-                                );
-                              });
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
+                  // Signature Editor Toolbar (shared with ComposeDialog)
+                  ComposeRichTextToolbar(
+                    controller: _signatureContentController,
+                    focusNode: _signatureContentFocusNode,
+                    isDark: isDark,
+                    roundedTop: false,
+                    roundedBottom: false,
                   ),
                   Divider(
                     height: 1,
@@ -4189,6 +3849,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: TextField(
                       controller: _signatureContentController,
+                      focusNode: _signatureContentFocusNode,
                       maxLines: 5,
                       style: TextStyle(
                         fontSize: 14,
@@ -4199,7 +3860,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             _selectedSignatureIndex <
                                 _signatureItems.length) {
                           _signatureItems[_selectedSignatureIndex]['content'] =
-                              text;
+                              text.isEmpty
+                                  ? ''
+                                  : _signatureContentController.toHtml();
                         }
                       },
                       decoration: const InputDecoration(
@@ -4299,37 +3962,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: child,
     );
   }
-
-  // ── Toolbar Icon Button Helper ────────────────────────────────────────────
-  Widget _buildToolbarIconButton({
-    required IconData icon,
-    required bool isDark,
-    VoidCallback? onTap,
-  }) {
-    return InkWell(
-      onTap: onTap ?? () {},
-      borderRadius: BorderRadius.circular(6),
-      child: Padding(
-        padding: const EdgeInsets.all(6.0),
-        child: Icon(
-          icon,
-          size: 18,
-          color: isDark ? Colors.white70 : const Color(0xFF475569),
-        ),
-      ),
-    );
-  }
-
-  // ── Toolbar Vertical Divider Helper ───────────────────────────────────────
-  Widget _buildToolbarVerticalDivider(bool isDark) {
-    return Container(
-      height: 18,
-      width: 1,
-      margin: const EdgeInsets.symmetric(horizontal: 8),
-      color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-    );
-  }
-
 
   // ── 3. Notifications & Quiet Tab ──────────────────────────────────────────
   Widget _buildNotificationsTab(bool isDark) {

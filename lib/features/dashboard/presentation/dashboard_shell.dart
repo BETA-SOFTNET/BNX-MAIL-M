@@ -296,9 +296,11 @@ class DashboardShell extends ConsumerWidget {
           }
         },
         child: Scaffold(
-          backgroundColor: isDark
-              ? BNXColors.darkBg
-              : (isDesktopOS ? BNXColors.lightBg : Colors.white),
+          backgroundColor: hasWallpaper
+              ? Colors.transparent
+              : (isDark
+                    ? BNXColors.darkBg
+                    : (isDesktopOS ? BNXColors.lightBg : Colors.white)),
           extendBody: true,
           drawer: isMobile ? const Drawer(child: Sidebar()) : null,
           bottomNavigationBar:
@@ -670,9 +672,11 @@ class DashboardShell extends ConsumerWidget {
                                             ),
                                       child: Container(
                                         decoration: BoxDecoration(
-                                          color: isDark
-                                              ? BNXColors.darkSurface
-                                              : Colors.white,
+                                          color: hasWallpaper
+                                              ? Colors.transparent
+                                              : (isDark
+                                                    ? BNXColors.darkSurface
+                                                    : Colors.white),
                                           borderRadius: isMobile
                                               ? BorderRadius.zero
                                               : const BorderRadius.only(
