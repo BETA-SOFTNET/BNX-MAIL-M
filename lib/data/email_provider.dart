@@ -1160,37 +1160,48 @@ class EmailNotifier extends StateNotifier<EmailState> {
   }
 
   void toggleStar(String emailId, String folder) {
-    bool nextStarred = true;
-    _updateLocal(emailId, (e) {
-      final newStarred = !e.isStarred;
-      nextStarred = newStarred;
-      final newFolders = Set<String>.from(e.memberOfFolders);
-      if (newStarred) {
-        newFolders.add('Starred');
-      } else {
-        newFolders.remove('Starred');
+    EmailModel? target;
+    for (final e in state.emails) {
+      if (e.id == emailId) {
+        target = e;
+        break;
       }
-      return e.copyWith(
-        isStarred: newStarred,
-        memberOfFolders: newFolders,
+    }
+    final bool nextStarred = !(target?.isStarred ?? false);
+    final cleanTargetId = MailRepository.cleanUid(emailId);
+
+    void applyStarState(bool starred) {
+      state = state.copyWith(
+        emails: state.emails.map((e) {
+          final matches =
+              e.id == emailId ||
+              (cleanTargetId.isNotEmpty &&
+                  MailRepository.cleanUid(e.id) == cleanTargetId) ||
+              (target != null && e.canonicalKey == target.canonicalKey);
+          if (!matches) return e;
+          final newFolders = Set<String>.from(e.memberOfFolders);
+          if (starred) {
+            newFolders.add('Starred');
+          } else {
+            newFolders.remove('Starred');
+          }
+          return e.copyWith(isStarred: starred, memberOfFolders: newFolders);
+        }).toList(),
       );
-    });
-    MailRepository.toggleStar(emailId, folder, nextStarred).catchError((_) {
-      // Rollback on failure
-      _updateLocal(emailId, (e) {
-        final revertedStarred = !e.isStarred;
-        final revertedFolders = Set<String>.from(e.memberOfFolders);
-        if (revertedStarred) {
-          revertedFolders.add('Starred');
-        } else {
-          revertedFolders.remove('Starred');
-        }
-        return e.copyWith(
-          isStarred: revertedStarred,
-          memberOfFolders: revertedFolders,
-        );
-      });
-    });
+    }
+
+    applyStarState(nextStarred);
+    final callRevision = _accountRevision;
+    MailRepository.toggleStar(emailId, folder, nextStarred)
+        .then((_) {
+          if (mounted && callRevision == _accountRevision) {
+            unawaited(forceRefreshFolder('Starred'));
+          }
+        })
+        .catchError((_) {
+          // Rollback on failure
+          applyStarState(!nextStarred);
+        });
   }
 
   void toggleRead(

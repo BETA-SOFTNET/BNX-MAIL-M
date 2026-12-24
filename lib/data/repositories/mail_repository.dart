@@ -766,10 +766,25 @@ class MailRepository {
     final cleanId = cleanUid(uid);
     final shouldUnstar = isStarred == false;
     final endpoint = shouldUnstar ? 'unstar' : 'star';
-    await ApiClient.post(
-      '/api/mail/$endpoint/$cleanId',
-      queryParams: {'folder': folder},
-    );
+    final isDraftFolder =
+        folder.toLowerCase() == 'draft' || folder.toLowerCase() == 'drafts';
+    final primaryFolder = isDraftFolder ? 'Drafts' : folder;
+
+    try {
+      await ApiClient.post(
+        '/api/mail/$endpoint/$cleanId',
+        queryParams: {'folder': primaryFolder},
+      );
+    } catch (_) {
+      if (isDraftFolder) {
+        await ApiClient.post(
+          '/api/mail/$endpoint/$cleanId',
+          queryParams: {'folder': 'Draft'},
+        );
+      } else {
+        rethrow;
+      }
+    }
   }
 
   // ── Trash / Restore ───────────────────────────────────────────────────────

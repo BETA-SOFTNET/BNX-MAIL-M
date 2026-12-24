@@ -323,13 +323,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
         collapsed: isCollapsed,
         onTap: () => navigateToFolder('Analytics', '/analytics'),
       ),
-      _buildPillTile(
-        icon: Icons.cloud_upload_outlined,
-        title: 'Mail Backup',
-        isSelected: uiState.activeFolder == 'Mail Backup',
-        collapsed: isCollapsed,
-        onTap: () => navigateToFolder('Mail Backup', '/backup'),
-      ),
     ];
 
     final Map<String, int> folderCounts = {
@@ -1287,16 +1280,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 collapsed: effectiveCollapsed,
                                 onTap: () =>
                                     navigateToFolder('Analytics', '/analytics'),
-                              ),
-                              _buildPillTile(
-                                icon: Icons.cloud_upload_outlined,
-                                title: 'Mail Backup',
-                                isSelected:
-                                    uiState.activeFolder == 'Mail Backup',
-                                hasLeftBar: true,
-                                collapsed: effectiveCollapsed,
-                                onTap: () =>
-                                    navigateToFolder('Mail Backup', '/backup'),
                               ),
                             ],
                             if (!effectiveCollapsed) ...[

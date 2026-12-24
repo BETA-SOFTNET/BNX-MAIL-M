@@ -75,6 +75,49 @@ class _EmailTileState extends ConsumerState<EmailTile> {
     }
   }
 
+  String _resolveStarFolder(AppUiState uiState, EmailModel email) {
+    final active = uiState.activeFolder;
+    if (email.isDraft ||
+        email.memberOfFolders.contains('Draft') ||
+        active == 'Draft') {
+      return 'Drafts';
+    }
+    if (email.isSent ||
+        email.memberOfFolders.contains('Sent') ||
+        active == 'Sent') {
+      return 'Sent';
+    }
+    if (email.isArchive ||
+        email.memberOfFolders.contains('Archive') ||
+        active == 'Archive') {
+      return 'Archive';
+    }
+    if (email.isSpam ||
+        email.memberOfFolders.contains('Spam') ||
+        active == 'Spam') {
+      return 'Spam';
+    }
+    if (email.isTrash ||
+        email.memberOfFolders.contains('Trash') ||
+        active == 'Trash') {
+      return 'Trash';
+    }
+    if (email.isSnoozed ||
+        email.memberOfFolders.contains('Snoozed') ||
+        active == 'Snoozed') {
+      return 'Snoozed';
+    }
+    if (active == 'Starred' ||
+        active == 'All Mail' ||
+        active == 'Unread' ||
+        active == 'Important') {
+      if (email.memberOfFolders.contains('Inbox')) return 'Inbox';
+      if (email.memberOfFolders.contains('Sent')) return 'Sent';
+      if (email.memberOfFolders.contains('Draft')) return 'Drafts';
+    }
+    return 'Inbox';
+  }
+
   String _displayDateLabel(EmailModel email, AppUiState uiState) {
     final isSnoozedRow =
         uiState.activeFolder == 'Snoozed' ||
@@ -431,9 +474,10 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                           // Star Icon
                           GestureDetector(
                             onTap: () {
-                              ref
-                                  .read(emailProvider.notifier)
-                                  .toggleStar(email.id, 'Inbox');
+                              ref.read(emailProvider.notifier).toggleStar(
+                                    email.id,
+                                    _resolveStarFolder(uiState, email),
+                                  );
                             },
                             child: AnimatedStarIcon(
                               isStarred: email.isStarred,
@@ -564,9 +608,10 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                   size: 20,
                 ),
                 onPressed: () {
-                  ref
-                      .read(emailProvider.notifier)
-                      .toggleStar(email.id, 'Inbox');
+                  ref.read(emailProvider.notifier).toggleStar(
+                        email.id,
+                        _resolveStarFolder(uiState, email),
+                      );
                 },
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
@@ -1042,9 +1087,10 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                           const SizedBox(width: 6),
                           GestureDetector(
                             onTap: () {
-                              ref
-                                  .read(emailProvider.notifier)
-                                  .toggleStar(email.id, 'Inbox');
+                              ref.read(emailProvider.notifier).toggleStar(
+                                    email.id,
+                                    _resolveStarFolder(uiState, email),
+                                  );
                             },
                             child: Icon(
                               email.isStarred
@@ -1169,9 +1215,10 @@ class _EmailTileState extends ConsumerState<EmailTile> {
               if (!isTrashRow) ...[
                 GestureDetector(
                   onTap: () {
-                    ref
-                        .read(emailProvider.notifier)
-                        .toggleStar(email.id, 'Inbox');
+                    ref.read(emailProvider.notifier).toggleStar(
+                          email.id,
+                          _resolveStarFolder(uiState, email),
+                        );
                   },
                   child: Icon(
                     email.isStarred
