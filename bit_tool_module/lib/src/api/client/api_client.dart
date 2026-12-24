@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 
 import 'api_exceptions.dart';
 
@@ -10,21 +10,33 @@ typedef BitToolTokenProvider = Future<String?> Function();
 
 /// Central HTTP Client for making API requests across Bit Tool modules.
 ///
-/// Designed to be host-agnostic: authentication tokens are provided dynamically
-/// by the host application through [tokenProvider] or [staticToken], ensuring
-/// zero dependency on login screens or local storage within this module.
+/// Powered by a shared [Dio] client with gzip compression and connection pooling.
+/// Authentication tokens are provided dynamically by the host application through
+/// [tokenProvider] or [staticToken].
 class BitToolApiClient {
-  final http.Client _client;
+  final Dio _dio;
   final BitToolTokenProvider? _tokenProvider;
   final String? _staticToken;
   final Duration _timeout;
 
   BitToolApiClient({
-    http.Client? client,
+    Dio? dio,
     BitToolTokenProvider? tokenProvider,
     String? staticToken,
     Duration timeout = const Duration(seconds: 15),
-  })  : _client = client ?? http.Client(),
+  })  : _dio = dio ??
+            Dio(
+              BaseOptions(
+                connectTimeout: timeout,
+                receiveTimeout: timeout,
+                headers: const <String, dynamic>{
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json',
+                  'Accept-Encoding': 'gzip',
+                },
+                validateStatus: (_) => true,
+              ),
+            ),
         _tokenProvider = tokenProvider,
         _staticToken = staticToken,
         _timeout = timeout;
@@ -60,6 +72,7 @@ class BitToolApiClient {
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'Accept': 'application/json',
+      'Accept-Encoding': 'gzip',
     };
 
     final token = await _resolveToken(overrideToken: overrideToken);
@@ -74,9 +87,10 @@ class BitToolApiClient {
     return headers;
   }
 
-  /// Executes an HTTP GET request.
-  Future<dynamic> get(
+  Future<dynamic> _request(
+    String method,
     Uri uri, {
+    dynamic body,
     String? token,
     Map<String, String>? extraHeaders,
   }) async {
@@ -85,15 +99,41 @@ class BitToolApiClient {
       extraHeaders: extraHeaders,
     );
 
-    _logRequest('GET', uri, headers);
+    _logRequest(method, uri, headers, body);
 
     try {
-      final response = await _client.get(uri, headers: headers).timeout(_timeout);
-      _logResponse('GET', uri, response);
-      return _handleResponse(response, uri);
-    } on TimeoutException {
-      throw const BitToolTimeoutException();
-    } on http.ClientException catch (e) {
+      final response = await _dio.requestUri<dynamic>(
+        uri,
+        data: body,
+        options: Options(
+          method: method,
+          headers: headers,
+          sendTimeout: _timeout,
+          receiveTimeout: _timeout,
+          responseType: ResponseType.plain,
+          validateStatus: (_) => true,
+        ),
+      );
+      final statusCode = response.statusCode ?? 0;
+      final rawBody = response.data?.toString() ?? '';
+      _logResponse(method, uri, statusCode);
+      return _handleResponse(statusCode, rawBody);
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.sendTimeout ||
+          e.type == DioExceptionType.receiveTimeout) {
+        throw const BitToolTimeoutException();
+      }
+      if (e.type == DioExceptionType.connectionError) {
+        throw BitToolNetworkException('Connection failed: ${e.message}');
+      }
+      final statusCode = e.response?.statusCode;
+      if (statusCode != null) {
+        return _handleResponse(
+          statusCode,
+          e.response?.data?.toString() ?? '',
+        );
+      }
       throw BitToolNetworkException('Connection failed: ${e.message}');
     } on FormatException catch (e) {
       throw BitToolInvalidResponseException('Malformed JSON: ${e.message}');
@@ -109,38 +149,22 @@ class BitToolApiClient {
     }
   }
 
+  /// Executes an HTTP GET request.
+  Future<dynamic> get(
+    Uri uri, {
+    String? token,
+    Map<String, String>? extraHeaders,
+  }) =>
+      _request('GET', uri, token: token, extraHeaders: extraHeaders);
+
   /// Executes an HTTP POST request.
   Future<dynamic> post(
     Uri uri, {
     dynamic body,
     String? token,
     Map<String, String>? extraHeaders,
-  }) async {
-    final headers = await _buildHeaders(
-      overrideToken: token,
-      extraHeaders: extraHeaders,
-    );
-
-    _logRequest('POST', uri, headers, body);
-
-    try {
-      final encodedBody = body != null ? jsonEncode(body) : null;
-      final response = await _client
-          .post(uri, headers: headers, body: encodedBody)
-          .timeout(_timeout);
-      _logResponse('POST', uri, response);
-      return _handleResponse(response, uri);
-    } on TimeoutException {
-      throw const BitToolTimeoutException();
-    } on http.ClientException catch (e) {
-      throw BitToolNetworkException('Connection failed: ${e.message}');
-    } on FormatException catch (e) {
-      throw BitToolInvalidResponseException('Malformed JSON: ${e.message}');
-    } catch (e) {
-      if (e is BitToolApiException) rethrow;
-      throw BitToolApiException(e.toString());
-    }
-  }
+  }) =>
+      _request('POST', uri, body: body, token: token, extraHeaders: extraHeaders);
 
   /// Executes an HTTP PUT request.
   Future<dynamic> put(
@@ -148,32 +172,8 @@ class BitToolApiClient {
     dynamic body,
     String? token,
     Map<String, String>? extraHeaders,
-  }) async {
-    final headers = await _buildHeaders(
-      overrideToken: token,
-      extraHeaders: extraHeaders,
-    );
-
-    _logRequest('PUT', uri, headers, body);
-
-    try {
-      final encodedBody = body != null ? jsonEncode(body) : null;
-      final response = await _client
-          .put(uri, headers: headers, body: encodedBody)
-          .timeout(_timeout);
-      _logResponse('PUT', uri, response);
-      return _handleResponse(response, uri);
-    } on TimeoutException {
-      throw const BitToolTimeoutException();
-    } on http.ClientException catch (e) {
-      throw BitToolNetworkException('Connection failed: ${e.message}');
-    } on FormatException catch (e) {
-      throw BitToolInvalidResponseException('Malformed JSON: ${e.message}');
-    } catch (e) {
-      if (e is BitToolApiException) rethrow;
-      throw BitToolApiException(e.toString());
-    }
-  }
+  }) =>
+      _request('PUT', uri, body: body, token: token, extraHeaders: extraHeaders);
 
   /// Executes an HTTP DELETE request.
   Future<dynamic> delete(
@@ -181,35 +181,12 @@ class BitToolApiClient {
     dynamic body,
     String? token,
     Map<String, String>? extraHeaders,
-  }) async {
-    final headers = await _buildHeaders(
-      overrideToken: token,
-      extraHeaders: extraHeaders,
-    );
-
-    _logRequest('DELETE', uri, headers, body);
-
-    try {
-      final encodedBody = body != null ? jsonEncode(body) : null;
-      final response = await _client
-          .delete(uri, headers: headers, body: encodedBody)
-          .timeout(_timeout);
-      _logResponse('DELETE', uri, response);
-      return _handleResponse(response, uri);
-    } on TimeoutException {
-      throw const BitToolTimeoutException();
-    } on http.ClientException catch (e) {
-      throw BitToolNetworkException('Connection failed: ${e.message}');
-    } catch (e) {
-      if (e is BitToolApiException) rethrow;
-      throw BitToolApiException(e.toString());
-    }
-  }
+  }) =>
+      _request('DELETE', uri, body: body, token: token, extraHeaders: extraHeaders);
 
   /// Standardized response validator and decoder.
-  dynamic _handleResponse(http.Response response, Uri uri) {
-    final code = response.statusCode;
-    final body = response.body.trim();
+  dynamic _handleResponse(int code, String rawBody) {
+    final body = rawBody.trim();
 
     if (code == 204 || (body.isEmpty && code >= 200 && code < 300)) {
       return {'success': true, 'statusCode': code};
@@ -280,10 +257,10 @@ class BitToolApiClient {
     debugPrint('[BitToolApiClient] --> $method $uri');
   }
 
-  void _logResponse(String method, Uri uri, http.Response response) {
+  void _logResponse(String method, Uri uri, int statusCode) {
     if (!kDebugMode) return;
     debugPrint(
-      '[BitToolApiClient] <-- $method $uri [Status: ${response.statusCode}]',
+      '[BitToolApiClient] <-- $method $uri [Status: $statusCode]',
     );
   }
 }

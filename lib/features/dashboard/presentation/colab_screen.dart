@@ -73,11 +73,13 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
   @override
   void initState() {
     super.initState();
-    // Fast real-time sync for active open chat (fetches comments & broadcasts every 3s when inside a chat room)
+    // Fast real-time sync for active open chat (only when Colab is active)
     _activeGroupSyncTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       if (!mounted) return;
       final selectedGroupId = ref.read(selectedColabIdProvider);
       if (selectedGroupId != null && selectedGroupId.isNotEmpty) {
+        final activeFolder = ref.read(appUiProvider).activeFolder;
+        if (activeFolder == 'Casbox') return;
         ref
             .read(colabListProvider.notifier)
             .fetchMessagesForGroup(selectedGroupId);
@@ -127,8 +129,8 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final uiState = ref.watch(appUiProvider);
-    final isDark = uiState.isDarkMode;
+    final isDark = ref.watch(appUiProvider.select((s) => s.isDarkMode));
+    final activeFolder = ref.watch(appUiProvider.select((s) => s.activeFolder));
     final double screenWidth = MediaQuery.of(context).size.width;
     final bool isMobileDevice =
         !kIsWeb &&
@@ -146,14 +148,14 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
         isDark,
         isMobile,
       );
-    } else if (uiState.activeFolder == 'Casbox') {
+    } else if (activeFolder == 'Casbox') {
       content = _buildCasboxView(context, ref, isDark, isMobile);
-    } else if (uiState.activeFolder == 'ColabArchive' ||
-        uiState.activeFolder == 'Archive') {
+    } else if (activeFolder == 'ColabArchive' ||
+        activeFolder == 'Archive') {
       content = _buildColabArchiveView(context, ref, isDark, isMobile);
-    } else if (uiState.activeFolder == 'ColabStar' ||
-        uiState.activeFolder == 'Star' ||
-        uiState.activeFolder == 'Starred') {
+    } else if (activeFolder == 'ColabStar' ||
+        activeFolder == 'Star' ||
+        activeFolder == 'Starred') {
       content = _buildColabStarView(context, ref, isDark, isMobile);
     } else {
       content = _buildColabGroupsView(context, ref, isDark, isMobile);
@@ -199,78 +201,97 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
             ref.watch(settingsProvider.select((s) => s.wallpaper)),
           )
           ? Colors.transparent
-          : (isDark ? BNXColors.darkBg : const Color(0xFFE9F4FF)),
+          : (isMobile
+                ? (isDark ? BNXColors.darkBg : Colors.white)
+                : (isDark ? BNXColors.darkBg : const Color(0xFFE9F4FF))),
       body: SafeArea(
+        bottom: !isMobile,
         child: Padding(
-          padding: EdgeInsets.all(isMobile ? 12 : 20),
+          padding: isMobile ? EdgeInsets.zero : const EdgeInsets.all(20),
           child: Container(
             width: double.infinity,
             decoration: BoxDecoration(
               color: isDark ? const Color(0xFF1E293B) : Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              borderRadius: isMobile
+                  ? BorderRadius.zero
+                  : BorderRadius.circular(16),
+              boxShadow: isMobile
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.3 : 0.04,
+                        ),
+                        blurRadius: 10,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
             ),
-            padding: EdgeInsets.all(isMobile ? 16 : 24),
+            padding: EdgeInsets.fromLTRB(
+              isMobile ? 16 : 24,
+              isMobile ? 12 : 24,
+              isMobile ? 16 : 24,
+              isMobile ? 0 : 24,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Top Header: 👥 Colab + Collaborate with your teams + [+ New Colab]
+                // Top Header: Colab + [+ New Colab]
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
+                    if (isMobile && !isDesktopOS) ...[
+                      IconButton(
+                        icon: const Icon(Icons.menu_rounded),
+                        onPressed: () => Scaffold.of(context).openDrawer(),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 36,
+                          minHeight: 36,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF195BAC).withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.people_alt_rounded,
+                        color: Color(0xFF195BAC),
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
                     Expanded(
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (isMobile && !isDesktopOS) ...[
-                            IconButton(
-                              icon: const Icon(Icons.menu_rounded),
-                              onPressed: () =>
-                                  Scaffold.of(context).openDrawer(),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
+                          Text(
+                            'Colab',
+                            style: TextStyle(
+                              fontSize: isMobile ? 20 : 22,
+                              fontWeight: FontWeight.w700,
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A),
                             ),
-                            const SizedBox(width: 12),
+                          ),
+                          if (!isMobile) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              'Collaborate with your teams',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: isDark
+                                    ? Colors.white60
+                                    : const Color(0xFF64748B),
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ],
-                          const Icon(
-                            Icons.people_alt_rounded,
-                            color: Color(0xFF195BAC),
-                            size: 24,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Colab',
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
-                                    color: isDark
-                                        ? Colors.white
-                                        : const Color(0xFF0F172A),
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Collaborate with your teams',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: isDark
-                                        ? Colors.white60
-                                        : const Color(0xFF64748B),
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          ),
                         ],
                       ),
                     ),
@@ -280,23 +301,23 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                           _showCreateColabDialog(context, ref, isDark),
                       icon: const Icon(
                         Icons.person_add_alt_1_rounded,
-                        size: 17,
+                        size: 16,
                         color: Colors.white,
                       ),
                       label: const Text(
                         'New Colab',
                         style: TextStyle(
                           color: Colors.white,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w600,
                           fontSize: 13,
                         ),
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF195BAC),
                         elevation: 0,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 11,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isMobile ? 14 : 16,
+                          vertical: isMobile ? 10 : 11,
                         ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(20),
@@ -305,16 +326,31 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
+                if (isMobile) ...[
+                  const SizedBox(height: 4),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Text(
+                      'Collaborate with your teams',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: isDark
+                            ? Colors.white60
+                            : const Color(0xFF64748B),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
 
                 // Search Bar: 🔍 Search colab groups...
                 Container(
-                  height: 42,
+                  height: 44,
                   decoration: BoxDecoration(
                     color: isDark
                         ? const Color(0xFF0F172A)
                         : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: isDark
                           ? const Color(0xFF334155)
@@ -336,7 +372,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                           decoration: const InputDecoration(
                             hintText: 'Search colab groups...',
                             hintStyle: TextStyle(
-                              fontSize: 13,
+                              fontSize: 13.5,
                               color: Color(0xFF94A3B8),
                             ),
                             border: InputBorder.none,
@@ -344,7 +380,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                             contentPadding: EdgeInsets.symmetric(vertical: 10),
                           ),
                           style: TextStyle(
-                            fontSize: 13,
+                            fontSize: 13.5,
                             color: isDark
                                 ? Colors.white
                                 : const Color(0xFF0F172A),
@@ -368,7 +404,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
 
                 // Invitation banner if any
                 _buildInvitationBanner(context, ref, isDark),
@@ -378,14 +414,28 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                   child: displayedGroups.isEmpty
                       ? Center(
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 40),
+                            padding: EdgeInsets.only(
+                              bottom: isMobile
+                                  ? MediaQuery.paddingOf(context).bottom + 72
+                                  : 40,
+                            ),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
-                                  Icons.people_alt_rounded,
-                                  size: 60,
-                                  color: Color(0xFF64748B),
+                                Container(
+                                  width: 72,
+                                  height: 72,
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? const Color(0xFF0F172A)
+                                        : const Color(0xFFF1F5F9),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.people_alt_rounded,
+                                    size: 36,
+                                    color: Color(0xFF64748B),
+                                  ),
                                 ),
                                 const SizedBox(height: 16),
                                 Text(
@@ -401,6 +451,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                                 const SizedBox(height: 6),
                                 Text(
                                   'Create a colab group to start collaborating',
+                                  textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 13,
                                     color: isDark
@@ -1946,77 +1997,97 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
   ) {
     final invitations = ref.watch(colabInvitationsProvider);
     if (invitations.isEmpty) return const SizedBox.shrink();
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+
+    final infoRow = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: BNXColors.lightPrimary.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(
+            Icons.group_add_rounded,
+            color: BNXColors.lightPrimary,
+            size: 22,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'You have ${invitations.length} pending Colab invitation${invitations.length > 1 ? 's' : ''}',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                  color: isDark ? Colors.white : const Color(0xFF1E3A8A),
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                'Review your invitations to join new groups.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isDark ? Colors.white60 : const Color(0xFF475569),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final actionBtn = ElevatedButton(
+      onPressed: () => _showInvitationsDialog(context, ref, isDark),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: BNXColors.lightPrimary,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+      child: const Text(
+        'View Invitations',
+        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
+    );
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      margin: EdgeInsets.only(bottom: isCompact ? 12 : 14),
+      padding: EdgeInsets.all(isCompact ? 14 : 16),
       decoration: BoxDecoration(
         color: isDark
             ? BNXColors.lightPrimary.withValues(alpha: 0.15)
-            : const Color(0xFFE3F0FF),
-        borderRadius: BorderRadius.circular(12),
+            : const Color(0xFFEFF6FF),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: BNXColors.lightPrimary.withValues(alpha: 0.3),
+          color: BNXColors.lightPrimary.withValues(alpha: 0.25),
         ),
       ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: BNXColors.lightPrimary.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(
-              Icons.group_add_rounded,
-              color: BNXColors.lightPrimary,
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: isCompact
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  'You have ${invitations.length} pending Colab invitation${invitations.length > 1 ? 's' : ''}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                    color: isDark ? Colors.white : BNXColors.lightPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Review your invitations to join new groups.',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: isDark ? Colors.white54 : Colors.grey.shade600,
-                  ),
-                ),
+                infoRow,
+                const SizedBox(height: 12),
+                actionBtn,
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: infoRow),
+                const SizedBox(width: 12),
+                actionBtn,
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          ElevatedButton(
-            onPressed: () => _showInvitationsDialog(context, ref, isDark),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: BNXColors.lightPrimary,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              elevation: 0,
-            ),
-            child: const Text(
-              'View Invitations',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -4378,6 +4449,21 @@ class _CasboxInteractiveWidgetState
   List<String> _authorizedContacts = [];
   final List<String> _blockedUsers = [];
   final Map<String, bool> _contactConnectionStatus = {};
+  final Map<String, String> _plainTextCache = {};
+
+  String _cachedPlainText(String id, String body) {
+    final key = '${id}_${body.hashCode}';
+    final cached = _plainTextCache[key];
+    if (cached != null) return cached;
+    if (_plainTextCache.length > 300) {
+      _plainTextCache.clear();
+    }
+    final text = emailBodyPlainText(
+      body,
+    ).replaceAll(RegExp(r'\s+'), ' ').trim();
+    _plainTextCache[key] = text;
+    return text;
+  }
 
   bool _checkIsSentByMe(
     CasboxMessage m,
@@ -4534,7 +4620,8 @@ class _CasboxInteractiveWidgetState
           .value
           .uri
           .path;
-      if (path != null && path != '/colab') return;
+      final activeFolder = ref.read(appUiProvider).activeFolder;
+      if (path != null && path != '/colab' && activeFolder != 'Casbox') return;
       _isPolling = true;
       try {
         final mailboxEmails = ref.read(emailProvider).emails;
@@ -4720,7 +4807,7 @@ class _CasboxInteractiveWidgetState
     final allMessages = ref.watch(casboxMessagesProvider);
     final activeAccount = ref.watch(activeAccountProvider);
     final currentUserEmail = activeAccount.email.toLowerCase().trim();
-    final mailboxEmails = ref.watch(emailProvider).emails;
+    final mailboxEmails = ref.read(emailProvider).emails;
 
     bool isSentByMe(CasboxMessage m) =>
         _checkIsSentByMe(m, currentUserEmail, mailboxEmails);
@@ -6076,21 +6163,11 @@ class _CasboxInteractiveWidgetState
     required bool isDark,
     required String contactEmail,
     required String displayName,
+    required bool isBlocked,
   }) {
     final rawHandle = contactEmail.contains('@')
         ? contactEmail.split('@').first
         : contactEmail;
-    final cleanEmailLower = contactEmail.trim().toLowerCase();
-    final rawHandleLower = rawHandle.trim().toLowerCase();
-    final blockedContacts = ref.watch(casboxBlockedContactsProvider);
-    final isBlocked =
-        blockedContacts.any((b) {
-          final clean = b.trim().toLowerCase();
-          final bHandle = clean.contains('@') ? clean.split('@').first : clean;
-          return clean == cleanEmailLower || bHandle == rawHandleLower;
-        }) ||
-        _blockedUsers.contains(contactEmail) ||
-        _blockedUsers.contains(rawHandle);
     final isArchivedMsg = msg.isArchived;
 
     return PopupMenuButton<String>(
@@ -6416,9 +6493,7 @@ class _CasboxInteractiveWidgetState
         final timeStr =
             '$hour12:${msg.timestamp.toLocal().minute.toString().padLeft(2, '0')} $ampm';
 
-        final cleanBody = emailBodyPlainText(
-          msg.body,
-        ).replaceAll(RegExp(r'\s+'), ' ').trim();
+        final cleanBody = _cachedPlainText(msg.id, msg.body);
         final highlighted = isSelected || isChecked;
         final previewStyle = TextStyle(color: colors.muted, fontSize: 12);
         final subject = msg.subject.isNotEmpty ? msg.subject : 'No Subject';
@@ -6610,6 +6685,7 @@ class _CasboxInteractiveWidgetState
                     isDark: isDark,
                     contactEmail: contactEmail,
                     displayName: contactName,
+                    isBlocked: isRowBlocked,
                   ),
                 ],
               ),
@@ -9620,6 +9696,7 @@ class _CasboxDetailPageState extends ConsumerState<_CasboxDetailPage> {
   bool _showReplyBox = false;
 
   Timer? _threadPollingTimer;
+  bool _isThreadPolling = false;
 
   @override
   void initState() {
@@ -9636,27 +9713,32 @@ class _CasboxDetailPageState extends ConsumerState<_CasboxDetailPage> {
   void _startThreadPolling() {
     _threadPollingTimer?.cancel();
     _threadPollingTimer = Timer.periodic(const Duration(seconds: 4), (_) async {
-      if (!mounted) return;
-      final initialMsg = widget.initialMsg;
-      final activeAccount = ref.read(activeAccountProvider);
-      final currentUserEmail = activeAccount.email.toLowerCase().trim();
-      final currentHandle = currentUserEmail.contains('@')
-          ? currentUserEmail.split('@').first
-          : currentUserEmail;
-      final s = initialMsg.sender.toLowerCase().trim();
-      final sHandle = s.contains('@') ? s.split('@').first : s;
-      final sentByMe =
-          s == 'me' ||
-          initialMsg.id.startsWith('local_') ||
-          (currentUserEmail.isNotEmpty &&
-              (s == currentUserEmail || sHandle == currentHandle));
-      final contactEmail = sentByMe
-          ? (initialMsg.to.isNotEmpty ? initialMsg.to : initialMsg.sender)
-          : (initialMsg.sender.isNotEmpty ? initialMsg.sender : initialMsg.to);
-      if (contactEmail.isNotEmpty) {
-        await ref
-            .read(casboxMessagesProvider.notifier)
-            .fetchThreadMessages(contactEmail);
+      if (!mounted || _isThreadPolling) return;
+      _isThreadPolling = true;
+      try {
+        final initialMsg = widget.initialMsg;
+        final activeAccount = ref.read(activeAccountProvider);
+        final currentUserEmail = activeAccount.email.toLowerCase().trim();
+        final currentHandle = currentUserEmail.contains('@')
+            ? currentUserEmail.split('@').first
+            : currentUserEmail;
+        final s = initialMsg.sender.toLowerCase().trim();
+        final sHandle = s.contains('@') ? s.split('@').first : s;
+        final sentByMe =
+            s == 'me' ||
+            initialMsg.id.startsWith('local_') ||
+            (currentUserEmail.isNotEmpty &&
+                (s == currentUserEmail || sHandle == currentHandle));
+        final contactEmail = sentByMe
+            ? (initialMsg.to.isNotEmpty ? initialMsg.to : initialMsg.sender)
+            : (initialMsg.sender.isNotEmpty ? initialMsg.sender : initialMsg.to);
+        if (contactEmail.isNotEmpty) {
+          await ref
+              .read(casboxMessagesProvider.notifier)
+              .fetchThreadMessages(contactEmail);
+        }
+      } finally {
+        _isThreadPolling = false;
       }
     });
   }

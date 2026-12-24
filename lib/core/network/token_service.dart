@@ -326,8 +326,16 @@ class TokenService {
           await saveUserAvatar(cleanEmail, avatar);
         }
         print('[TOKEN SERVICE] Active session switched to: $cleanEmail');
+      } else {
+        cachedAccessToken = null;
+        await _safeDelete(key: _kAccess);
+        await _safeDelete(key: _kRefresh);
+        await _safeWrite(key: _kEmail, value: cleanEmail);
       }
     } else {
+      cachedAccessToken = null;
+      await _safeDelete(key: _kAccess);
+      await _safeDelete(key: _kRefresh);
       await _safeWrite(key: _kEmail, value: cleanEmail);
       print('[TOKEN SERVICE] Active session email updated to: $cleanEmail');
     }

@@ -1,4 +1,4 @@
-import 'package:http/http.dart' as http;
+import 'package:dio/dio.dart';
 
 import '../client/api_client.dart';
 import '../config/api_config.dart';
@@ -22,97 +22,38 @@ class BitToolApiModule {
   final BitToolApiClient client;
 
   // Feature Module Services
-  final ContactsApiService contacts;
-  final NotesApiService notes;
-  final CalendarApiService calendar;
-  final CalculatorApiService calculator;
-  final NotificationsApiService notifications;
-  final WeatherApiService weather;
-  final CurrencyRateService currency;
-  final UserProfileApiService userProfile;
+  late final ContactsApiService contacts;
+  late final NotesApiService notes;
+  late final CalendarApiService calendar;
+  late final CalculatorApiService calculator;
+  late final NotificationsApiService notifications;
+  late final WeatherApiService weather;
+  late final CurrencyRateService currency;
+  late final UserProfileApiService userProfile;
 
   BitToolApiModule({
     BitToolApiConfig? config,
     BitToolTokenProvider? tokenProvider,
     String? staticToken,
-    http.Client? customHttpClient,
+    Dio? customDio,
   })  : config = config ?? const BitToolApiConfig(),
         client = BitToolApiClient(
-          client: customHttpClient,
+          dio: customDio,
           tokenProvider: tokenProvider,
           staticToken: staticToken,
           timeout: config?.timeout ?? const Duration(seconds: 15),
-        ),
-        contacts = ContactsApiService(
-          client: BitToolApiClient(
-            client: customHttpClient,
-            tokenProvider: tokenProvider,
-            staticToken: staticToken,
-            timeout: config?.timeout ?? const Duration(seconds: 15),
-          ),
-          config: config ?? const BitToolApiConfig(),
-        ),
-        notes = NotesApiService(
-          client: BitToolApiClient(
-            client: customHttpClient,
-            tokenProvider: tokenProvider,
-            staticToken: staticToken,
-            timeout: config?.timeout ?? const Duration(seconds: 15),
-          ),
-          config: config ?? const BitToolApiConfig(),
-        ),
-        calendar = CalendarApiService(
-          client: BitToolApiClient(
-            client: customHttpClient,
-            tokenProvider: tokenProvider,
-            staticToken: staticToken,
-            timeout: config?.timeout ?? const Duration(seconds: 15),
-          ),
-          config: config ?? const BitToolApiConfig(),
-        ),
-        calculator = CalculatorApiService(
-          client: BitToolApiClient(
-            client: customHttpClient,
-            tokenProvider: tokenProvider,
-            staticToken: staticToken,
-            timeout: config?.timeout ?? const Duration(seconds: 15),
-          ),
-          config: config ?? const BitToolApiConfig(),
-        ),
-        notifications = NotificationsApiService(
-          client: BitToolApiClient(
-            client: customHttpClient,
-            tokenProvider: tokenProvider,
-            staticToken: staticToken,
-            timeout: config?.timeout ?? const Duration(seconds: 15),
-          ),
-          config: config ?? const BitToolApiConfig(),
-        ),
-        weather = WeatherApiService(
-          client: BitToolApiClient(
-            client: customHttpClient,
-            tokenProvider: tokenProvider,
-            staticToken: staticToken,
-            timeout: config?.timeout ?? const Duration(seconds: 15),
-          ),
-        ),
-        currency = CurrencyRateService(
-          client: BitToolApiClient(
-            client: customHttpClient,
-            tokenProvider: tokenProvider,
-            staticToken: staticToken,
-            timeout: config?.timeout ?? const Duration(seconds: 15),
-          ),
-        ),
-        userProfile = UserProfileApiService(
-          client: BitToolApiClient(
-            client: customHttpClient,
-            tokenProvider: tokenProvider,
-            staticToken: staticToken,
-            timeout: config?.timeout ?? const Duration(seconds: 15),
-          ),
-          config: config ?? const BitToolApiConfig(),
-        );
+        ) {
+    // Share a single Dio-backed BitToolApiClient across all module services
+    // so TCP/TLS connections and gzip headers are reused.
+    contacts = ContactsApiService(client: client, config: this.config);
+    notes = NotesApiService(client: client, config: this.config);
+    calendar = CalendarApiService(client: client, config: this.config);
+    calculator = CalculatorApiService(client: client, config: this.config);
+    notifications = NotificationsApiService(client: client, config: this.config);
+    weather = WeatherApiService(client: client);
+    currency = CurrencyRateService(client: client);
+    userProfile = UserProfileApiService(client: client, config: this.config);
+  }
 
   /// Access to the central API metadata registry listing all module endpoints.
   List<EndpointDescriptor> get allEndpoints => BitToolApiRegistry.allEndpoints;

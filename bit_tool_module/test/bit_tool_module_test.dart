@@ -1,12 +1,41 @@
 import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:bit_tool_module/bit_tool_module.dart';
+
+class _MockResponse {
+  final String body;
+  final int statusCode;
+  const _MockResponse(this.body, this.statusCode);
+}
+
+class _MockDioAdapter implements HttpClientAdapter {
+  final Future<_MockResponse> Function(RequestOptions options) handler;
+  _MockDioAdapter(this.handler);
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final res = await handler(options);
+    return ResponseBody.fromString(
+      res.body,
+      res.statusCode,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -30,22 +59,22 @@ void main() {
     test('All Bit Tool API services send Bearer token, correct URIs, and parse payloads', () async {
       final recordedRequests = <({String method, String url, String? auth, dynamic body})>[];
 
-      final mockHttp = MockClient((request) async {
-        final decodedBody =
-            request.body.isNotEmpty ? jsonDecode(request.body) : null;
-        recordedRequests.add((
-          method: request.method,
-          url: request.url.toString(),
-          auth: request.headers['Authorization'],
-          body: decodedBody,
-        ));
+      final mockDio = Dio(BaseOptions(validateStatus: (_) => true))
+        ..httpClientAdapter = _MockDioAdapter((options) async {
+          final decodedBody = options.data;
+          recordedRequests.add((
+            method: options.method,
+            url: options.uri.toString(),
+            auth: options.headers['Authorization']?.toString(),
+            body: decodedBody,
+          ));
 
-        final path = request.url.path;
-        final method = request.method;
+          final path = options.uri.path;
+          final method = options.method;
 
         // 1. User Profile (/api/users/me)
         if (path == '/api/users/me' && method == 'GET') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {
@@ -61,10 +90,10 @@ void main() {
 
         // 2. Calculator Standard + Compare endpoints
         if (path == '/api/calculator/history' && method == 'GET') {
-          return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+          return _MockResponse(jsonEncode({'success': true, 'data': []}), 200);
         }
         if (path == '/api/calculator/history/all' && method == 'GET') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': [
@@ -90,7 +119,7 @@ void main() {
           );
         }
         if (path == '/api/calculator/sessions' && method == 'POST') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {'id': 'sess_902', 'title': 'Calculated Log'},
@@ -99,7 +128,7 @@ void main() {
           );
         }
         if (path == '/api/calculator/sessions/sess_902/items' && method == 'POST') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {
@@ -115,7 +144,7 @@ void main() {
           );
         }
         if (path == '/api/calculator/sessions/sess_902' && method == 'GET') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {'id': 'sess_902', 'title': 'Calculated Log', 'items': []},
@@ -124,10 +153,10 @@ void main() {
           );
         }
         if (path == '/api/calculator/sessions/sess_902' && method == 'DELETE') {
-          return http.Response(jsonEncode({'success': true}), 200);
+          return _MockResponse(jsonEncode({'success': true}), 200);
         }
         if (path == '/api/calculator/compare/history' && method == 'GET') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': [
@@ -138,7 +167,7 @@ void main() {
           );
         }
         if (path == '/api/calculator/compare/sessions' && method == 'POST') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {'id': 'cmp_2', 'title': 'Comparison Log', 'mode': 'compare'},
@@ -147,7 +176,7 @@ void main() {
           );
         }
         if (path == '/api/calculator/compare/sessions/cmp_2/items' && method == 'POST') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {
@@ -162,7 +191,7 @@ void main() {
           );
         }
         if (path == '/api/calculator/compare/sessions/cmp_2/items/citem_1' && method == 'PUT') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {
@@ -176,21 +205,21 @@ void main() {
           );
         }
         if (path == '/api/calculator/compare/sessions/cmp_2/items/citem_1' && method == 'DELETE') {
-          return http.Response(jsonEncode({'success': true}), 200);
+          return _MockResponse(jsonEncode({'success': true}), 200);
         }
         if (path == '/api/calculator/compare/sessions/cmp_2' && method == 'DELETE') {
-          return http.Response(jsonEncode({'success': true}), 200);
+          return _MockResponse(jsonEncode({'success': true}), 200);
         }
         if (path == '/api/calculator/compare/history' && method == 'DELETE') {
-          return http.Response(jsonEncode({'success': true}), 200);
+          return _MockResponse(jsonEncode({'success': true}), 200);
         }
         if (path == '/api/calculator/sessions' && method == 'DELETE') {
-          return http.Response(jsonEncode({'success': true}), 200);
+          return _MockResponse(jsonEncode({'success': true}), 200);
         }
 
         // 3. Calendar endpoints
         if (path == '/api/calendar/categories' && method == 'GET') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': [{'id': 'cat_1', 'name': 'Audit', 'color': '#EF4444'}],
@@ -199,7 +228,7 @@ void main() {
           );
         }
         if (path == '/api/calendar/categories' && method == 'POST') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {'id': 'cat_2', 'name': 'Tax', 'color': '#10B981'},
@@ -208,7 +237,7 @@ void main() {
           );
         }
         if (path == '/api/calendar/events/month' && method == 'GET') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': [
@@ -225,7 +254,7 @@ void main() {
           );
         }
         if (path == '/api/calendar/events' && method == 'POST') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {
@@ -240,7 +269,7 @@ void main() {
           );
         }
         if (path == '/api/calendar/events/evt_2' && method == 'PUT') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {
@@ -255,10 +284,10 @@ void main() {
           );
         }
         if (path == '/api/calendar/events/evt_2' && method == 'DELETE') {
-          return http.Response(jsonEncode({'success': true}), 200);
+          return _MockResponse(jsonEncode({'success': true}), 200);
         }
         if (path == '/api/calendar/reminders' && method == 'GET') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': [
@@ -269,7 +298,7 @@ void main() {
           );
         }
         if (path == '/api/calendar/reminders' && method == 'POST') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {'id': 'rem_2', 'title': 'Follow up', 'date': '2026-12-03', 'time': '10:00 AM'},
@@ -278,7 +307,7 @@ void main() {
           );
         }
         if (path == '/api/calendar/reminders/rem_2' && method == 'PUT') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {'id': 'rem_2', 'title': 'Updated Follow up', 'date': '2026-12-03', 'time': '11:00 AM'},
@@ -287,7 +316,7 @@ void main() {
           );
         }
         if (path == '/api/calendar/reminders/rem_2/complete' && method == 'PUT') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {'id': 'rem_2', 'title': 'Updated Follow up', 'date': '2026-12-03', 'isCompleted': true},
@@ -296,13 +325,13 @@ void main() {
           );
         }
         if (path == '/api/calendar/reminders/rem_2' && method == 'DELETE') {
-          return http.Response(jsonEncode({'success': true}), 200);
+          return _MockResponse(jsonEncode({'success': true}), 200);
         }
         if (path == '/api/calendar/notes' && method == 'GET') {
-          return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+          return _MockResponse(jsonEncode({'success': true, 'data': []}), 200);
         }
         if (path == '/api/calendar/notes' && method == 'POST') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {'id': 'dn_1', 'title': 'Memo', 'date': '2026-12-03', 'content': 'Text'},
@@ -311,7 +340,7 @@ void main() {
           );
         }
         if (path == '/api/calendar/notes/dn_1' && method == 'PUT') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {'id': 'dn_1', 'title': 'Memo 2', 'date': '2026-12-03', 'content': 'Text 2'},
@@ -320,10 +349,10 @@ void main() {
           );
         }
         if (path == '/api/calendar/notes/dn_1' && method == 'DELETE') {
-          return http.Response(jsonEncode({'success': true}), 200);
+          return _MockResponse(jsonEncode({'success': true}), 200);
         }
         if (path == '/api/calendar/search' && method == 'GET') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {'events': [], 'reminders': [], 'notes': []},
@@ -334,7 +363,7 @@ void main() {
 
         // 4. Contacts endpoints
         if (path == '/api/contacts/get-all' && method == 'GET') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'count': 1,
@@ -346,16 +375,16 @@ void main() {
           );
         }
         if (path == '/api/contacts/get' && method == 'GET') {
-          return http.Response(jsonEncode({'success': true, 'count': 1, 'data': []}), 200);
+          return _MockResponse(jsonEncode({'success': true, 'count': 1, 'data': []}), 200);
         }
         if (path == '/api/contacts/get/cnt_1' && method == 'GET') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({'success': true, 'data': {'id': 'cnt_1', 'firstName': 'Kamesh'}}),
             200,
           );
         }
         if (path == '/api/contacts/add' && method == 'POST') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {'id': 'cnt_2', 'firstName': 'Vikram', 'lastName': 'Sharma', 'email': 'vikram@cliks.com'},
@@ -364,7 +393,7 @@ void main() {
           );
         }
         if (path == '/api/contacts/update/cnt_2' && method == 'PUT') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': {'id': 'cnt_2', 'firstName': 'Vikram', 'role': 'CFO'},
@@ -373,12 +402,12 @@ void main() {
           );
         }
         if (path == '/api/contacts/delete/cnt_2' && method == 'DELETE') {
-          return http.Response(jsonEncode({'success': true}), 200);
+          return _MockResponse(jsonEncode({'success': true}), 200);
         }
 
         // 5. Notes endpoints
         if (path == '/api/notes' && method == 'GET') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': [
@@ -389,30 +418,30 @@ void main() {
           );
         }
         if (path == '/api/notes/note_1' && method == 'GET') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({'success': true, 'data': {'id': 'note_1', 'title': 'Tax Audit', 'content': 'GSTR-9'}}),
             200,
           );
         }
         if (path == '/api/notes/create' && method == 'POST') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({'success': true, 'data': {'id': 'note_2', 'title': 'Rent', 'content': 'Rs 45k'}}),
             201,
           );
         }
         if (path == '/api/notes/update/note_2' && method == 'PUT') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({'success': true, 'data': {'id': 'note_2', 'title': 'Rent Paid', 'content': 'NEFT'}}),
             200,
           );
         }
         if (path == '/api/notes/delete/note_2' && method == 'DELETE') {
-          return http.Response(jsonEncode({'success': true}), 200);
+          return _MockResponse(jsonEncode({'success': true}), 200);
         }
 
         // 6. Notifications endpoints
         if (path == '/api/notifications' && method == 'GET') {
-          return http.Response(
+          return _MockResponse(
             jsonEncode({
               'success': true,
               'data': [
@@ -423,15 +452,15 @@ void main() {
           );
         }
         if (path == '/api/notifications/notif_1/read' && method == 'PUT') {
-          return http.Response(jsonEncode({'success': true}), 200);
+          return _MockResponse(jsonEncode({'success': true}), 200);
         }
         if (path == '/api/notifications/read-all' && method == 'PUT') {
-          return http.Response(jsonEncode({'success': true}), 200);
+          return _MockResponse(jsonEncode({'success': true}), 200);
         }
 
         // 7. Weather & Reverse Geocode public endpoints
-        if (request.url.host == 'api.open-meteo.com') {
-          return http.Response(
+        if (options.uri.host == 'api.open-meteo.com') {
+          return _MockResponse(
             jsonEncode({
               'latitude': 13.125,
               'longitude': 79.875,
@@ -442,16 +471,16 @@ void main() {
             200,
           );
         }
-        if (request.url.host == 'api.bigdatacloud.net') {
-          return http.Response(
+        if (options.uri.host == 'api.bigdatacloud.net') {
+          return _MockResponse(
             jsonEncode({'city': 'Tiruvallur', 'principalSubdivision': 'Tamil Nadu', 'countryName': 'India'}),
             200,
           );
         }
 
         // 8. Currency public endpoints (real Frankfurter v2 JSON list format)
-        if (request.url.host == 'api.frankfurter.dev' && path == '/v2/currencies') {
-          return http.Response(
+        if (options.uri.host == 'api.frankfurter.dev' && path == '/v2/currencies') {
+          return _MockResponse(
             jsonEncode([
               {'iso_code': 'USD', 'name': 'US Dollar', 'symbol': r'$'},
               {'iso_code': 'INR', 'name': 'Indian Rupee', 'symbol': '₹'},
@@ -459,8 +488,8 @@ void main() {
             200,
           );
         }
-        if (request.url.host == 'api.frankfurter.dev' && path == '/v2/rates') {
-          return http.Response(
+        if (options.uri.host == 'api.frankfurter.dev' && path == '/v2/rates') {
+          return _MockResponse(
             jsonEncode([
               {'date': '2026-12-03', 'base': 'USD', 'quote': 'INR', 'rate': 92.75},
             ]),
@@ -468,11 +497,11 @@ void main() {
           );
         }
 
-        return http.Response(jsonEncode({'message': 'Unhandled route: $method $path'}), 404);
+        return _MockResponse(jsonEncode({'message': 'Unhandled route: $method $path'}), 404);
       });
 
       final module = BitToolApiModule(
-        customHttpClient: mockHttp,
+        customDio: mockDio,
         tokenProvider: () async => 'jwt-token-xyz',
       );
 

@@ -12,7 +12,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_riverpod: ^2.5.1
-  http: ^1.2.1
+  dio: ^5.11.1
   lucide_icons_flutter: ^3.1.14+2
 
 dev_dependencies:

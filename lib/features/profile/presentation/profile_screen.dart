@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:file_picker/file_picker.dart';
+import '../../../core/network/token_service.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/neumorphic.dart';
 import '../../../core/widgets/avatar_widget.dart';
@@ -284,6 +285,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       final targetId = acc.email.isNotEmpty
                                           ? acc.email
                                           : acc.id;
+                                      final hasSession =
+                                          await TokenService.hasSavedSession(
+                                            targetId,
+                                          );
+                                      if (!hasSession) {
+                                        if (context.mounted) {
+                                          context.push(
+                                            '/login',
+                                            extra: {'prefillEmail': acc.email},
+                                          );
+                                        }
+                                        return;
+                                      }
                                       await ref
                                           .read(accountsProvider.notifier)
                                           .switchAccount(targetId, ref);

@@ -97,18 +97,37 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
   void initState() {
     super.initState();
     _selectedTab = widget.initialTab.clamp(0, _tabs.length - 1);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final email = ref.read(activeAccountProvider).email;
+      if (email.isNotEmpty) {
+        _loadAccountData(email);
+      }
+    });
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // SECTION 5 API INTEGRATIONS
   // ═══════════════════════════════════════════════════════════════════════════
 
-  void _loadAccountData(String email) {
+  DateTime? _lastAccountLoadAt;
+  String? _lastAccountLoadedFor;
+
+  void _loadAccountData(String email, {bool force = false}) {
+    final normalized = email.trim().toLowerCase();
+    final now = DateTime.now();
+    if (!force &&
+        _lastAccountLoadedFor == normalized &&
+        _lastAccountLoadAt != null &&
+        now.difference(_lastAccountLoadAt!) < const Duration(seconds: 30)) {
+      return;
+    }
+    _lastAccountLoadedFor = normalized;
+    _lastAccountLoadAt = now;
     _loadProfileSettings(email);
     _loadConnectedEmails();
     _loadSubIds();
     _loadSubscriptionData(email);
-    ref.read(settingsProvider.notifier).loadAllSettings();
   }
 
   /// 6.1 Cliks Business Subscription (GET https://cliks.beta-softnet.com/api/v1/business/subscription/{userEmail})
@@ -3115,7 +3134,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                                   children: [
                                     Builder(
                                       builder: (context) {
-                                        final is2Fa = ref.watch(settingsProvider).settings?.twoFactorEnabled ?? false;
+                                        final is2Fa = ref.watch(settingsProvider.select((s) => s.settings?.twoFactorEnabled ?? false));
                                         return Row(
                                           children: [
                                             Text(
@@ -3158,7 +3177,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                                     const SizedBox(height: 3),
                                     Builder(
                                       builder: (context) {
-                                        final is2Fa = ref.watch(settingsProvider).settings?.twoFactorEnabled ?? false;
+                                        final is2Fa = ref.watch(settingsProvider.select((s) => s.settings?.twoFactorEnabled ?? false));
                                         return Text(
                                           is2Fa
                                               ? 'Your account is protected with 2-step verification.'
@@ -3185,7 +3204,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                               else
                                 Builder(
                                   builder: (context) {
-                                    final is2Fa = ref.watch(settingsProvider).settings?.twoFactorEnabled ?? false;
+                                    final is2Fa = ref.watch(settingsProvider.select((s) => s.settings?.twoFactorEnabled ?? false));
                                     return Container(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 16,
@@ -5035,7 +5054,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
   // 5. B2AUTH TAB
   // ═══════════════════════════════════════════════════════════════════════════
   Widget _buildB2AuthTab(AccountModel account, bool isDark, bool isMobile) {
-    final is2Fa = ref.watch(settingsProvider).settings?.twoFactorEnabled ?? false;
+    final is2Fa = ref.watch(settingsProvider.select((s) => s.settings?.twoFactorEnabled ?? false));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

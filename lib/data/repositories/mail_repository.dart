@@ -323,7 +323,13 @@ class MailRepository {
       if (item is Map) {
         try {
           final jsonMap = Map<String, dynamic>.from(item);
-          final email = EmailModel.fromJson(jsonMap, folder: folder);
+          final parsed = EmailModel.fromJson(jsonMap, folder: folder);
+          final cleanOwner = accountEmail.trim().toLowerCase();
+          final email =
+              (parsed.ownerEmail == null || parsed.ownerEmail!.isEmpty) &&
+                  cleanOwner.isNotEmpty
+              ? parsed.copyWith(ownerEmail: cleanOwner)
+              : parsed;
           if (folder == 'Sent' &&
               accountEmail.isNotEmpty &&
               !email.isSentFrom(accountEmail)) {
@@ -675,8 +681,7 @@ class MailRepository {
   }) async {
     final cleanId = cleanUid(uid);
     await ApiClient.post(
-      '/api/mail/mark-read/$cleanId',
-      queryParams: {'folder': folder},
+      '/api/mail/read/$cleanId',
       tempToken: tempToken,
     );
   }
@@ -688,8 +693,7 @@ class MailRepository {
   }) async {
     final cleanId = cleanUid(uid);
     await ApiClient.post(
-      '/api/mail/mark-unread/$cleanId',
-      queryParams: {'folder': folder},
+      '/api/mail/unread/$cleanId',
       tempToken: tempToken,
     );
   }

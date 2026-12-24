@@ -20,19 +20,17 @@ void main() {
 
   setUp(() => recorded.clear());
 
-  test('markRead/markUnread use documented mark-read/mark-unread with folder', () async {
+  test('markRead/markUnread use /api/mail/read and /api/mail/unread', () async {
     await record(() async {
       await MailRepository.markRead('Inbox_101', 'Inbox');
       await MailRepository.markUnread('Inbox_102', 'Inbox');
     });
 
     expect(recorded[0].method, 'POST');
-    expect(recorded[0].uri.path, '/api/mail/mark-read/101');
-    expect(recorded[0].uri.queryParameters['folder'], 'Inbox');
+    expect(recorded[0].uri.path, '/api/mail/read/101');
 
     expect(recorded[1].method, 'POST');
-    expect(recorded[1].uri.path, '/api/mail/mark-unread/102');
-    expect(recorded[1].uri.queryParameters['folder'], 'Inbox');
+    expect(recorded[1].uri.path, '/api/mail/unread/102');
   });
 
   test('restoreFromTrash and unarchiveEmail include folder query parameter', () async {

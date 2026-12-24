@@ -194,8 +194,13 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
   @override
   Widget build(BuildContext context) {
     final uiState = ref.watch(appUiProvider);
-    final emails = ref.watch(emailListProvider);
     final activeAccount = ref.watch(activeAccountProvider);
+    final activeEmailClean = activeAccount.email.trim().toLowerCase();
+    final emails = ref.watch(emailListProvider).where((e) {
+      if (activeEmailClean.isEmpty) return true;
+      final owner = e.ownerEmail?.trim().toLowerCase() ?? '';
+      return owner.isEmpty || owner == activeEmailClean;
+    }).toList();
     final isDark = uiState.isDarkMode;
     final bool isDesktopOS =
         (!kIsWeb &&
@@ -452,10 +457,12 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           return e.recipient.trim().toLowerCase().contains(targetTo);
         }).toList();
       }
-      if (_allMailReadStatus == 'unread') {
-        filtered = filtered.where((e) => !e.isRead).toList();
-      } else if (_allMailReadStatus == 'read') {
-        filtered = filtered.where((e) => e.isRead).toList();
+      if (effectiveFolder.toLowerCase() != 'all inboxes') {
+        if (_allMailReadStatus == 'unread') {
+          filtered = filtered.where((e) => !e.isRead).toList();
+        } else if (_allMailReadStatus == 'read') {
+          filtered = filtered.where((e) => e.isRead).toList();
+        }
       }
       if (_allMailHasAttachmentOnly) {
         filtered = filtered
@@ -1109,6 +1116,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         visibleIds.isNotEmpty && visibleIds.every(selectedIds.contains);
     final bool isArchiveSection = effectiveFolder == 'Archive';
     final bool isTrashSection = effectiveFolder == 'Trash';
+    final bool isAllInboxesSection =
+        effectiveFolder.toLowerCase() == 'all inboxes';
 
     final selectedEmails = visibleEmails
         .where((e) => selectedIds.contains(e.id))
@@ -1230,31 +1239,33 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
             ),
-            const SizedBox(width: 4),
-            IconButton(
-              icon: Icon(
-                allSelectedRead
-                    ? Icons.mark_email_unread_outlined
-                    : Icons.mark_email_read_outlined,
-                size: 18,
-                color: iconColor,
+            if (!isAllInboxesSection) ...[
+              const SizedBox(width: 4),
+              IconButton(
+                icon: Icon(
+                  allSelectedRead
+                      ? Icons.mark_email_unread_outlined
+                      : Icons.mark_email_read_outlined,
+                  size: 18,
+                  color: iconColor,
+                ),
+                tooltip: allSelectedRead ? 'Mark as unread' : 'Mark as read',
+                onPressed: () {
+                  for (final id in selectedIds) {
+                    ref
+                        .read(emailProvider.notifier)
+                        .toggleRead(
+                          id,
+                          effectiveFolder,
+                          forceValue: !allSelectedRead,
+                        );
+                  }
+                  ref.read(appUiProvider.notifier).clearSelection();
+                },
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
               ),
-              tooltip: allSelectedRead ? 'Mark as unread' : 'Mark as read',
-              onPressed: () {
-                for (final id in selectedIds) {
-                  ref
-                      .read(emailProvider.notifier)
-                      .toggleRead(
-                        id,
-                        effectiveFolder,
-                        forceValue: !allSelectedRead,
-                      );
-                }
-                ref.read(appUiProvider.notifier).clearSelection();
-              },
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-            ),
+            ],
             const SizedBox(width: 4),
             IconButton(
               icon: const Icon(
@@ -1363,31 +1374,33 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
             ),
-            const SizedBox(width: 4),
-            IconButton(
-              icon: Icon(
-                allSelectedRead
-                    ? Icons.mark_email_unread_outlined
-                    : Icons.mark_email_read_outlined,
-                size: 18,
-                color: iconColor,
+            if (!isAllInboxesSection) ...[
+              const SizedBox(width: 4),
+              IconButton(
+                icon: Icon(
+                  allSelectedRead
+                      ? Icons.mark_email_unread_outlined
+                      : Icons.mark_email_read_outlined,
+                  size: 18,
+                  color: iconColor,
+                ),
+                tooltip: allSelectedRead ? 'Mark as unread' : 'Mark as read',
+                onPressed: () {
+                  for (final id in selectedIds) {
+                    ref
+                        .read(emailProvider.notifier)
+                        .toggleRead(
+                          id,
+                          effectiveFolder,
+                          forceValue: !allSelectedRead,
+                        );
+                  }
+                  ref.read(appUiProvider.notifier).clearSelection();
+                },
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
               ),
-              tooltip: allSelectedRead ? 'Mark as unread' : 'Mark as read',
-              onPressed: () {
-                for (final id in selectedIds) {
-                  ref
-                      .read(emailProvider.notifier)
-                      .toggleRead(
-                        id,
-                        effectiveFolder,
-                        forceValue: !allSelectedRead,
-                      );
-                }
-                ref.read(appUiProvider.notifier).clearSelection();
-              },
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-            ),
+            ],
             const SizedBox(width: 4),
             IconButton(
               icon: const Icon(
@@ -1499,26 +1512,28 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                     ],
                   ),
                 ),
-              const PopupMenuItem<String>(
-                value: 'read',
-                child: Row(
-                  children: [
-                    Icon(Icons.mark_email_read_outlined, size: 18),
-                    SizedBox(width: 10),
-                    Text('Mark as read', style: TextStyle(fontSize: 13.5)),
-                  ],
+              if (!isAllInboxesSection) ...[
+                const PopupMenuItem<String>(
+                  value: 'read',
+                  child: Row(
+                    children: [
+                      Icon(Icons.mark_email_read_outlined, size: 18),
+                      SizedBox(width: 10),
+                      Text('Mark as read', style: TextStyle(fontSize: 13.5)),
+                    ],
+                  ),
                 ),
-              ),
-              PopupMenuItem<String>(
-                value: 'unread',
-                child: Row(
-                  children: [
-                    Icon(Icons.mark_email_unread_outlined, size: 18),
-                    SizedBox(width: 10),
-                    Text('Mark as unread', style: TextStyle(fontSize: 13.5)),
-                  ],
+                const PopupMenuItem<String>(
+                  value: 'unread',
+                  child: Row(
+                    children: [
+                      Icon(Icons.mark_email_unread_outlined, size: 18),
+                      SizedBox(width: 10),
+                      Text('Mark as unread', style: TextStyle(fontSize: 13.5)),
+                    ],
+                  ),
                 ),
-              ),
+              ],
               PopupMenuItem<String>(
                 value: 'snooze',
                 child: Row(
@@ -2725,69 +2740,72 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                   setState(() => _allMailHasAttachmentOnly = v);
                 },
               ),
-              const SizedBox(height: 12),
-              Text(
-                'MESSAGE STATUS',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
-                  color: isDark ? Colors.white60 : const Color(0xFF64748B),
+              if (ref.read(appUiProvider).activeFolder.toLowerCase() !=
+                  'all inboxes') ...[
+                const SizedBox(height: 12),
+                Text(
+                  'MESSAGE STATUS',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                    color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF0F172A)
-                      : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
+                const SizedBox(height: 6),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
                     color: isDark
-                        ? BNXColors.darkBorder
-                        : const Color(0xFFE2E8F0),
-                  ),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _allMailReadStatus,
-                    isExpanded: true,
+                        ? const Color(0xFF0F172A)
+                        : const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(12),
-                    dropdownColor: isDark
-                        ? const Color(0xFF1E293B)
-                        : Colors.white,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: isDark ? Colors.white : const Color(0xFF1E293B),
+                    border: Border.all(
+                      color: isDark
+                          ? BNXColors.darkBorder
+                          : const Color(0xFFE2E8F0),
                     ),
-                    icon: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 18,
-                      color: isDark ? Colors.white70 : const Color(0xFF475569),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: _allMailReadStatus,
+                      isExpanded: true,
+                      borderRadius: BorderRadius.circular(12),
+                      dropdownColor: isDark
+                          ? const Color(0xFF1E293B)
+                          : Colors.white,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: isDark ? Colors.white : const Color(0xFF1E293B),
+                      ),
+                      icon: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 18,
+                        color: isDark ? Colors.white70 : const Color(0xFF475569),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'all',
+                          child: Text('All Messages'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'unread',
+                          child: Text('Unread only'),
+                        ),
+                        DropdownMenuItem(value: 'read', child: Text('Read only')),
+                      ],
+                      onChanged: (val) {
+                        if (val == null) return;
+                        setState(() {
+                          _allMailReadStatus = val;
+                        });
+                        setDialogState(() {});
+                      },
                     ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'all',
-                        child: Text('All Messages'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'unread',
-                        child: Text('Unread only'),
-                      ),
-                      DropdownMenuItem(value: 'read', child: Text('Read only')),
-                    ],
-                    onChanged: (val) {
-                      if (val == null) return;
-                      setState(() {
-                        _allMailReadStatus = val;
-                      });
-                      setDialogState(() {});
-                    },
                   ),
                 ),
-              ),
+              ],
             ],
           );
         },

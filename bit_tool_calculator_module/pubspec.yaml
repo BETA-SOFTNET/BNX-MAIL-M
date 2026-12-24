@@ -1,0 +1,20 @@
+name: bit_tool_calculator_module
+description: Standalone Bit Tool Calculator UI module (all modes, offline/no-API).
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  provider: ^6.1.2
+  intl: any
+  http: any
+  url_launcher: ^6.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0

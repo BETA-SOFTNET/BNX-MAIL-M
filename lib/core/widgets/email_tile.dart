@@ -131,11 +131,13 @@ class _EmailTileState extends ConsumerState<EmailTile> {
     final isDark = uiState.isDarkMode;
     final email = widget.email;
     final isSelectedForBulk = uiState.selectedEmailIds.contains(email.id);
+    final bool isAllInboxes =
+        uiState.activeFolder.toLowerCase() == 'all inboxes';
 
-    final FontWeight textWeight = email.isRead
+    final FontWeight textWeight = (isAllInboxes || email.isRead)
         ? FontWeight.normal
         : FontWeight.bold;
-    final Color textColor = email.isRead
+    final Color textColor = (isAllInboxes || email.isRead)
         ? (isDark ? BNXColors.darkTextSecondary : BNXColors.lightTextSecondary)
         : (isDark ? Colors.white : BNXColors.lightTextPrimary);
 
@@ -378,8 +380,11 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                             const SizedBox(width: 8),
                           ],
 
-                          // Unread Dot (never show for Drafts or Scheduled items)
-                          if (!email.isRead && !isDraftItem && !isScheduledItem) ...[
+                          // Unread Dot (never show for All Inboxes, Drafts, or Scheduled items)
+                          if (!isAllInboxes &&
+                              !email.isRead &&
+                              !isDraftItem &&
+                              !isScheduledItem) ...[
                             Container(
                               width: 8,
                               height: 8,
@@ -540,7 +545,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                 margin: const EdgeInsets.only(right: 8),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: !email.isRead
+                  color: (!isAllInboxes && !email.isRead)
                       ? (isDark
                             ? BNXColors.darkPrimary
                             : BNXColors.lightPrimary)
@@ -814,19 +819,23 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                                                 );
                                           },
                                         ),
-                                        _buildQuickAction(
-                                          icon: email.isRead
-                                              ? Icons.mark_email_unread_outlined
-                                              : Icons.mark_email_read_outlined,
-                                          tooltip: email.isRead
-                                              ? 'Mark as unread'
-                                              : 'Mark as read',
-                                          onTap: () {
-                                            ref
-                                                .read(emailProvider.notifier)
-                                                .toggleRead(email.id, uiState.activeFolder);
-                                          },
-                                        ),
+                                        if (!isAllInboxes)
+                                          _buildQuickAction(
+                                            icon: email.isRead
+                                                ? Icons.mark_email_unread_outlined
+                                                : Icons.mark_email_read_outlined,
+                                            tooltip: email.isRead
+                                                ? 'Mark as unread'
+                                                : 'Mark as read',
+                                            onTap: () {
+                                              ref
+                                                  .read(emailProvider.notifier)
+                                                  .toggleRead(
+                                                    email.id,
+                                                    uiState.activeFolder,
+                                                  );
+                                            },
+                                          ),
                                       ],
                           ),
                         ),

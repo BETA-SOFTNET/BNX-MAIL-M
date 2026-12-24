@@ -99,6 +99,14 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
   final GlobalKey _inlineComposerKey = GlobalKey();
   (String, String, String, String)? _requestedDetails;
 
+  @override
+  void didUpdateWidget(covariant EmailBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.emailId != widget.emailId) {
+      _openedFromList = false;
+    }
+  }
+
   void _openInlineComposer({required bool forward}) {
     setState(() {
       _showInlineComposer = true;
@@ -325,10 +333,11 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
               (email.isSent ? 'Sent' : 'Inbox');
     final canManage =
         email.id != 'error' &&
+        !fromAllInboxes &&
         !isAllInboxesMessage &&
         (ownerEmail.isEmpty || ownerEmail == accountEmail);
 
-    if (!_openedFromList && navigation != null && canManage) {
+    if (!_openedFromList && canManage) {
       _openedFromList = true;
       if (!email.isRead) {
         WidgetsBinding.instance.addPostFrameCallback((_) {

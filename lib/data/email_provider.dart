@@ -47,6 +47,7 @@ class EmailState {
 class EmailNotifier extends StateNotifier<EmailState> {
   final Map<String, EmailState> _accountCaches = {};
   String _currentAccountId = 'default';
+  int _accountRevision = 0;
 
   EmailNotifier() : super(const EmailState()) {
     _startPolling();
@@ -69,8 +70,15 @@ class EmailNotifier extends StateNotifier<EmailState> {
   }
 
   void clear() {
+    _accountRevision++;
     _pollingTimer?.cancel();
+    _folderCancelToken?.cancel('Cleared');
+    _folderCancelToken = null;
     _inFlightInitialLoad = null;
+    _isSyncing = false;
+    _pendingFolderMutation = false;
+    _knownStaleUids.clear();
+    _currentAccountId = 'default';
     state = const EmailState();
     _accountCaches.clear();
     MailRepository.serverFolderCounts.clear();
@@ -78,14 +86,21 @@ class EmailNotifier extends StateNotifier<EmailState> {
   }
 
   Future<void> switchAccountContext(String accountId) async {
+    final cleanId = accountId.trim().toLowerCase();
+    _accountRevision++;
     MailRepository.serverFolderCounts.clear();
+    _folderCancelToken?.cancel('Account switched');
+    _folderCancelToken = null;
     _inFlightInitialLoad = null;
-    if (_currentAccountId.isNotEmpty) {
+    _isSyncing = false;
+    _pendingFolderMutation = false;
+    _knownStaleUids.clear();
+    if (_currentAccountId.isNotEmpty && _currentAccountId != 'default') {
       _accountCaches[_currentAccountId] = state;
     }
-    _currentAccountId = accountId;
-    if (_accountCaches.containsKey(accountId)) {
-      state = _accountCaches[accountId]!;
+    _currentAccountId = cleanId;
+    if (_accountCaches.containsKey(cleanId)) {
+      state = _accountCaches[cleanId]!;
       initialLoad(background: true);
     } else {
       state = const EmailState();
@@ -108,10 +123,16 @@ class EmailNotifier extends StateNotifier<EmailState> {
   }
 
   Future<void> _initialLoadImpl({bool background = false}) async {
+    final revision = _accountRevision;
     // Cold-start guard: never hit protected mail endpoints until the user
     // session (access token + email) has resolved.
     if (!await TokenService.hasActiveSession()) return;
-    final accountEmail = await TokenService.getUserEmail() ?? '';
+    if (!mounted || revision != _accountRevision) return;
+    final accountEmail = (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
+    if (!mounted || revision != _accountRevision) return;
+    if (_currentAccountId == 'default' && accountEmail.isNotEmpty) {
+      _currentAccountId = accountEmail;
+    }
 
     // Cache-first cold start: show the last known Inbox immediately (offline
     // safe), then let the normal network fetch refresh/merge into the same state.
@@ -121,14 +142,17 @@ class EmailNotifier extends StateNotifier<EmailState> {
         accountEmail,
         'Inbox',
       );
+      if (!mounted || revision != _accountRevision) return;
       if (cachedRaw != null && cachedRaw.isNotEmpty) {
         final cachedList = await MailRepository.parseEmailsFromRawAsync(
           cachedRaw,
           'Inbox',
           accountEmail: accountEmail,
         );
+        if (!mounted || revision != _accountRevision) return;
         if (cachedList.isNotEmpty) {
-          await _mergeInbox(cachedList);
+          await _mergeInbox(cachedList, revision: revision);
+          if (!mounted || revision != _accountRevision) return;
           cacheHydrated = true;
         }
       }
@@ -145,8 +169,10 @@ class EmailNotifier extends StateNotifier<EmailState> {
         limit: 30,
         expandPagination: false,
       ).catchError((_) => <EmailModel>[]);
+      if (!mounted || revision != _accountRevision) return;
 
-      await _mergeInbox(fastInboxList);
+      await _mergeInbox(fastInboxList, revision: revision);
+      if (!mounted || revision != _accountRevision) return;
 
       print(
         '[FAST LOAD] Primary Inbox rendered (${fastInboxList.length} emails). Hydrating full Inbox & secondary folders in background...',
@@ -167,13 +193,16 @@ class EmailNotifier extends StateNotifier<EmailState> {
       ];
 
       Future<void> hydrateWave(List<String> folders) async {
+        if (!mounted || revision != _accountRevision) return;
         await Future.wait(
           folders.map((folderName) async {
+            if (!mounted || revision != _accountRevision) return;
             try {
               final list = await MailRepository.fetchFolder(
                 folderName,
                 limit: 1000,
               );
+              if (!mounted || revision != _accountRevision) return;
               if (list.isNotEmpty) {
                 _mergeFolderResults(folderName, list);
               }
@@ -186,11 +215,14 @@ class EmailNotifier extends StateNotifier<EmailState> {
         // Give Casbox & Profile a short head start before hydrating secondary
         // mail folders in small batches of 2 so mobile bandwidth isn't choked.
         await Future<void>.delayed(const Duration(milliseconds: 600));
+        if (!mounted || revision != _accountRevision) return;
         for (int i = 0; i < remainingFolders.length; i += 2) {
+          if (!mounted || revision != _accountRevision) return;
           final end = (i + 2 <= remainingFolders.length)
               ? i + 2
               : remainingFolders.length;
           await hydrateWave(remainingFolders.sublist(i, end));
+          if (!mounted || revision != _accountRevision) return;
           await Future<void>.delayed(const Duration(milliseconds: 120));
         }
         print('[FAST LOAD] All secondary folders hydrated successfully.');
@@ -204,7 +236,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
   }
 
   /// Merges an Inbox result (live or disk-cached) into the current state.
-  Future<void> _mergeInbox(List<EmailModel> inboxList) async {
+  Future<void> _mergeInbox(List<EmailModel> inboxList, {int? revision}) async {
+    if (!mounted || (revision != null && revision != _accountRevision)) return;
     final merged = <String, EmailModel>{};
     for (final e in state.emails) {
       merged[e.canonicalKey] = e;
@@ -227,6 +260,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     }
 
     final savedLabelsMap = await TokenService.getAssignedEmailLabels();
+    if (!mounted || (revision != null && revision != _accountRevision)) return;
     if (savedLabelsMap.isNotEmpty) {
       for (final entry in merged.entries) {
         final e = entry.value;
@@ -356,11 +390,12 @@ class EmailNotifier extends StateNotifier<EmailState> {
       return;
     }
 
+    final revision = _accountRevision;
     _isSyncing = true;
     try {
       final fetched = await MailRepository.fetchFolder('Inbox', limit: 1000);
+      if (!mounted || revision != _accountRevision) return;
       if (fetched.isEmpty) {
-        _isSyncing = false;
         return;
       }
 
@@ -521,6 +556,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     if (state.loadedFolders.contains(folder) && !background) return;
     if (state.isLoading && !background) return;
 
+    final revision = _accountRevision;
     if (!background) {
       _folderCancelToken?.cancel('Switched folder to $folder');
       _folderCancelToken = CancelToken();
@@ -532,6 +568,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
         limit: 1000,
         cancelToken: background ? null : _folderCancelToken,
       );
+      if (!mounted || revision != _accountRevision) return;
       final merged = <String, EmailModel>{};
       final localDrafts = <EmailModel>[];
       for (final e in state.emails) {
@@ -646,8 +683,10 @@ class EmailNotifier extends StateNotifier<EmailState> {
   Future<void> forceRefreshFolder(String folder) async {
     if (MailRepository.nonMailFolders.contains(folder)) return;
     if (folder == 'Storage') return;
+    final revision = _accountRevision;
     try {
       final fetched = await MailRepository.fetchFolder(folder, limit: 1000);
+      if (!mounted || revision != _accountRevision) return;
       final merged = <String, EmailModel>{};
 
       final localDrafts = <EmailModel>[];
@@ -1021,9 +1060,15 @@ class EmailNotifier extends StateNotifier<EmailState> {
   Future<void> fetchCategory(String category) async {
     final name = EmailModel.categoryName(category);
     if (name == null) return;
+    final revision = _accountRevision;
     final account = _currentAccountId;
     final results = await LabelRepository.fetchCategory(name.toLowerCase());
-    if (!mounted || account != _currentAccountId || results == null) return;
+    if (!mounted ||
+        revision != _accountRevision ||
+        account != _currentAccountId ||
+        results == null) {
+      return;
+    }
 
     final merged = <String, EmailModel>{
       for (final email in state.emails)
