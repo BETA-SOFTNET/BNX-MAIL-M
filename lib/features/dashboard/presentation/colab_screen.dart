@@ -4949,6 +4949,14 @@ class _CasboxInteractiveWidgetState
 
     messages.sort((a, b) => b.timestamp.compareTo(a.timestamp));
 
+    if (_activeTab == 'Requests') {
+      final seenSenders = <String>{};
+      messages.retainWhere((m) {
+        final senderKey = m.sender.trim().toLowerCase();
+        return seenSenders.add(senderKey);
+      });
+    }
+
     final selectedThreadId = ref.watch(selectedCasboxThreadProvider);
     if (selectedThreadId == null && _selectedDesktopMessage != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -5222,6 +5230,8 @@ class _CasboxInteractiveWidgetState
               message.isPendingRequest &&
               !message.isArchived,
         )
+        .map((message) => message.sender.trim().toLowerCase())
+        .toSet()
         .length;
 
     return Container(

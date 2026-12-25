@@ -595,23 +595,21 @@ class MailRepository {
     final hasLocalFiles = attachments.any((a) => a.filePath != null);
 
     if (hasLocalFiles) {
-      // 1. Create draft
+      // 1. Create database-backed draft via /api/mail/drafts (expects String to/cc/bcc)
       final body = <String, dynamic>{
-        'uid': null,
         'to': to,
-        'cc': cc ?? '',
-        'bcc': bcc ?? '',
         'subject': subject,
+        'content': content,
         'body': content,
         'isHtml': isHtml,
-        'isStarred': false,
-        'starred': false,
         'attachments': const [],
       };
+      if (cc != null && cc.isNotEmpty) body['cc'] = cc;
+      if (bcc != null && bcc.isNotEmpty) body['bcc'] = bcc;
 
-      final res = await ApiClient.post('/api/mail/draft', body: body);
+      final res = await ApiClient.post('/api/mail/drafts', body: body);
       final draftId =
-          (res['uid'] ?? res['id'] ?? res['data']?['id'] ?? res['data']?['uid'])
+          (res['data']?['id'] ?? res['id'] ?? res['data']?['uid'] ?? res['uid'])
               ?.toString();
       if (draftId == null) {
         throw const ApiException(
@@ -620,19 +618,42 @@ class MailRepository {
         );
       }
 
-      // 2. Upload each local file
+      // 2. Upload each local file to POST /api/mail/drafts/{id}/attachments
+      //    and collect the server-returned object-store metadata.
+      final uploadedAttachments = <Map<String, dynamic>>[];
       for (final file in attachments) {
         if (file.filePath != null) {
-          await ApiClient.uploadAttachment(draftId, file.filePath!);
+          final uploaded = await ApiClient.uploadAttachment(
+            draftId,
+            file.filePath!,
+          );
+          if (uploaded != null) {
+            uploadedAttachments.add(uploaded);
+          }
+        } else {
+          uploadedAttachments.add(file.toJson());
         }
       }
 
-      // 3. Send the draft
-      try {
-        await ApiClient.post('/api/mail/draft/$draftId/send');
-      } catch (_) {
-        await ApiClient.post('/api/mail/drafts/$draftId/send');
-      }
+      // 3. Send via POST /api/mail/send with draftId + uploaded attachments
+      //    (matching the web client flow so object-store URLs are used directly).
+      final sendBody = <String, dynamic>{
+        'to': to,
+        'subject': subject,
+        'body': content,
+        'isHtml': isHtml,
+        'attachments': uploadedAttachments,
+        'draftId': int.tryParse(draftId) ?? draftId,
+        'draftUid': null,
+        'isStarred': false,
+        'starred': false,
+        'replyMode': 'compose',
+        'uid': null,
+      };
+      if (cc != null && cc.isNotEmpty) sendBody['cc'] = cc;
+      if (bcc != null && bcc.isNotEmpty) sendBody['bcc'] = bcc;
+
+      await ApiClient.post('/api/mail/send', body: sendBody);
     } else {
       // Direct send
       final body = <String, dynamic>{

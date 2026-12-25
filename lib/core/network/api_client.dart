@@ -457,14 +457,28 @@ class ApiClient {
     }
   }
 
-  /// Uploads attachment to draft via multipart/form-data.
-  static Future<void> uploadAttachment(String draftId, String filePath) async {
-    await uploadFormData(
+  /// Uploads attachment to draft via multipart/form-data and returns server metadata.
+  static Future<Map<String, dynamic>?> uploadAttachment(
+    String draftId,
+    String filePath,
+  ) async {
+    final res = await uploadFormData(
       '/api/mail/drafts/$draftId/attachments',
       formDataBuilder: () async => FormData.fromMap({
-        'file': await MultipartFile.fromFile(filePath),
+        'file': await MultipartFile.fromFile(
+          filePath,
+          filename: filePath.split(Platform.pathSeparator).last,
+        ),
       }),
     );
+    final data = res['data'];
+    if (data is Map<String, dynamic>) {
+      return data;
+    }
+    if (data is Map) {
+      return Map<String, dynamic>.from(data);
+    }
+    return null;
   }
 
   /// Uploads user profile picture via multipart/form-data.
