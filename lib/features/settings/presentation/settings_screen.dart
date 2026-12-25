@@ -382,6 +382,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _enablePasswordRecovery = true;
   bool _isRecoveryEmailVerified = false;
   bool _isRecoveryPhoneVerified = false;
+  bool _isSendingRecoveryEmailOtp = false;
+  bool _isSendingRecoveryPhoneOtp = false;
   final TextEditingController _recoveryEmailAddressController =
       TextEditingController();
   final TextEditingController _recoveryPhoneNumberController =
@@ -1755,7 +1757,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   : const Color(0xFF1E293B),
                             ),
                           ),
-                          _buildVerificationBadge(_isRecoveryEmailVerified),
+                          _buildVerificationBadge(
+                            _isRecoveryEmailVerified,
+                            verifiedLabel: 'Recovery Email Verified ✓',
+                          ),
+                          if (!_isRecoveryEmailVerified)
+                            _buildVerifyContactButton(
+                              isLoading: _isSendingRecoveryEmailOtp,
+                              onTap: () => _startRecoveryVerification(
+                                type: 'email',
+                                controller: _recoveryEmailAddressController,
+                                isDark: isDark,
+                              ),
+                            ),
                         ],
                       ),
                       const SizedBox(height: 8),
@@ -1829,7 +1843,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   : const Color(0xFF1E293B),
                             ),
                           ),
-                          _buildVerificationBadge(_isRecoveryPhoneVerified),
+                          _buildVerificationBadge(
+                            _isRecoveryPhoneVerified,
+                            verifiedLabel: 'Recovery Phone Verified ✓',
+                          ),
+                          if (!_isRecoveryPhoneVerified)
+                            _buildVerifyContactButton(
+                              isLoading: _isSendingRecoveryPhoneOtp,
+                              onTap: () => _startRecoveryVerification(
+                                type: 'phone',
+                                controller: _recoveryPhoneNumberController,
+                                isDark: isDark,
+                              ),
+                            ),
                         ],
                       ),
                       const SizedBox(height: 8),
@@ -2167,17 +2193,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   // ── Verification Badge Helper ─────────────────────────────────────────────
-  Widget _buildVerificationBadge(bool isVerified) {
+  Widget _buildVerificationBadge(
+    bool isVerified, {
+    String verifiedLabel = 'Verified',
+  }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
         color: isVerified
             ? const Color(0xFFDCFCE7)
             : const Color(0xFFFEF3C7),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
-        isVerified ? 'Verified' : 'Unverified',
+        isVerified ? verifiedLabel : 'Unverified',
         style: TextStyle(
           color: isVerified
               ? const Color(0xFF15803D)
@@ -2187,6 +2216,520 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  Widget _buildVerifyContactButton({
+    required bool isLoading,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: isLoading ? null : onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+        decoration: BoxDecoration(
+          color: const Color(0xFF4F46E5),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: isLoading
+            ? const SizedBox(
+                width: 12,
+                height: 12,
+                child: CircularProgressIndicator(
+                  strokeWidth: 1.8,
+                  color: Colors.white,
+                ),
+              )
+            : const Text(
+                'Verify',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 11,
+                ),
+              ),
+      ),
+    );
+  }
+
+  String _maskRecoveryContact(String contact, String type) {
+    if (type == 'email') {
+      final parts = contact.split('@');
+      if (parts.length == 2 && parts[0].length >= 2) {
+        final local = parts[0];
+        final stars = '*' * (local.length - 2).clamp(3, 10);
+        return '${local[0]}$stars${local[local.length - 1]}@${parts[1]}';
+      }
+      return contact;
+    }
+    if (contact.length >= 4) {
+      return '${contact.substring(0, 2)}${'*' * (contact.length - 4)}${contact.substring(contact.length - 2)}';
+    }
+    return contact;
+  }
+
+  Future<void> _startRecoveryVerification({
+    required String type,
+    required TextEditingController controller,
+    required bool isDark,
+  }) async {
+    final isEmail = type == 'email';
+    var contact = controller.text.trim();
+    if (isEmail) {
+      contact = contact.toLowerCase();
+      if (contact.isEmpty ||
+          !RegExp(r'^[^@\s]+@bnxmail\.com$').hasMatch(contact)) {
+        _showSnackBar('Please enter a valid @bnxmail.com recovery email.');
+        return;
+      }
+    } else {
+      contact = contact.replaceAll(RegExp(r'^\+91'), '').replaceAll(RegExp(r'\D'), '');
+      if (!RegExp(r'^\d{10}$').hasMatch(contact)) {
+        _showSnackBar('Please enter a valid 10-digit recovery phone number.');
+        return;
+      }
+    }
+
+    setState(() {
+      if (isEmail) {
+        _isSendingRecoveryEmailOtp = true;
+      } else {
+        _isSendingRecoveryPhoneOtp = true;
+      }
+    });
+
+    try {
+      await UserRepository.sendRecoveryOtp(type: type, contact: contact);
+      if (!mounted) return;
+      final masked = _maskRecoveryContact(contact, type);
+      _showSnackBar('Verification code sent to $masked');
+      _showRecoveryOtpDialog(
+        type: type,
+        contact: contact,
+        maskedContact: masked,
+        isDark: isDark,
+      );
+    } catch (e) {
+      if (mounted) {
+        final msg = e
+            .toString()
+            .replaceFirst(RegExp(r'^ApiException\s*(\(\d+\))?:?\s*'), '')
+            .trim();
+        _showSnackBar('Failed to send verification code: $msg');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          if (isEmail) {
+            _isSendingRecoveryEmailOtp = false;
+          } else {
+            _isSendingRecoveryPhoneOtp = false;
+          }
+        });
+      }
+    }
+  }
+
+  void _showRecoveryOtpDialog({
+    required String type,
+    required String contact,
+    required String maskedContact,
+    required bool isDark,
+  }) {
+    final isEmail = type == 'email';
+    final controllers = List.generate(6, (_) => TextEditingController());
+    final focusNodes = List.generate(6, (_) => FocusNode());
+    bool isVerifying = false;
+    bool isResending = false;
+    int resendSeconds = 59;
+    String? errorMessage;
+    Timer? countdownTimer;
+
+    void startTimer(StateSetter setDialogState, bool Function() isDialogOpen) {
+      countdownTimer?.cancel();
+      resendSeconds = 59;
+      countdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+        if (!isDialogOpen()) {
+          t.cancel();
+          return;
+        }
+        if (resendSeconds <= 1) {
+          t.cancel();
+          setDialogState(() => resendSeconds = 0);
+        } else {
+          setDialogState(() => resendSeconds--);
+        }
+      });
+    }
+
+    bool dialogOpen = true;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            if (countdownTimer == null) {
+              startTimer(setDialogState, () => dialogOpen && ctx.mounted);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (dialogOpen && focusNodes[0].canRequestFocus) {
+                  focusNodes[0].requestFocus();
+                }
+              });
+            }
+
+            Future<void> submitCode() async {
+              final code = controllers.map((c) => c.text.trim()).join();
+              if (code.length != 6) {
+                setDialogState(
+                  () => errorMessage = 'Please enter all 6 digits.',
+                );
+                return;
+              }
+              setDialogState(() {
+                isVerifying = true;
+                errorMessage = null;
+              });
+              try {
+                await UserRepository.verifyRecoveryOtp(
+                  type: type,
+                  contact: contact,
+                  otp: code,
+                );
+                final updated = await UserRepository.getRecovery();
+                if (mounted) {
+                  setState(() {
+                    if (isEmail) {
+                      _isRecoveryEmailVerified =
+                          updated?['isRecoveryEmailVerified'] as bool? ?? true;
+                      _recoveryEmailAddressController.text = contact;
+                      _recoveryEmailController.text = contact;
+                    } else {
+                      _isRecoveryPhoneVerified =
+                          updated?['isRecoveryPhoneVerified'] as bool? ?? true;
+                      _recoveryPhoneNumberController.text = contact;
+                      _backupPhoneController.text = contact;
+                    }
+                  });
+                }
+                dialogOpen = false;
+                countdownTimer?.cancel();
+                if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+                if (mounted) {
+                  _showSnackBar(
+                    '${isEmail ? 'Recovery Email' : 'Recovery Phone'} ($maskedContact) Verified Successfully! ✓',
+                  );
+                }
+              } catch (e) {
+                setDialogState(() {
+                  isVerifying = false;
+                  errorMessage = e
+                      .toString()
+                      .replaceFirst(
+                        RegExp(r'^ApiException\s*(\(\d+\))?:?\s*'),
+                        '',
+                      )
+                      .trim();
+                });
+              }
+            }
+
+            return Dialog(
+              backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 24,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.lock_outline_rounded,
+                            color: Color(0xFF4F46E5),
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'OTP Verification',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: isDark
+                                    ? Colors.white
+                                    : const Color(0xFF0F172A),
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 20,
+                              color: isDark
+                                  ? Colors.white54
+                                  : const Color(0xFF64748B),
+                            ),
+                            onPressed: () {
+                              dialogOpen = false;
+                              countdownTimer?.cancel();
+                              Navigator.of(dialogCtx).pop();
+                            },
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      RichText(
+                        text: TextSpan(
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: isDark
+                                ? Colors.white70
+                                : const Color(0xFF475569),
+                          ),
+                          children: [
+                            const TextSpan(
+                              text: 'Enter the 6-digit verification code sent to ',
+                            ),
+                            TextSpan(
+                              text: maskedContact,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: isDark
+                                    ? Colors.white
+                                    : const Color(0xFF0F172A),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: List.generate(6, (idx) {
+                          return Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                left: idx == 0 ? 0 : 4,
+                                right: idx == 5 ? 0 : 4,
+                              ),
+                              child: SizedBox(
+                                height: 50,
+                                child: TextField(
+                              controller: controllers[idx],
+                              focusNode: focusNodes[idx],
+                              textAlign: TextAlign.center,
+                              keyboardType: TextInputType.number,
+                              maxLength: 1,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: isDark
+                                    ? Colors.white
+                                    : const Color(0xFF0F172A),
+                              ),
+                              decoration: InputDecoration(
+                                counterText: '',
+                                filled: true,
+                                fillColor: isDark
+                                    ? const Color(0xFF0F172A)
+                                    : const Color(0xFFF1F5F9),
+                                contentPadding: EdgeInsets.zero,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(
+                                    color: isDark
+                                        ? Colors.white12
+                                        : const Color(0xFFE2E8F0),
+                                  ),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(
+                                    color: isDark
+                                        ? Colors.white12
+                                        : const Color(0xFFE2E8F0),
+                                  ),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: const BorderSide(
+                                    color: Color(0xFF4F46E5),
+                                    width: 1.5,
+                                  ),
+                                ),
+                              ),
+                              onChanged: (val) {
+                                if (errorMessage != null) {
+                                  setDialogState(() => errorMessage = null);
+                                }
+                                if (val.isNotEmpty && idx < 5) {
+                                  focusNodes[idx + 1].requestFocus();
+                                } else if (val.isEmpty && idx > 0) {
+                                  focusNodes[idx - 1].requestFocus();
+                                }
+                              },
+                            ),
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+                      if (errorMessage != null && errorMessage!.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          errorMessage!,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFFDC2626),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 22),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 46,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF4F46E5),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: isVerifying ? null : submitCode,
+                          child: isVerifying
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text(
+                                  'Verify Code',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 12,
+                          runSpacing: 8,
+                          children: [
+                            resendSeconds > 0
+                                ? Text(
+                                    'Resend code in ${resendSeconds}s',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: isDark
+                                          ? Colors.white54
+                                          : const Color(0xFF64748B),
+                                    ),
+                                  )
+                                : GestureDetector(
+                                    onTap: isResending
+                                        ? null
+                                        : () async {
+                                            setDialogState(
+                                              () => isResending = true,
+                                            );
+                                            try {
+                                              await UserRepository
+                                                  .sendRecoveryOtp(
+                                                type: type,
+                                                contact: contact,
+                                              );
+                                              if (ctx.mounted) {
+                                                startTimer(
+                                                  setDialogState,
+                                                  () =>
+                                                      dialogOpen && ctx.mounted,
+                                                );
+                                                setDialogState(
+                                                  () => isResending = false,
+                                                );
+                                              }
+                                            } catch (_) {
+                                              if (ctx.mounted) {
+                                                setDialogState(
+                                                  () => isResending = false,
+                                                );
+                                              }
+                                            }
+                                          },
+                                    child: Text(
+                                      isResending
+                                          ? 'Sending...'
+                                          : 'Resend code',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF4F46E5),
+                                      ),
+                                    ),
+                                  ),
+                            GestureDetector(
+                              onTap: () {
+                                dialogOpen = false;
+                                countdownTimer?.cancel();
+                                Navigator.of(dialogCtx).pop();
+                              },
+                              child: Text(
+                                'Change Contact Details',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: isDark
+                                      ? Colors.white70
+                                      : const Color(0xFF334155),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    ).then((_) {
+      dialogOpen = false;
+      countdownTimer?.cancel();
+      for (final c in controllers) {
+        c.dispose();
+      }
+      for (final f in focusNodes) {
+        f.dispose();
+      }
+    });
   }
 
   // ── Security Toggle Row Helper ────────────────────────────────────────────
@@ -3831,19 +4374,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
                   ),
 
-                  // Signature Editor Toolbar (shared with ComposeDialog)
-                  ComposeRichTextToolbar(
-                    controller: _signatureContentController,
-                    focusNode: _signatureContentFocusNode,
-                    isDark: isDark,
-                    roundedTop: false,
-                    roundedBottom: false,
-                  ),
-                  Divider(
-                    height: 1,
-                    color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-                  ),
-
                   // Signature Text Input Area
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -3876,6 +4406,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         contentPadding: EdgeInsets.symmetric(vertical: 16),
                       ),
                     ),
+                  ),
+                  Divider(
+                    height: 1,
+                    color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
+                  ),
+
+                  // Signature Editor Toolbar (placed below input so mobile selection menu never covers it)
+                  ComposeRichTextToolbar(
+                    controller: _signatureContentController,
+                    focusNode: _signatureContentFocusNode,
+                    isDark: isDark,
+                    roundedTop: false,
+                    roundedBottom: true,
                   ),
                 ],
               ),

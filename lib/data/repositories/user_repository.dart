@@ -476,6 +476,55 @@ class UserRepository {
     }
   }
 
+  static Future<Map<String, dynamic>> sendRecoveryOtp({
+    required String type, // 'email' or 'phone'
+    required String contact,
+  }) async {
+    final isEmail = type.toLowerCase() == 'email';
+    final body = <String, dynamic>{
+      'target': isEmail ? 'email' : 'phone',
+      'type': isEmail ? 'email' : 'phone',
+      'verificationType': isEmail ? 'email' : 'phone',
+      'method': isEmail ? 'email' : 'phone',
+      'contact': contact,
+      if (isEmail) ...{
+        'email': contact,
+        'recoveryEmail': contact,
+      } else ...{
+        'phone': contact,
+        'phoneNumber': contact,
+        'recoveryPhone': contact,
+      },
+    };
+    return ApiClient.post('/api/users/recovery/send-otp', body: body);
+  }
+
+  static Future<Map<String, dynamic>> verifyRecoveryOtp({
+    required String type, // 'email' or 'phone'
+    required String contact,
+    required String otp,
+  }) async {
+    final isEmail = type.toLowerCase() == 'email';
+    final body = <String, dynamic>{
+      'target': isEmail ? 'email' : 'phone',
+      'type': isEmail ? 'email' : 'phone',
+      'verificationType': isEmail ? 'email' : 'phone',
+      'method': isEmail ? 'email' : 'phone',
+      'contact': contact,
+      'code': otp,
+      'otp': otp,
+      if (isEmail) ...{
+        'email': contact,
+        'recoveryEmail': contact,
+      } else ...{
+        'phone': contact,
+        'phoneNumber': contact,
+        'recoveryPhone': contact,
+      },
+    };
+    return ApiClient.post('/api/users/recovery/verify-otp', body: body);
+  }
+
   // ── Signatures ────────────────────────────────────────────────────────────
 
   static Future<List<Map<String, dynamic>>> getSignatures() async {
