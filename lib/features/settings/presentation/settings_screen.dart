@@ -116,6 +116,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _showAllActivityLogs = false;
   bool _showAllCustomLabels = false;
   bool _showAllExtraAccounts = false;
+  bool _inviteLinkCopied = false;
+  String _shortcutSearchQuery = '';
+  final TextEditingController _shortcutSearchController =
+      TextEditingController();
 
   // ── Active Sessions List (Loaded dynamically from GET /api/auth/sessions) ───
   List<Map<String, String>> _activeDeviceSessions = [];
@@ -825,6 +829,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _phoneContactController.dispose();
     _currentPasswordController.dispose();
     _newPasswordController.dispose();
+    _shortcutSearchController.dispose();
     _recoveryEmailController.dispose();
     _backupPhoneController.dispose();
     _recoveryEmailAddressController.dispose();
@@ -924,6 +929,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       {'title': 'Security & Recovery', 'icon': Icons.shield_outlined},
       {'title': 'Labels & Sidebar', 'icon': Icons.label_outlined},
       {'title': 'Active Sessions & Logs', 'icon': Icons.devices_outlined},
+      {'title': 'Invite Friends', 'icon': Icons.person_add_outlined},
+      {'title': 'Keyboard Shortcuts', 'icon': Icons.keyboard_outlined},
     ];
 
     final safeTabIndex = _selectedTabIndex.clamp(0, categories.length - 1);
@@ -1432,6 +1439,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         return _buildLabelsSidebarTab(isDark);
       case 6:
         return _buildActiveSessionsTab(isDark);
+      case 7:
+        return _buildInviteFriendsTab(isDark, userEmail);
+      case 8:
+        return _buildKeyboardShortcutsTab(isDark);
       default:
         return _buildAccountsTab(isDark, userEmail);
     }
@@ -5575,6 +5586,958 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildInviteFriendsTab(bool isDark, String userEmail) {
+    final activeAccount = ref.watch(activeAccountProvider);
+    final email = activeAccount.email.isNotEmpty ? activeAccount.email : userEmail;
+    final username = email.contains('@')
+        ? email.split('@').first.trim()
+        : activeAccount.name.trim();
+    final inviteUrl = username.isNotEmpty
+        ? 'https://bnxmail.com/register?ref=$username'
+        : 'https://bnxmail.com/register';
+
+    Future<void> copyInviteLink() async {
+      await Clipboard.setData(ClipboardData(text: inviteUrl));
+      if (!mounted) return;
+      setState(() => _inviteLinkCopied = true);
+      _showSnackBar('Invitation link copied successfully!');
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // ── Hero Card: Invite Friends ──────────────────────────────────────
+        _buildAccountsSectionCard(
+          isDark: isDark,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isNarrow = constraints.maxWidth < 520;
+              final textColumn = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: _activeAccentColor,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.person_add_alt_1_rounded,
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Invite Friends',
+                              style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                                color: isDark
+                                    ? Colors.white
+                                    : const Color(0xFF0F172A),
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Invite your friends to join B2Auth and explore BNXmail.',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: isDark
+                                    ? Colors.white70
+                                    : const Color(0xFF475569),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Share the invitation link with your friends and let them experience a secure, modern and simple email platform.',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.5,
+                      color: isDark
+                          ? Colors.white60
+                          : const Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              );
+
+              final illustration = Container(
+                width: isNarrow ? double.infinity : 190,
+                height: 118,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: isDark
+                        ? [const Color(0xFF1E293B), const Color(0xFF0F172A)]
+                        : [const Color(0xFFEFF6FF), const Color(0xFFF5F3FF)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Icon(
+                      Icons.group_rounded,
+                      size: 64,
+                      color: _activeAccentColor.withValues(alpha: 0.25),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.06),
+                            blurRadius: 10,
+                          ),
+                        ],
+                      ),
+                      child: Icon(
+                        Icons.mark_email_read_rounded,
+                        size: 28,
+                        color: _activeAccentColor,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+
+              if (isNarrow) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    textColumn,
+                    const SizedBox(height: 16),
+                    illustration,
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(child: textColumn),
+                  const SizedBox(width: 20),
+                  illustration,
+                ],
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 18),
+
+        // ── Card 2: Your Invitation Link ───────────────────────────────────
+        _buildAccountsSectionCard(
+          isDark: isDark,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: _activeAccentColor.withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.link_rounded,
+                      size: 18,
+                      color: _activeAccentColor,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Your Invitation Link',
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Copy this link and share it with your friends.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: isDark
+                                ? Colors.white60
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final isNarrow = constraints.maxWidth < 500;
+                  final linkBox = Container(
+                    height: 46,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF0F172A)
+                          : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.white12
+                            : const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            inviteUrl,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF1E293B),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        InkWell(
+                          onTap: copyInviteLink,
+                          borderRadius: BorderRadius.circular(6),
+                          child: Icon(
+                            Icons.copy_rounded,
+                            size: 17,
+                            color: isDark
+                                ? Colors.white54
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+
+                  final copyBtn = ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _activeAccentColor,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 13,
+                      ),
+                    ),
+                    onPressed: copyInviteLink,
+                    icon: const Icon(Icons.copy_rounded, size: 16),
+                    label: const Text(
+                      'Copy Link',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  );
+
+                  final shareBtn = ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF7C3AED),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 13,
+                      ),
+                    ),
+                    onPressed: () async {
+                      await copyInviteLink();
+                    },
+                    icon: const Icon(Icons.share_outlined, size: 16),
+                    label: const Text(
+                      'Share',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  );
+
+                  if (isNarrow) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        linkBox,
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(child: copyBtn),
+                            const SizedBox(width: 10),
+                            Expanded(child: shareBtn),
+                          ],
+                        ),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: linkBox),
+                      const SizedBox(width: 10),
+                      copyBtn,
+                      const SizedBox(width: 10),
+                      shareBtn,
+                    ],
+                  );
+                },
+              ),
+              if (_inviteLinkCopied) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFF064E3B).withValues(alpha: 0.4)
+                        : const Color(0xFFECFDF5),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isDark
+                          ? const Color(0xFF10B981).withValues(alpha: 0.4)
+                          : const Color(0xFFA7F3D0),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        size: 18,
+                        color: Color(0xFF15803D),
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Invitation link copied successfully!',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF15803D),
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => setState(() => _inviteLinkCopied = false),
+                        child: const Icon(
+                          Icons.close_rounded,
+                          size: 17,
+                          color: Color(0xFF15803D),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        // ── Why Invite Friends? ────────────────────────────────────────────
+        Text(
+          'Why Invite Friends?',
+          style: TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w800,
+            color: isDark ? Colors.white : const Color(0xFF0F172A),
+          ),
+        ),
+        const SizedBox(height: 12),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final features = [
+              (
+                icon: Icons.shield_outlined,
+                color: const Color(0xFF2563EB),
+                title: 'Secure & Private',
+                desc: 'A safer and more private email experience.',
+              ),
+              (
+                icon: Icons.group_outlined,
+                color: const Color(0xFF4F46E5),
+                title: 'Connect Easily',
+                desc: 'Help your friends join BNXmail quickly.',
+              ),
+              (
+                icon: Icons.bolt_rounded,
+                color: const Color(0xFF10B981),
+                title: 'Simple & Modern',
+                desc: 'A clean and powerful mail platform.',
+              ),
+              (
+                icon: Icons.card_giftcard_rounded,
+                color: const Color(0xFF7C3AED),
+                title: 'Be a Part',
+                desc: 'Grow a trusted and secure community.',
+              ),
+            ];
+            final cols = constraints.maxWidth >= 720
+                ? 4
+                : (constraints.maxWidth >= 460 ? 2 : 1);
+            const spacing = 12.0;
+            final itemWidth =
+                (constraints.maxWidth - spacing * (cols - 1)) / cols;
+
+            return Wrap(
+              spacing: spacing,
+              runSpacing: spacing,
+              children: features.map((f) {
+                return SizedBox(
+                  width: itemWidth,
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.white12
+                            : const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: f.color.withValues(alpha: 0.12),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(f.icon, size: 17, color: f.color),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                f.title,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                f.desc,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  height: 1.35,
+                                  color: isDark
+                                      ? Colors.white60
+                                      : const Color(0xFF64748B),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildKeyboardShortcutsTab(bool isDark) {
+    final query = _shortcutSearchQuery.trim().toLowerCase();
+
+    final sections = [
+      (
+        title: 'Mail Navigation',
+        subtitle: 'Jump between folders',
+        icon: Icons.tab_rounded,
+        color: const Color(0xFF2563EB),
+        items: [
+          ('Go to Inbox', 'Open your Inbox folder', ['Ctrl + G', 'then', 'I']),
+          ('Go to Sent', 'Open sent messages', ['Ctrl + G', 'then', 'S']),
+          ('Go to Drafts', 'Open saved drafts', ['Ctrl + G', 'then', 'D']),
+          ('Go to Starred', 'Open starred messages', ['Ctrl + G', 'then', 'T']),
+          (
+            'Go to Trash',
+            'Open deleted messages',
+            ['Ctrl + G', 'then', 'T', 'then', 'R'],
+          ),
+        ],
+      ),
+      (
+        title: 'Email Actions',
+        subtitle: 'Create, reply & manage mail',
+        icon: Icons.bolt_rounded,
+        color: const Color(0xFF4F46E5),
+        items: [
+          ('Compose a new email', 'Open message composer', ['Alt + Shift + C']),
+          ('Reply to an email', 'Reply to active message', ['Alt + Shift + R']),
+          ('Forward an email', 'Forward active message', ['Alt + Shift + F']),
+          ('Search emails', 'Focus search input field', ['Ctrl + /']),
+          ('Archive selected email', 'Move active message to archive', ['Ctrl + E']),
+          ('Delete selected email', 'Move message to trash', ['Ctrl + Delete']),
+        ],
+      ),
+      (
+        title: 'General',
+        subtitle: 'Global controls & dialogs',
+        icon: Icons.tune_rounded,
+        color: const Color(0xFF7C3AED),
+        items: [
+          (
+            'Close the current popup',
+            'Dismiss compose, modal, or active email',
+            ['Esc'],
+          ),
+          (
+            'Open Keyboard Shortcuts help',
+            'Show this help panel',
+            ['?'],
+          ),
+        ],
+      ),
+    ];
+
+    Widget buildKeyChip(String text) {
+      if (text == 'then') {
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            'then',
+            style: TextStyle(
+              fontSize: 11.5,
+              color: isDark ? Colors.white54 : const Color(0xFF64748B),
+            ),
+          ),
+        );
+      }
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF0F172A) : Colors.white,
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(
+            color: isDark ? Colors.white24 : const Color(0xFFCBD5E1),
+          ),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            fontFamily: 'monospace',
+            color: isDark ? Colors.white : const Color(0xFF0F172A),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // ── Search Shortcuts Bar ───────────────────────────────────────────
+        Container(
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.search_rounded,
+                size: 18,
+                color: Color(0xFF94A3B8),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _shortcutSearchController,
+                  onChanged: (v) => setState(() => _shortcutSearchQuery = v),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                  decoration: const InputDecoration(
+                    hintText:
+                        'Search shortcuts (e.g. compose, reply, inbox, delete)...',
+                    hintStyle: TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF94A3B8),
+                    ),
+                    border: InputBorder.none,
+                    isDense: true,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ),
+              if (_shortcutSearchQuery.isNotEmpty)
+                GestureDetector(
+                  onTap: () {
+                    _shortcutSearchController.clear();
+                    setState(() => _shortcutSearchQuery = '');
+                  },
+                  child: const Icon(
+                    Icons.close_rounded,
+                    size: 16,
+                    color: Color(0xFF94A3B8),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+
+        // ── 3 Shortcut Category Columns ────────────────────────────────────
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final cols = constraints.maxWidth >= 760
+                ? 3
+                : (constraints.maxWidth >= 500 ? 2 : 1);
+            const spacing = 14.0;
+            final itemWidth =
+                (constraints.maxWidth - spacing * (cols - 1)) / cols;
+
+            final cards = <Widget>[];
+            for (final sec in sections) {
+              final filteredItems = sec.items.where((it) {
+                if (query.isEmpty) return true;
+                return it.$1.toLowerCase().contains(query) ||
+                    it.$2.toLowerCase().contains(query) ||
+                    it.$3.join(' ').toLowerCase().contains(query);
+              }).toList();
+              if (filteredItems.isEmpty) continue;
+
+              cards.add(
+                SizedBox(
+                  width: itemWidth,
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.white12
+                            : const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: sec.color.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                sec.icon,
+                                size: 18,
+                                color: sec.color,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    sec.title,
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  Text(
+                                    sec.subtitle,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: isDark
+                                          ? Colors.white54
+                                          : const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        ...filteredItems.map((it) {
+                          return Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF0F172A)
+                                  : const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isDark
+                                    ? Colors.white10
+                                    : const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  it.$1,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark
+                                        ? Colors.white
+                                        : const Color(0xFF0F172A),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  it.$2,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: isDark
+                                        ? Colors.white54
+                                        : const Color(0xFF64748B),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  crossAxisAlignment:
+                                      WrapCrossAlignment.center,
+                                  runSpacing: 6,
+                                  children: it.$3.map(buildKeyChip).toList(),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            if (cards.isEmpty) {
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(28),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+                  ),
+                ),
+                child: Center(
+                  child: Text(
+                    'No shortcuts match "$_shortcutSearchQuery"',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: isDark
+                          ? Colors.white60
+                          : const Color(0xFF64748B),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return Wrap(
+              spacing: spacing,
+              runSpacing: spacing,
+              crossAxisAlignment: WrapCrossAlignment.start,
+              children: cards,
+            );
+          },
+        ),
+        const SizedBox(height: 18),
+
+        // ── Tips Banner ────────────────────────────────────────────────────
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: isDark
+                ? const Color(0xFF1E293B)
+                : const Color(0xFFEFF6FF),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white12
+                  : const Color(0xFFDBEAFE),
+            ),
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isNarrow = constraints.maxWidth < 560;
+              final tipsHeader = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF59E0B).withValues(alpha: 0.16),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.lightbulb_outline_rounded,
+                      size: 16,
+                      color: Color(0xFFD97706),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Tips',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: isDark
+                          ? Colors.white
+                          : const Color(0xFF1E3A8A),
+                    ),
+                  ),
+                ],
+              );
+
+              final tipsList = [
+                'Use Ctrl (Windows/Linux) or Cmd (Mac) for shortcuts.',
+                'Some actions work only when a message is selected or open.',
+                'Shortcuts are disabled while typing in input fields.',
+                'Press ? anytime to view this help.',
+              ];
+
+              Widget tipRow(String text) => Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          margin: const EdgeInsets.only(top: 6),
+                          width: 5,
+                          height: 5,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF2563EB),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            text,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isDark
+                                  ? Colors.white70
+                                  : const Color(0xFF334155),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+
+              if (isNarrow) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    tipsHeader,
+                    const SizedBox(height: 10),
+                    ...tipsList.map(tipRow),
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  tipsHeader,
+                  const SizedBox(width: 24),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        tipRow(tipsList[0]),
+                        tipRow(tipsList[1]),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        tipRow(tipsList[2]),
+                        tipRow(tipsList[3]),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
