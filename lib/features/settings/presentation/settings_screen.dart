@@ -7,15 +7,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/network/token_service.dart';
+import '../../../core/theme/theme.dart';
 import '../../../core/widgets/compose_dialog.dart';
 import '../../../core/widgets/create_label_dialog.dart';
 import '../../../core/widgets/wallpaper_image.dart';
 import '../../../data/app_state_provider.dart';
 import '../../../data/account_provider.dart';
+import '../../../data/all_inboxes_provider.dart';
+import '../../../data/email_provider.dart';
+import '../../../data/repositories/auth_repository.dart';
 import '../../../data/repositories/user_repository.dart';
 import '../../../data/settings_provider.dart';
 import '../../../data/storage_provider.dart';
 import '../../../models/two_factor_model.dart';
+import '../../auth/presentation/notifiers/auth_notifier.dart';
 
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -54,16 +59,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _sentConfirmationAlerts = false;
   bool _starredEmailsAlerts = true;
   bool _snoozedReminders = true;
-  bool _playAlertSound = true;
-  bool _enableHapticVibration = true;
-  bool _muteNotificationsSchedule = false;
 
   // ── Security & Recovery State ──────────────────────────────────────────────
   final TextEditingController _jobTitleController = TextEditingController();
   final TextEditingController _locationController = TextEditingController();
   final TextEditingController _phoneContactController = TextEditingController();
   bool _enable2FA = false;
-  bool _enableBiometrics = true;
 
   final TextEditingController _currentPasswordController =
       TextEditingController();
@@ -102,6 +103,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String _density = 'Default';
   int _emailsPerPage = 20;
   String _accentColor = '#4F46E5';
+  Color get _activeAccentColor => BNXTheme.parseAccentColor(_accentColor);
   double _fontSizeScale = 1.0;
   String _visualTheme = 'Classic';
   String _selectedWallpaperUrl = '';
@@ -111,48 +113,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   // ── Show More Toggles for Subsections (Default initial view: 4 items) ─────
   bool _showAllSessions = false;
-  bool _showAllConnectedApps = false;
   bool _showAllActivityLogs = false;
-  bool _showAllSystemFolders = false;
   bool _showAllCustomLabels = false;
   bool _showAllExtraAccounts = false;
 
   // ── Active Sessions List (Loaded dynamically from GET /api/auth/sessions) ───
   List<Map<String, String>> _activeDeviceSessions = [];
-
-  // ── Connected Applications List ───────────────────────────────────────────
-  final List<Map<String, String>> _connectedApplications = [
-    {
-      'id': 'app_1',
-      'name': 'Beta Website',
-      'scope': '122.183.51.230 — Basic Profile Access',
-      'date': 'Authorized: 15/09/2026, 12:25:43',
-    },
-    {
-      'id': 'app_2',
-      'name': 'Cliks',
-      'scope': '122.183.37.209 — Basic Profile Access',
-      'date': 'Authorized: 19/08/2026, 14:06:27',
-    },
-    {
-      'id': 'app_3',
-      'name': 'Cliks',
-      'scope': '122.183.37.237 — Basic Profile Access',
-      'date': 'Authorized: 14/08/2026, 05:54:05',
-    },
-    {
-      'id': 'app_4',
-      'name': 'Cliks',
-      'scope': '122.183.37.174 — Basic Profile Access',
-      'date': 'Authorized: 07/08/2026, 06:43:46',
-    },
-    {
-      'id': 'app_5',
-      'name': 'Cliks',
-      'scope': '122.183.37.174 — Basic Profile Access',
-      'date': 'Authorized: 06/08/2026, 06:21:17',
-    },
-  ];
 
   // ── Recent Activity Logs (Loaded dynamically from GET /api/users/activity-logs) ─
   List<Map<String, String>> _recentActivityLogs = [];
@@ -457,6 +423,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final lower = d.toLowerCase();
     if (lower == 'spacious') return 'Spacious';
     if (lower == 'compact') return 'Compact';
+    if (lower == 'comfortable' || lower == 'default') return 'Default';
     return 'Default';
   }
 
@@ -474,9 +441,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   String _toBackendReadingPane(String mode) {
     final lower = mode.toLowerCase();
-    if (lower.contains('right')) return 'RIGHT';
-    if (lower.contains('bottom')) return 'BOTTOM';
-    return 'OFF';
+    if (lower.contains('right')) return 'right';
+    if (lower.contains('bottom')) return 'bottom';
+    return 'no_split';
   }
 
   void _syncFromSettingsState(SettingsState state) {
@@ -488,9 +455,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _sentConfirmationAlerts = s.sentNotifications;
       _starredEmailsAlerts = s.starredNotifications;
       _snoozedReminders = s.snoozedNotifications;
-      _playAlertSound = s.soundEnabled;
-      _enableHapticVibration = s.vibrationEnabled;
-      _muteNotificationsSchedule = s.quietHoursEnabled;
 
       _undoSendDelay = _formatUndoDelay(s.undoSendDelay);
       _density = _formatDensity(s.density);
@@ -508,16 +472,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       }
       if (s.visualTheme != null && s.visualTheme!.isNotEmpty) {
         _visualTheme = s.visualTheme!;
-      } else if (s.themeMode != null) {
-        if (s.themeMode!.toUpperCase() == 'DARK') {
+      } else if (s.themeMode != null && s.themeMode!.isNotEmpty) {
+        final upper = s.themeMode!.trim().toUpperCase();
+        if (upper == 'DARK') {
           _visualTheme = 'Dark';
-        } else if (s.themeMode!.toUpperCase() == 'LIGHT') {
+        } else if (upper == 'LIGHT' || upper == 'CLASSIC') {
           _visualTheme = 'Classic';
+        } else {
+          final raw = s.themeMode!.trim();
+          _visualTheme = raw[0].toUpperCase() + raw.substring(1).toLowerCase();
         }
       }
       _readingPaneMode = _formatReadingPane(s.readingPaneMode);
       _enable2FA = s.twoFactorEnabled;
-      _enableBiometrics = s.biometricsEnabled;
 
       // Sync profile fields only if backend provides non-null values
       if (s.jobTitle != null && s.jobTitle!.isNotEmpty) {
@@ -733,7 +700,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _enableAutoCorrect = true;
       _enableWritingSuggestions = true;
       _enable2FA = false;
-      _enableBiometrics = false;
     });
   }
 
@@ -961,6 +927,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     ];
 
     final safeTabIndex = _selectedTabIndex.clamp(0, categories.length - 1);
+    final bool isDesktopLayout =
+        (!kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.macOS ||
+                defaultTargetPlatform == TargetPlatform.windows ||
+                defaultTargetPlatform == TargetPlatform.linux)) ||
+        (kIsWeb && MediaQuery.of(context).size.width >= 850);
 
     return PopScope(
       canPop: false,
@@ -978,14 +950,178 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 : Colors.white.withValues(alpha: 0.94))
             : (isDark ? const Color(0xFF0F172A) : Colors.white),
         body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 12.0,
-              vertical: 12.0,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+          child: isDesktopLayout
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20.0,
+                    vertical: 16.0,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // ── Left Vertical Settings Navigation (Desktop) ──────
+                      SizedBox(
+                        width: 240,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (defaultTargetPlatform != TargetPlatform.macOS) ...[
+                              InkWell(
+                                onTap: () => context.go('/profile'),
+                                borderRadius: BorderRadius.circular(8),
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    vertical: 4.0,
+                                    horizontal: 4.0,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.arrow_back,
+                                        color: Color(0xFF4F46E5),
+                                        size: 16,
+                                      ),
+                                      SizedBox(width: 6),
+                                      Text(
+                                        'Back',
+                                        style: TextStyle(
+                                          color: Color(0xFF4F46E5),
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              child: Text(
+                                'Settings',
+                                style: TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w800,
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF0F172A),
+                                  letterSpacing: -0.4,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Expanded(
+                              child: ListView.separated(
+                                itemCount: categories.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 4),
+                                itemBuilder: (ctx, index) {
+                                  final cat = categories[index];
+                                  final isSelected = safeTabIndex == index;
+                                  return Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      onTap: () => setState(
+                                        () => _selectedTabIndex = index,
+                                      ),
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: AnimatedContainer(
+                                        duration:
+                                            const Duration(milliseconds: 160),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 11,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isSelected
+                                              ? (isDark
+                                                    ? const Color(0xFF1E293B)
+                                                    : const Color(0xFFF1F5F9))
+                                              : Colors.transparent,
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              cat['icon'] as IconData,
+                                              size: 18,
+                                              color: isSelected
+                                                  ? _activeAccentColor
+                                                  : (isDark
+                                                        ? Colors.white70
+                                                        : const Color(
+                                                            0xFF334155,
+                                                          )),
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Text(
+                                                cat['title'] as String,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 13.5,
+                                                  fontWeight: isSelected
+                                                      ? FontWeight.w600
+                                                      : FontWeight.w500,
+                                                  color: isSelected
+                                                      ? _activeAccentColor
+                                                      : (isDark
+                                                            ? Colors.white
+                                                            : const Color(
+                                                                0xFF1E293B,
+                                                              )),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 24),
+
+                      // ── Right Content Area (Desktop) ─────────────────────
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: _isLoading
+                              ? const Center(
+                                  child: CircularProgressIndicator(
+                                    color: Color(0xFF195BAC),
+                                  ),
+                                )
+                              : SingleChildScrollView(
+                                  physics: const BouncingScrollPhysics(),
+                                  padding: const EdgeInsets.only(bottom: 24.0),
+                                  child: _buildTabContent(
+                                    safeTabIndex,
+                                    isDark,
+                                    userEmail,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12.0,
+                    vertical: 12.0,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                 // ── Top Header Row: Back to Profile (non-macOS only) & Title ──────────────────
                 if (defaultTargetPlatform != TargetPlatform.macOS) ...[
                   Row(
@@ -4566,69 +4702,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onChanged: (val) => setState(() => _snoozedReminders = val),
             isDark: isDark,
           ),
-          const SizedBox(height: 14),
-          Divider(
-            height: 1,
-            thickness: 1,
-            color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-          ),
           const SizedBox(height: 24),
-
-          // ── 2. Auditory & Vibration Feedback ───────────────────────────────
-          const Text(
-            'AUDITORY & VIBRATION FEEDBACK',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF64748B),
-              letterSpacing: 0.6,
-            ),
-          ),
-          const SizedBox(height: 12),
-          _buildNotificationToggleRow(
-            title: 'Play Sound for New Mail',
-            value: _playAlertSound,
-            onChanged: (val) => setState(() => _playAlertSound = val),
-            isDark: isDark,
-          ),
-          _buildNotificationToggleRow(
-            title: 'Vibrate on Incoming Messages',
-            value: _enableHapticVibration,
-            onChanged: (val) => setState(() => _enableHapticVibration = val),
-            isDark: isDark,
-          ),
-          const SizedBox(height: 14),
-          Divider(
-            height: 1,
-            thickness: 1,
-            color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-          ),
-          const SizedBox(height: 24),
-
-          // ── 3. Quiet Hours Schedule ────────────────────────────────────────
-          const Text(
-            'QUIET HOURS SCHEDULE',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF64748B),
-              letterSpacing: 0.6,
-            ),
-          ),
-          const SizedBox(height: 12),
-          _buildNotificationToggleRow(
-            title:
-                'Mute all notification sounds and popups during specified schedule.',
-            value: _muteNotificationsSchedule,
-            onChanged: (val) => setState(() => _muteNotificationsSchedule = val),
-            isDark: isDark,
-          ),
-          const SizedBox(height: 32),
 
           // ── Save Notification Settings Button ──────────────────────────────
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF155EEF),
+              backgroundColor: const Color(0xFF4F46E5),
               foregroundColor: Colors.white,
               elevation: 0,
               shape: RoundedRectangleBorder(
@@ -4651,12 +4730,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 'starredEmailsAlerts': _starredEmailsAlerts,
                 'snoozedNotifications': _snoozedReminders,
                 'snoozedReminders': _snoozedReminders,
-                'soundEnabled': _playAlertSound,
-                'playAlertSound': _playAlertSound,
-                'vibrationEnabled': _enableHapticVibration,
-                'enableHapticVibration': _enableHapticVibration,
-                'quietHoursEnabled': _muteNotificationsSchedule,
-                'muteNotificationsSchedule': _muteNotificationsSchedule,
               });
               if (res.success) {
                 _showSnackBar('Notification settings saved successfully!');
@@ -4789,13 +4862,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         padding: isSmall
                             ? const EdgeInsets.symmetric(horizontal: 4)
                             : const EdgeInsets.symmetric(horizontal: 16),
-                        onTap: () {
-                          setState(() => _density = d);
-                          ref
-                              .read(settingsProvider.notifier)
-                              .updateGeneralSettings(
-                                  {'density': _toBackendDensity(d)});
-                        },
+                        onTap: () => setState(() => _density = d),
                       ),
                     ),
                   );
@@ -4886,12 +4953,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               final isSelected = _accentColor.toLowerCase() == hex.toLowerCase();
               final color = Color(int.parse(hex.replaceFirst('#', '0xFF')));
               return GestureDetector(
-                onTap: () {
-                  setState(() => _accentColor = hex);
-                  ref
-                      .read(settingsProvider.notifier)
-                      .updateGeneralSettings({'accentColor': hex});
-                },
+                onTap: () => setState(() => _accentColor = hex),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
                   width: isSelected ? 36 : 28,
@@ -4948,10 +5010,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               trackHeight: 4,
               thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
               overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-              activeTrackColor: const Color(0xFF155EEF),
+              activeTrackColor: _activeAccentColor,
               inactiveTrackColor:
                   isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-              thumbColor: const Color(0xFF155EEF),
+              thumbColor: _activeAccentColor,
             ),
             child: Slider(
               value: _fontSizeScale,
@@ -4979,72 +5041,69 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              {'name': 'Classic', 'isDefault': true},
-              {'name': 'Dark', 'isDefault': false},
-              {'name': 'Nature', 'isDefault': false},
-              {'name': 'Ocean', 'isDefault': false},
-              {'name': 'Sunset', 'isDefault': false},
-              {'name': 'Minimal', 'isDefault': false},
-            ].map((theme) {
-              final name = theme['name'] as String;
-              final isDefault = theme['isDefault'] as bool;
-              final isSelected =
-                  _visualTheme.toLowerCase() == name.toLowerCase();
-              return _buildPillButton(
-                label: name,
-                isSelected: isSelected,
-                isDark: isDark,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 0,
-                ),
-                trailing: isDefault
-                    ? Container(
-                        margin: const EdgeInsets.only(left: 6),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? const Color(0xFFD1E4FF)
-                              : (isDark
-                                    ? const Color(0xFF1E293B)
-                                    : const Color(0xFFF1F5F9)),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          'DEFAULT',
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w800,
-                            color: isSelected
-                                ? const Color(0xFF155EEF)
-                                : const Color(0xFF64748B),
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      )
-                    : null,
-                onTap: () {
-                  setState(() => _visualTheme = name);
-                  final isDarkMode = name.toUpperCase() == 'DARK';
-                  ref.read(settingsProvider.notifier).updateGeneralSettings({
-                    'themeMode': isDarkMode ? 'DARK' : 'LIGHT',
-                    'visualTheme': name,
-                  });
-                  if (name == 'Dark' && !isDark) {
-                    ref.read(appUiProvider.notifier).toggleDarkMode();
-                  } else if (name == 'Classic' && isDark) {
-                    ref.read(appUiProvider.notifier).toggleDarkMode();
-                  }
-                },
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final themes = [
+                {'name': 'Classic', 'isDefault': true},
+                {'name': 'Dark', 'isDefault': false},
+                {'name': 'Nature', 'isDefault': false},
+                {'name': 'Ocean', 'isDefault': false},
+                {'name': 'Sunset', 'isDefault': false},
+                {'name': 'Minimal', 'isDefault': false},
+              ];
+              final cols = constraints.maxWidth >= 520 ? 3 : 2;
+              const spacing = 10.0;
+              final itemWidth =
+                  (constraints.maxWidth - spacing * (cols - 1)) / cols;
+              return Wrap(
+                spacing: spacing,
+                runSpacing: spacing,
+                children: themes.map((theme) {
+                  final name = theme['name'] as String;
+                  final isDefault = theme['isDefault'] as bool;
+                  final isSelected =
+                      _visualTheme.toLowerCase() == name.toLowerCase();
+                  return SizedBox(
+                    width: itemWidth,
+                    child: _buildPillButton(
+                      label: name,
+                      isSelected: isSelected,
+                      isDark: isDark,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      trailing: isDefault
+                          ? Container(
+                              margin: const EdgeInsets.only(left: 6),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? _activeAccentColor.withValues(alpha: 0.14)
+                                    : (isDark
+                                          ? const Color(0xFF1E293B)
+                                          : const Color(0xFFF1F5F9)),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                'DEFAULT',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: isSelected
+                                      ? _activeAccentColor
+                                      : const Color(0xFF64748B),
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                            )
+                          : null,
+                      onTap: () => setState(() => _visualTheme = name),
+                    ),
+                  );
+                }).toList(),
               );
-            }).toList(),
+            },
           ),
           const SizedBox(height: 14),
           Divider(
@@ -5448,9 +5507,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onChanged: (v) {
                   if (v != null) {
                     setState(() => _readingPaneMode = v);
-                    ref.read(settingsProvider.notifier).updateGeneralSettings({
-                      'readingPaneMode': _toBackendReadingPane(v),
-                    });
                   }
                 },
               ),
@@ -5469,7 +5525,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           // ── Save Layout Settings Button ────────────────────────────────────
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF155EEF),
+              backgroundColor: _activeAccentColor,
               foregroundColor: Colors.white,
               elevation: 0,
               shape: RoundedRectangleBorder(
@@ -5489,22 +5545,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 'accentColor': _accentColor,
                 'fontSize': _fontSizeScale,
                 'visualTheme': _visualTheme,
-                'themeMode':
-                    _visualTheme.toUpperCase() == 'DARK' ? 'DARK' : 'LIGHT',
+                'themeMode': _visualTheme,
                 'readingPaneMode': _toBackendReadingPane(_readingPaneMode),
-                'wallpaper': _selectedWallpaperUrl,
+                'wallpaper': _selectedWallpaperUrl.isEmpty
+                    ? 'default'
+                    : _selectedWallpaperUrl,
               });
-              if (_selectedWallpaperUrl.isNotEmpty) {
-                await ref
-                    .read(settingsProvider.notifier)
-                    .updateWallpaper(_selectedWallpaperUrl);
-              } else {
-                await ref.read(settingsProvider.notifier).resetWallpaper();
+              final isDarkMode = _visualTheme.toUpperCase() == 'DARK';
+              if (isDarkMode && !isDark) {
+                ref.read(appUiProvider.notifier).toggleDarkMode();
+              } else if (!isDarkMode && isDark) {
+                ref.read(appUiProvider.notifier).toggleDarkMode();
               }
-              if (res.success) {
-                _showSnackBar('Layout settings saved successfully!');
-              } else {
-                _showSnackBar(res.message ?? 'Failed to save layout settings');
+              if (mounted) {
+                _showSnackBar(
+                  res.success
+                      ? 'Layout settings saved successfully! ✓'
+                      : (res.message ?? 'Failed to save layout settings'),
+                );
               }
             },
             child: const Text(
@@ -5529,45 +5587,46 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     Widget? trailing,
     EdgeInsetsGeometry? padding,
   }) {
+    final accent = _activeAccentColor;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
         height: 46,
-        padding: padding ?? const EdgeInsets.symmetric(horizontal: 16),
+        padding: padding ?? const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
           color: isSelected
-              ? (isDark ? const Color(0xFF1E3A5F) : const Color(0xFFF0F6FE))
+              ? accent.withValues(alpha: isDark ? 0.18 : 0.08)
               : (isDark ? const Color(0xFF0F172A) : Colors.white),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isSelected
-                ? const Color(0xFF155EEF)
+                ? accent
                 : (isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
             width: isSelected ? 1.8 : 1.2,
           ),
         ),
         alignment: Alignment.center,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Flexible(
-              child: Text(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
                 label,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: 13.5,
                   fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                   color: isSelected
-                      ? const Color(0xFF155EEF)
+                      ? accent
                       : (isDark ? Colors.white70 : const Color(0xFF1E293B)),
                 ),
               ),
-            ),
-            ?trailing,
-          ],
+              ?trailing,
+            ],
+          ),
         ),
       ),
     );
@@ -5663,98 +5722,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               }
             },
           ),
-          const SizedBox(height: 24),
-          Divider(
-            height: 1,
-            thickness: 1,
-            color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-          ),
-          const SizedBox(height: 24),
-
-          // ── 2. Two-Factor Authentication (2FA) ─────────────────────────────
-          _buildSubHeader('TWO-FACTOR AUTHENTICATION (2FA)', isDark),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  'Enable Two-Factor Authentication',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? Colors.white : const Color(0xFF1E293B),
-                  ),
-                ),
-              ),
-              Switch(
-                value: _enable2FA,
-                onChanged: (v) async {
-                  if (v) {
-                    if (_enable2FA) return;
-                    _showSnackBar('Initializing 2FA setup...');
-                    final res =
-                        await ref.read(settingsProvider.notifier).setup2FA();
-                    if (res.success && res.data != null) {
-                      if (mounted) {
-                        _show2FASetupDialog(context, isDark, res.data!);
-                      }
-                    } else {
-                      _showSnackBar(res.message ??
-                          'Failed to initialize 2FA. Please try again.');
-                    }
-                  } else {
-                    _showSnackBar(
-                      'Disabling Two-Factor Authentication is currently not supported by the backend.',
-                    );
-                  }
-                },
-                activeThumbColor: const Color(0xFF155EEF),
-                activeTrackColor:
-                    const Color(0xFF155EEF).withValues(alpha: 0.35),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  'Enable Biometric Authentication',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? Colors.white : const Color(0xFF1E293B),
-                  ),
-                ),
-              ),
-              Switch(
-                value: _enableBiometrics,
-                onChanged: (v) {
-                  setState(() => _enableBiometrics = v);
-                  ref.read(settingsProvider.notifier).updateGeneralSettings({
-                    'biometricsEnabled': v,
-                  });
-                },
-                activeThumbColor: const Color(0xFF155EEF),
-                activeTrackColor:
-                    const Color(0xFF155EEF).withValues(alpha: 0.35),
-              ),
-            ],
-          ),
           const SizedBox(height: 18),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF155EEF),
+              backgroundColor: _activeAccentColor,
               foregroundColor: Colors.white,
               elevation: 0,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(20),
               ),
               padding: const EdgeInsets.symmetric(
                 horizontal: 22,
-                vertical: 14,
+                vertical: 13,
               ),
             ),
             onPressed: () async {
@@ -5772,19 +5751,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 'jobTitle': _jobTitleController.text,
                 'location': _locationController.text,
                 'phoneNumber': _phoneContactController.text,
-                'biometricsEnabled': _enableBiometrics,
               });
 
               if (res.success) {
-                _showSnackBar('Security preferences saved successfully!');
+                _showSnackBar('Profile information saved successfully!');
               } else {
                 _showSnackBar(
-                  res.message ?? 'Failed to save security preferences',
+                  res.message ?? 'Failed to save profile information',
                 );
               }
             },
             child: const Text(
-              'Save Security Preferences',
+              'Save Profile Information',
               style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w600,
@@ -5799,52 +5777,382 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           const SizedBox(height: 24),
 
+          // ── 2. Two-Factor Authentication (2FA) ─────────────────────────────
+          _buildSubHeader('TWO-FACTOR AUTHENTICATION (2FA)', isDark),
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF0F172A) : Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+              ),
+            ),
+            child: LayoutBuilder(
+              builder: (context, cardConstraints) {
+                final isNarrow = cardConstraints.maxWidth < 460;
+                final enableBtn = ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _enable2FA
+                        ? const Color(0xFF15803D)
+                        : _activeAccentColor,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 12,
+                    ),
+                  ),
+                  icon: Icon(
+                    _enable2FA
+                        ? Icons.verified_user_rounded
+                        : Icons.shield_outlined,
+                    size: 16,
+                  ),
+                  label: Text(
+                    _enable2FA ? '2FA Enabled' : 'Enable 2FA',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  onPressed: () async {
+                    if (_enable2FA) {
+                      _showSnackBar(
+                        'Disabling Two-Factor Authentication is currently not supported by the backend.',
+                      );
+                      return;
+                    }
+                    _showSnackBar('Initializing 2FA setup...');
+                    final rootCtx = this.context;
+                    final res =
+                        await ref.read(settingsProvider.notifier).setup2FA();
+                    if (res.success && res.data != null) {
+                      if (mounted && rootCtx.mounted) {
+                        _show2FASetupDialog(rootCtx, isDark, res.data!);
+                      }
+                    } else {
+                      _showSnackBar(
+                        res.message ??
+                            'Failed to initialize 2FA. Please try again.',
+                      );
+                    }
+                  },
+                );
+
+                final infoRow = Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF1E293B)
+                            : const Color(0xFFF1F5F9),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.shield_rounded,
+                        size: 20,
+                        color: _enable2FA
+                            ? const Color(0xFF15803D)
+                            : const Color(0xFF64748B),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                'Two-Factor Authentication (2FA)',
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF0F172A),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _enable2FA
+                                      ? const Color(0xFFDCFCE7)
+                                      : (isDark
+                                            ? const Color(0xFF1E293B)
+                                            : const Color(0xFFF1F5F9)),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  _enable2FA ? 'ON' : 'OFF',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: _enable2FA
+                                        ? const Color(0xFF15803D)
+                                        : const Color(0xFF64748B),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Require a 6-digit code from your authenticator app (Google Authenticator, Microsoft, etc.) on every login.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: isDark
+                                  ? Colors.white60
+                                  : const Color(0xFF64748B),
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+
+                if (isNarrow) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      infoRow,
+                      const SizedBox(height: 14),
+                      enableBtn,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: infoRow),
+                    const SizedBox(width: 14),
+                    enableBtn,
+                  ],
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 24),
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
+          ),
+          const SizedBox(height: 24),
+
           // ── 3. Change Password ─────────────────────────────────────────────
           _buildSubHeader('CHANGE PASSWORD', isDark),
           const SizedBox(height: 16),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth >= 550) {
-                return Row(
-                  children: [
-                    Expanded(
-                      child: _buildModernInput(
+          ListenableBuilder(
+            listenable: Listenable.merge([
+              _currentPasswordController,
+              _newPasswordController,
+            ]),
+            builder: (context, _) {
+              final pw = _newPasswordController.text;
+              final oldPw = _currentPasswordController.text;
+              final isSameAsOld = pw.isNotEmpty && oldPw.isNotEmpty && pw == oldPw;
+              final rules = [
+                ('Minimum 8 characters', pw.length >= 8),
+                (
+                  'At least one uppercase letter (A-Z)',
+                  RegExp(r'[A-Z]').hasMatch(pw),
+                ),
+                (
+                  'At least one lowercase letter (a-z)',
+                  RegExp(r'[a-z]').hasMatch(pw),
+                ),
+                ('At least one number (0-9)', RegExp(r'[0-9]').hasMatch(pw)),
+                (
+                  'At least one special character (!@#\$%^&*)',
+                  RegExp(r'[!@#\$%^&*(),.?":{}|<>_\-+=/\\\[\];~`]').hasMatch(pw),
+                ),
+              ];
+              final metCount = rules.where((r) => r.$2).length;
+              final strengthLabel = metCount <= 2
+                  ? 'Weak'
+                  : (metCount <= 4 ? 'Good' : 'Strong');
+              final strengthColor = metCount <= 2
+                  ? const Color(0xFFEF4444)
+                  : (metCount <= 4
+                        ? const Color(0xFFF59E0B)
+                        : const Color(0xFF16A34A));
+
+              final checklist = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (isSameAsOld) ...[
+                    const Row(
+                      children: [
+                        Icon(
+                          Icons.error_outline_rounded,
+                          size: 14,
+                          color: Color(0xFFEF4444),
+                        ),
+                        SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'New password must be different from your current password.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFFEF4444),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (pw.isNotEmpty) ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Password strength',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: isDark
+                                ? Colors.white60
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                        Text(
+                          strengthLabel,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: strengthColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: metCount / 5,
+                        minHeight: 4,
+                        backgroundColor: isDark
+                            ? Colors.white12
+                            : const Color(0xFFE2E8F0),
+                        valueColor:
+                            AlwaysStoppedAnimation<Color>(strengthColor),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  ...rules.map((r) {
+                    final ok = r.$2;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: Row(
+                        children: [
+                          Icon(
+                            ok
+                                ? Icons.check_circle_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            size: 14,
+                            color: ok
+                                ? const Color(0xFF15803D)
+                                : (isDark
+                                      ? Colors.white38
+                                      : const Color(0xFF94A3B8)),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              r.$1,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: ok
+                                    ? const Color(0xFF15803D)
+                                    : (isDark
+                                          ? Colors.white60
+                                          : const Color(0xFF64748B)),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+              );
+
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth >= 550) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: _buildModernInput(
+                            hint: 'Current Password',
+                            controller: _currentPasswordController,
+                            isDark: isDark,
+                            isPassword: true,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildModernInput(
+                                hint: 'New Password',
+                                controller: _newPasswordController,
+                                isDark: isDark,
+                                isPassword: true,
+                                hasError: isSameAsOld,
+                              ),
+                              const SizedBox(height: 10),
+                              checklist,
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildModernInput(
                         hint: 'Current Password',
                         controller: _currentPasswordController,
                         isDark: isDark,
                         isPassword: true,
                       ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: _buildModernInput(
+                      const SizedBox(height: 12),
+                      _buildModernInput(
                         hint: 'New Password',
                         controller: _newPasswordController,
                         isDark: isDark,
                         isPassword: true,
+                        hasError: isSameAsOld,
                       ),
-                    ),
-                  ],
-                );
-              } else {
-                return Column(
-                  children: [
-                    _buildModernInput(
-                      hint: 'Current Password',
-                      controller: _currentPasswordController,
-                      isDark: isDark,
-                      isPassword: true,
-                    ),
-                    const SizedBox(height: 12),
-                    _buildModernInput(
-                      hint: 'New Password',
-                      controller: _newPasswordController,
-                      isDark: isDark,
-                      isPassword: true,
-                    ),
-                  ],
-                );
-              }
+                      const SizedBox(height: 10),
+                      checklist,
+                    ],
+                  );
+                },
+              );
             },
           ),
           const SizedBox(height: 18),
@@ -5854,7 +6162,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               foregroundColor: Colors.white,
               elevation: 0,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(20),
               ),
               padding: const EdgeInsets.symmetric(
                 horizontal: 22,
@@ -5868,13 +6176,43 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _showSnackBar('Please fill both password fields.', isError: true);
                 return;
               }
+              if (oldPass == newPass) {
+                _showSnackBar(
+                  'New password must be different from your current password.',
+                  isError: true,
+                );
+                return;
+              }
+              final meetsAll = newPass.length >= 8 &&
+                  RegExp(r'[A-Z]').hasMatch(newPass) &&
+                  RegExp(r'[a-z]').hasMatch(newPass) &&
+                  RegExp(r'[0-9]').hasMatch(newPass) &&
+                  RegExp(r'[!@#\$%^&*(),.?":{}|<>_\-+=/\\\[\];~`]')
+                      .hasMatch(newPass);
+              if (!meetsAll) {
+                _showSnackBar(
+                  'New password must meet all security requirements.',
+                  isError: true,
+                );
+                return;
+              }
               try {
                 await UserRepository.changePassword(oldPass, newPass);
                 _currentPasswordController.clear();
                 _newPasswordController.clear();
-                _showSnackBar('Password updated successfully!');
+                _showSnackBar('Password changed successfully! ✓');
               } catch (e) {
-                _showSnackBar('Failed to update password: $e', isError: true);
+                final msg = e
+                    .toString()
+                    .replaceFirst(
+                      RegExp(r'^ApiException\s*(\(\d+\))?:?\s*'),
+                      '',
+                    )
+                    .trim();
+                _showSnackBar(
+                  msg.isNotEmpty ? msg : 'Failed to update password.',
+                  isError: true,
+                );
               }
             },
             child: const Text(
@@ -6027,163 +6365,158 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // ── Title ──────────────────────────────────────────────────────
-              Text(
-                'System Folders & Navigation',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: isDark ? Colors.white : const Color(0xFF1E293B),
-                  letterSpacing: -0.3,
-                ),
+              Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: _activeAccentColor.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.view_sidebar_outlined,
+                      size: 18,
+                      color: _activeAccentColor,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Sidebar',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF1E293B),
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Toggle which standard system folders and custom labels appear in the primary sidebar.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: isDark
+                                ? Colors.white60
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
-              Divider(
-                height: 1,
-                thickness: 1,
-                color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Toggle which standard system folders appear in the main navigation sidebar.',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: isDark ? Colors.white60 : const Color(0xFF64748B),
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 18),
 
-              // ── 9 Standard Labels Toggle Grid ─────────────────────────────
+              // ── Standard Labels Toggle Grid ───────────────────────────────
               LayoutBuilder(
                 builder: (context, constraints) {
                   int crossAxisCount;
-                  if (constraints.maxWidth >= 720) {
+                  if (constraints.maxWidth >= 680) {
                     crossAxisCount = 3;
-                  } else if (constraints.maxWidth >= 460) {
+                  } else if (constraints.maxWidth >= 420) {
                     crossAxisCount = 2;
                   } else {
                     crossAxisCount = 1;
                   }
 
-                  final spacing = 14.0;
+                  const spacing = 12.0;
                   final totalSpacing = spacing * (crossAxisCount - 1);
-                  final itemWidth = (constraints.maxWidth - totalSpacing) / crossAxisCount;
+                  final itemWidth =
+                      (constraints.maxWidth - totalSpacing) / crossAxisCount;
 
-                  final displayedFolders = _showAllSystemFolders
-                      ? _standardSystemFolders
-                      : _standardSystemFolders.take(4).toList();
-
-                  return Column(
-                    children: [
-                      Wrap(
-                        spacing: spacing,
-                        runSpacing: spacing,
-                        children: displayedFolders.map((label) {
-                          final isChecked = vis[label] ?? _sidebarLabels[label] ?? true;
-                          return SizedBox(
-                            width: itemWidth,
-                            child: Container(
-                              height: 56,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF0F172A)
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: isDark
-                                      ? Colors.white12
-                                      : const Color(0xFFE2E8F0),
-                                  width: 1.2,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    _getFolderIcon(label),
-                                    size: 20,
-                                    color: isDark
-                                        ? Colors.white70
-                                        : const Color(0xFF155EEF),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      label,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF1E293B),
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  Switch(
-                                    value: isChecked,
-                                    onChanged: (val) async {
-                                      setState(() => _sidebarLabels[label] = val);
-                                      ref
-                                          .read(appUiProvider.notifier)
-                                          .setSidebarLabel(label, val);
-                                      final email =
-                                          ref.read(activeAccountProvider).email;
-                                      final updatedMap =
-                                          ref.read(appUiProvider).sidebarLabelVisibility;
-                                      if (email.isNotEmpty) {
-                                        await TokenService.saveUserSettings(email, {
-                                          'sidebarLabels': updatedMap,
-                                        });
-                                      }
-                                      try {
-                                        await UserRepository.updateSettings({
-                                          'sidebarLabels': updatedMap,
-                                        });
-                                      } catch (_) {}
-                                    },
-                                    activeThumbColor: const Color(0xFF155EEF),
-                                    activeTrackColor:
-                                        const Color(0xFF155EEF).withValues(alpha: 0.35),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                      if (_standardSystemFolders.length > 4)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: Center(
-                            child: TextButton.icon(
-                              onPressed: () => setState(() =>
-                                  _showAllSystemFolders = !_showAllSystemFolders),
-                              icon: Icon(
-                                _showAllSystemFolders
-                                    ? Icons.keyboard_arrow_up_rounded
-                                    : Icons.keyboard_arrow_down_rounded,
-                                size: 18,
-                                color: const Color(0xFF155EEF),
-                              ),
-                              label: Text(
-                                _showAllSystemFolders
-                                    ? 'Show less'
-                                    : 'Show more (${_standardSystemFolders.length - 4} more folders)',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF155EEF),
-                                ),
-                              ),
+                  return Wrap(
+                    spacing: spacing,
+                    runSpacing: spacing,
+                    children: _standardSystemFolders.map((label) {
+                      final isChecked =
+                          vis[label] ?? _sidebarLabels[label] ?? true;
+                      return SizedBox(
+                        width: itemWidth,
+                        child: Container(
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF0F172A)
+                                : Colors.white,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: isDark
+                                  ? Colors.white12
+                                  : const Color(0xFFE2E8F0),
+                              width: 1.1,
                             ),
                           ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                _getFolderIcon(label),
+                                size: 17,
+                                color: isDark
+                                    ? Colors.white70
+                                    : const Color(0xFF475569),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  label,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: isDark
+                                        ? Colors.white
+                                        : const Color(0xFF1E293B),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              Transform.scale(
+                                scale: 0.85,
+                                child: Switch(
+                                  value: isChecked,
+                                  onChanged: (val) async {
+                                    setState(
+                                        () => _sidebarLabels[label] = val);
+                                    ref
+                                        .read(appUiProvider.notifier)
+                                        .setSidebarLabel(label, val);
+                                    final email =
+                                        ref.read(activeAccountProvider).email;
+                                    final updatedMap = ref
+                                        .read(appUiProvider)
+                                        .sidebarLabelVisibility;
+                                    if (email.isNotEmpty) {
+                                      await TokenService.saveUserSettings(
+                                          email, {
+                                        'sidebarLabels': updatedMap,
+                                      });
+                                    }
+                                    try {
+                                      await UserRepository.updateSettings({
+                                        'sidebarLabels': updatedMap,
+                                      });
+                                    } catch (_) {}
+                                  },
+                                  activeThumbColor: _activeAccentColor,
+                                  activeTrackColor: _activeAccentColor
+                                      .withValues(alpha: 0.35),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                    ],
+                      );
+                    }).toList(),
                   );
                 },
               ),
@@ -6806,78 +7139,67 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ],
                           );
 
-                          final actionWidget = isCurrent
-                              ? Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 7,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF10B981)
-                                        .withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: const Color(0xFF10B981)
-                                          .withValues(alpha: 0.3),
-                                      width: 1,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 7,
-                                        height: 7,
-                                        decoration: const BoxDecoration(
-                                          color: Color(0xFF10B981),
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      const Text(
-                                        'Current Session',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: Color(0xFF10B981),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                )
-                              : OutlinedButton(
-                                  style: OutlinedButton.styleFrom(
-                                    side: const BorderSide(
-                                      color: Color(0xFFEF4444),
-                                      width: 1.2,
-                                    ),
-                                    foregroundColor: const Color(0xFFEF4444),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(20),
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 18,
-                                      vertical: 9,
-                                    ),
-                                  ),
-                                  onPressed: () async {
-                                    final sid = sess['id'] ?? '';
-                                    setState(() => _activeDeviceSessions.remove(sess));
-                                    if (sid.isNotEmpty) {
-                                      try {
-                                        await UserRepository.revokeSession(sid);
-                                      } catch (_) {}
-                                    }
-                                    _showSnackBar('Signed out from session.');
-                                  },
-                                  child: const Text(
-                                    'Sign Out',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                );
+                          final actionWidget = OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(
+                                color: Color(0xFFEF4444),
+                                width: 1.2,
+                              ),
+                              foregroundColor: const Color(0xFFEF4444),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 9,
+                              ),
+                            ),
+                            onPressed: () async {
+                              final sid = sess['id'] ?? '';
+                              if (isCurrent) {
+                                final emailNotifier =
+                                    ref.read(emailProvider.notifier);
+                                final accountsNotifier =
+                                    ref.read(accountsProvider.notifier);
+                                final allInboxesNotifier =
+                                    ref.read(allInboxesProvider.notifier);
+                                final authNotifier =
+                                    ref.read(authProvider.notifier);
+                                final rootCtx = this.context;
+
+                                if (sid.isNotEmpty) {
+                                  try {
+                                    await UserRepository.revokeSession(sid);
+                                  } catch (_) {}
+                                }
+                                await AuthRepository.logout();
+                                emailNotifier.clear();
+                                accountsNotifier.clear();
+                                allInboxesNotifier.clear();
+                                authNotifier.logout();
+                                if (mounted && rootCtx.mounted) {
+                                  rootCtx.go('/login');
+                                }
+                                return;
+                              }
+
+                              setState(
+                                  () => _activeDeviceSessions.remove(sess));
+                              if (sid.isNotEmpty) {
+                                try {
+                                  await UserRepository.revokeSession(sid);
+                                } catch (_) {}
+                              }
+                              _showSnackBar('Signed out from session.');
+                            },
+                            child: const Text(
+                              'Sign Out',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          );
 
                           if (isMobile) {
                             return Column(
@@ -6946,263 +7268,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ),
 
-        // ── Card 2: Connected Applications ─────────────────────────────────
-        _buildAccountsSectionCard(
-          isDark: isDark,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── Title ──────────────────────────────────────────────────────
-              Text(
-                'Connected Applications',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: isDark ? Colors.white : const Color(0xFF1E293B),
-                  letterSpacing: -0.3,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Divider(
-                height: 1,
-                thickness: 1,
-                color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Third-party applications authorized to access your mailbox profile.',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: isDark ? Colors.white60 : const Color(0xFF64748B),
-                ),
-              ),
-              const SizedBox(height: 22),
-
-              // ── Connected Apps List ────────────────────────────────────────
-              if (_connectedApplications.isEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(28),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      const Icon(
-                        Icons.shield_outlined,
-                        size: 40,
-                        color: Color(0xFF155EEF),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'No Connected Applications',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : const Color(0xFF1E293B),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'No external apps currently have access to your mailbox.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: isDark ? Colors.white54 : const Color(0xFF64748B),
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else ...() {
-                final displayedApps = _showAllConnectedApps
-                    ? _connectedApplications
-                    : _connectedApplications.take(4).toList();
-                return [
-                  ...displayedApps.map(
-                    (app) => Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(bottom: 14),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 16,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF0F172A)
-                          : Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-                        width: 1.2,
-                      ),
-                    ),
-                    child: LayoutBuilder(
-                      builder: (context, cardConstraints) {
-                        final isMobile = cardConstraints.maxWidth < 480 ||
-                            defaultTargetPlatform == TargetPlatform.android ||
-                            defaultTargetPlatform == TargetPlatform.iOS;
-
-                        final iconWidget = Container(
-                          width: 46,
-                          height: 46,
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? const Color(0xFF1E293B)
-                                : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
-                            Icons.shield_outlined,
-                            size: 22,
-                            color: Color(0xFF155EEF),
-                          ),
-                        );
-
-                        final infoWidget = Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              app['name'] ?? 'Authorized App',
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF1E293B),
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              app['scope'] ?? 'Basic Profile Access',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: isDark
-                                    ? Colors.white70
-                                    : const Color(0xFF64748B),
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              app['date'] ?? '',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: isDark
-                                    ? Colors.white38
-                                    : const Color(0xFF94A3B8),
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        );
-
-                        final revokeBtn = OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(
-                              color: Color(0xFFEF4444),
-                              width: 1.2,
-                            ),
-                            foregroundColor: const Color(0xFFEF4444),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 10,
-                            ),
-                          ),
-                          onPressed: () {
-                            setState(() => _connectedApplications.remove(app));
-                            _showSnackBar(
-                              'Access revoked for ${app['name'] ?? 'Application'}.',
-                            );
-                          },
-                          child: const Text(
-                            'Revoke Access',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        );
-
-                        if (isMobile) {
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  iconWidget,
-                                  const SizedBox(width: 14),
-                                  Expanded(child: infoWidget),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: revokeBtn,
-                              ),
-                            ],
-                          );
-                        }
-
-                        return Row(
-                          children: [
-                            iconWidget,
-                            const SizedBox(width: 16),
-                            Expanded(child: infoWidget),
-                            const SizedBox(width: 12),
-                            revokeBtn,
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                if (_connectedApplications.length > 4)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4, bottom: 8),
-                    child: Center(
-                      child: TextButton.icon(
-                        onPressed: () => setState(() =>
-                            _showAllConnectedApps = !_showAllConnectedApps),
-                        icon: Icon(
-                          _showAllConnectedApps
-                              ? Icons.keyboard_arrow_up_rounded
-                              : Icons.keyboard_arrow_down_rounded,
-                          size: 18,
-                          color: const Color(0xFF155EEF),
-                        ),
-                        label: Text(
-                          _showAllConnectedApps
-                              ? 'Show less'
-                              : 'Show more (${_connectedApplications.length - 4} more apps)',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF155EEF),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ];
-            }(),
-            ],
-          ),
-        ),
-
-        // ── Card 3: Recent Activity Logs ───────────────────────────────────
+        // ── Card 2: Recent Activity Logs ───────────────────────────────────
         _buildAccountsSectionCard(
           isDark: isDark,
           child: Column(
@@ -7564,41 +7630,72 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required TextEditingController controller,
     required bool isDark,
     bool isPassword = false,
+    bool hasError = false,
     TextInputType? keyboardType,
     List<TextInputFormatter>? inputFormatters,
   }) {
-    return Container(
-      height: 48,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-          width: 1,
-        ),
-      ),
-      alignment: Alignment.center,
-      child: TextField(
-        controller: controller,
-        obscureText: isPassword,
-        keyboardType: keyboardType,
-        inputFormatters: inputFormatters,
-        style: TextStyle(
-          fontSize: 13.5,
-          color: isDark ? Colors.white : const Color(0xFF1E293B),
-        ),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: const TextStyle(
-            fontSize: 13,
-            color: Color(0xFF94A3B8),
+    bool obscure = isPassword;
+    return StatefulBuilder(
+      builder: (context, setFieldState) {
+        return Container(
+          height: 48,
+          padding: EdgeInsets.only(left: 14, right: isPassword ? 4 : 14),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: hasError
+                  ? const Color(0xFFEF4444)
+                  : (isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
+              width: hasError ? 1.4 : 1,
+            ),
           ),
-          border: InputBorder.none,
-          isDense: true,
-          contentPadding: EdgeInsets.zero,
-        ),
-      ),
+          alignment: Alignment.center,
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  obscureText: obscure,
+                  keyboardType: keyboardType,
+                  inputFormatters: inputFormatters,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: isDark ? Colors.white : const Color(0xFF1E293B),
+                  ),
+                  decoration: InputDecoration(
+                    hintText: hint,
+                    hintStyle: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF94A3B8),
+                    ),
+                    border: InputBorder.none,
+                    isDense: true,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ),
+              if (isPassword)
+                IconButton(
+                  icon: Icon(
+                    obscure
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 18,
+                    color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                  ),
+                  onPressed: () => setFieldState(() => obscure = !obscure),
+                  splashRadius: 18,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 34,
+                    minHeight: 34,
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -4,6 +4,45 @@ import 'colors.dart';
 import '../constants/constants.dart';
 
 class BNXTheme {
+  static final Map<int, ThemeData> _lightCache = {};
+  static final Map<int, ThemeData> _darkCache = {};
+
+  static Color parseAccentColor(
+    String? hex, {
+    Color fallback = BNXColors.lightPrimary,
+  }) {
+    if (hex == null || hex.trim().isEmpty) return fallback;
+    final clean = hex.trim().replaceFirst('#', '');
+    final normalized = clean.length == 6 ? 'FF$clean' : clean;
+    final value = int.tryParse(normalized, radix: 16);
+    if (value == null) return fallback;
+    return Color(value);
+  }
+
+  static ThemeData lightWithAccent(Color accent) {
+    return _lightCache.putIfAbsent(accent.toARGB32(), () {
+      return lightTheme.copyWith(
+        primaryColor: accent,
+        colorScheme: lightTheme.colorScheme.copyWith(
+          primary: accent,
+          secondary: accent,
+        ),
+      );
+    });
+  }
+
+  static ThemeData darkWithAccent(Color accent) {
+    return _darkCache.putIfAbsent(accent.toARGB32(), () {
+      return darkTheme.copyWith(
+        primaryColor: accent,
+        colorScheme: darkTheme.colorScheme.copyWith(
+          primary: accent,
+          secondary: accent,
+        ),
+      );
+    });
+  }
+
   // Cached once (instead of rebuilding GoogleFonts TextTheme on every
   // MaterialApp rebuild) so font lookup stays instant after first frame.
   static final ThemeData lightTheme = ThemeData(

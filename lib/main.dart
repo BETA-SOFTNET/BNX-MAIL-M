@@ -12,6 +12,7 @@ import 'core/network/token_service.dart';
 import 'core/network/token_refresh_service.dart';
 import 'data/app_state_provider.dart';
 import 'data/account_provider.dart';
+import 'data/settings_provider.dart';
 import 'models/account_model.dart';
 import 'core/notifications/notification_service.dart';
 
@@ -83,6 +84,10 @@ class _MainAppState extends ConsumerState<MainApp> {
   @override
   Widget build(BuildContext context) {
     final isDarkMode = ref.watch(appUiProvider.select((s) => s.isDarkMode));
+    final accentHex = ref.watch(
+      settingsProvider.select((s) => s.settings?.accentColor),
+    );
+    final accent = BNXTheme.parseAccentColor(accentHex);
     ref.listen<AccountModel>(activeAccountProvider, (prev, next) {
       if (prev?.id != next.id ||
           prev?.email != next.email ||
@@ -95,8 +100,8 @@ class _MainAppState extends ConsumerState<MainApp> {
       title: 'BNXmail',
       debugShowCheckedModeBanner: false,
       themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
-      theme: BNXTheme.lightTheme,
-      darkTheme: BNXTheme.darkTheme,
+      theme: BNXTheme.lightWithAccent(accent),
+      darkTheme: BNXTheme.darkWithAccent(accent),
       routerConfig: goRouter,
       builder: (context, child) {
         return ValueListenableBuilder<bool>(

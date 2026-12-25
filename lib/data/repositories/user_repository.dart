@@ -588,17 +588,13 @@ class UserRepository {
     String currentPassword,
     String newPassword,
   ) async {
-    try {
-      await ApiClient.post(
-        '/api/auth/change-password',
-        body: {'currentPassword': currentPassword, 'newPassword': newPassword},
-      );
-    } catch (_) {
-      await ApiClient.post(
-        '/api/user/change-password',
-        body: {'oldPassword': currentPassword, 'newPassword': newPassword},
-      );
-    }
+    await ApiClient.post(
+      '/api/auth/change-password',
+      body: {
+        'oldPassword': currentPassword,
+        'newPassword': newPassword,
+      },
+    );
   }
 
   // ── Section 5: Manage Accounts & Sub-IDs ───────────────────────────────────
