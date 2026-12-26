@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/attachment_model.dart';
 import '../models/email_model.dart';
@@ -1148,15 +1147,24 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
     }
     final approvedHandles = approvedSenders.map(handleOf).toSet();
     for (final message in messages) {
-      if (!message.isSentBy(userEmail) &&
-          (const {
-                'ACCEPTED',
-                'RESOLVED',
-              }.contains(message.status.toUpperCase()) ||
-              approvedIds.contains(message.id))) {
-        final s = senderOf(message);
-        approvedSenders.add(s);
-        approvedHandles.add(handleOf(s));
+      if (!message.isSentBy(userEmail)) {
+        if (const {
+              'ACCEPTED',
+              'RESOLVED',
+            }.contains(message.status.toUpperCase()) ||
+            approvedIds.contains(message.id)) {
+          final s = senderOf(message);
+          approvedSenders.add(s);
+          approvedHandles.add(handleOf(s));
+        }
+      } else {
+        // Any peer the current user has already messaged/replied to is an
+        // established conversation, not an unaccepted request.
+        final peer = message.to.trim().toLowerCase();
+        if (peer.isNotEmpty) {
+          approvedSenders.add(peer);
+          approvedHandles.add(handleOf(peer));
+        }
       }
     }
     return messages
@@ -1196,6 +1204,8 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
       final approvalsFuture = CasboxRepository.fetchAuthorizedContacts(
         userEmail,
       );
+      final connectionsFuture = CasboxRepository.getAcceptedConnections()
+          .catchError((_) => const <Map<String, dynamic>>[]);
       // POST /api/casbox/delivered only needs to run once per minute, not on
       // every 4s poll; also swallow errors so it can never become an unhandled
       // async exception.
@@ -1212,6 +1222,8 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
         unarchivedIds,
         starredIds,
         unstarredIds,
+        approvals,
+        connections,
       ) = await (
         fetchedFuture,
         TokenService.getReadCasboxIds(),
@@ -1219,9 +1231,34 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
         TokenService.getUnarchivedCasboxIds(userEmail),
         TokenService.getStarredCasboxIds(userEmail),
         TokenService.getUnstarredCasboxIds(userEmail),
+        approvalsFuture,
+        connectionsFuture,
       ).wait;
       if (!mounted || revision != _accountRevision) return;
       final readIds = read.toSet();
+
+      final mergedApprovals = <String>{...?approvals};
+      for (final conn in connections) {
+        final rawStatus = (conn['status'] ?? 'CONNECTED')
+            .toString()
+            .trim()
+            .toUpperCase();
+        if (rawStatus == 'DISCONNECTED' || rawStatus == 'BLOCKED') continue;
+        final peer = (conn['email'] ??
+                conn['contactEmail'] ??
+                conn['username'] ??
+                conn['handle'] ??
+                '')
+            .toString()
+            .trim()
+            .toLowerCase();
+        if (peer.isNotEmpty) {
+          mergedApprovals.add(peer);
+        }
+      }
+      if (approvals != null || mergedApprovals.isNotEmpty) {
+        _serverApprovedSenders = mergedApprovals;
+      }
 
       Future<void> publishClassified() async {
         final candidates = <String, CasboxMessage>{
@@ -1256,8 +1293,6 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
         }).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
       }
 
-      // Publish immediately as soon as /api/casbox arrives so the UI does not
-      // wait on /api/casbox/authorized-contacts before showing messages.
       await publishClassified();
       if (revision == _accountRevision) {
         isLoading = false;
@@ -1265,16 +1300,6 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
         lastFetchFailed = false;
       }
       ready.complete();
-
-      final approvals = await approvalsFuture;
-      if (!mounted || revision != _accountRevision) return;
-      if (approvals != null) {
-        final approvedSenders = approvals.toSet();
-        if (!setEquals(_serverApprovedSenders, approvedSenders)) {
-          _serverApprovedSenders = approvedSenders;
-          await publishClassified();
-        }
-      }
     } catch (_) {
       if (!ready.isCompleted && revision == _accountRevision) {
         lastFetchFailed = true;

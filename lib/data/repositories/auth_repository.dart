@@ -67,10 +67,7 @@ class AuthRepository {
 
     // Register FCM device token with backend API immediately after login
     try {
-      final fcmToken = NotificationService.instance.fcmToken;
-      if (fcmToken != null && fcmToken.isNotEmpty) {
-        UserRepository.registerDeviceToken(fcmToken).catchError((_) {});
-      }
+      NotificationService.instance.syncDeviceToken().catchError((_) {});
     } catch (_) {}
 
     return user;

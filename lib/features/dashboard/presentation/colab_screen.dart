@@ -4896,7 +4896,11 @@ class _CasboxInteractiveWidgetState
         if (isArchived) return false;
         // Filter by active tab
         if (_activeTab == 'Combine' || _activeTab == 'Combined Chat') {
-          // Show both Sent and Received messages as in Image 3
+          // Show both Sent and accepted Received messages; unaccepted incoming
+          // requests stay in Requests until accepted.
+          if (!isSentByMe(m) && m.isPendingRequest) {
+            return false;
+          }
         } else if (_activeTab == 'Requests') {
           if (isSentByMe(m) || !m.isPendingRequest) return false;
         } else {

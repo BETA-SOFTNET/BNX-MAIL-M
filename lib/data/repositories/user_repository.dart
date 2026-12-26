@@ -1019,19 +1019,32 @@ class UserRepository {
 
   /// Registers FCM device token with backend API after login or token refresh.
   static Future<void> registerDeviceToken(String deviceToken) async {
-    if (deviceToken.trim().isEmpty) return;
+    final trimmed = deviceToken.trim();
+    if (trimmed.isEmpty) return;
+    final prefix = trimmed.length >= 8 ? '${trimmed.substring(0, 8)}...' : '***';
     final deviceType = kIsWeb
         ? 'web'
         : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
     try {
-      print('[DEVICE TOKEN API] Registering FCM device token with backend...');
-      await ApiClient.post(
-        '/api/users/device-token',
-        body: {'deviceToken': deviceToken.trim(), 'deviceType': deviceType},
+      print(
+        '[DEVICE TOKEN API] POST /api/users/device-token (prefix=$prefix, type=$deviceType)',
       );
-      print('[DEVICE TOKEN API] FCM device token registered successfully');
+      final res = await ApiClient.post(
+        '/api/users/device-token',
+        body: {'deviceToken': trimmed, 'deviceType': deviceType},
+      );
+      final status = res['statusCode'] ?? 200;
+      print(
+        '[DEVICE TOKEN API] Accepted (status=$status, prefix=$prefix, type=$deviceType)',
+      );
+    } on ApiException catch (e) {
+      print(
+        '[DEVICE TOKEN API ERROR] Rejected (status=${e.statusCode}, prefix=$prefix): ${e.message}',
+      );
     } catch (e) {
-      print('[DEVICE TOKEN API ERROR] Failed to register device token: $e');
+      print(
+        '[DEVICE TOKEN API ERROR] Failed (prefix=$prefix): $e',
+      );
     }
   }
 

@@ -18,12 +18,14 @@ import 'core/notifications/notification_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Register Firebase background/terminated message handler before runApp().
+  await NotificationService.registerBackgroundHandler();
   // All used font variants are bundled under assets/google_fonts/ so text
   // renders instantly and works offline without runtime font downloads.
   GoogleFonts.config.allowRuntimeFetching = false;
 
-  // No awaited I/O or Riverpod reads before runApp(); dotenv, connectivity,
-  // token refresh, and FCM are deferred until after the first UI frame.
+  // No other awaited I/O or Riverpod reads before runApp(); dotenv,
+  // connectivity, token refresh, and FCM listeners start after first frame.
   runApp(
     ProviderScope(
       overrides: [
