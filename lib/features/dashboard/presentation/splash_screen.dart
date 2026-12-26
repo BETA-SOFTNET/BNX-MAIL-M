@@ -65,25 +65,18 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
     if (isLoggedIn) {
       final email = await TokenService.getUserEmail() ?? '';
+      if (!mounted) return;
       ref.read(authProvider.notifier).login();
       ref.read(appUiProvider.notifier).selectFolder('Inbox');
 
       final casboxNotifier = ref.read(casboxMessagesProvider.notifier);
+
+      // Navigate to /home immediately (cache-first) so re-entering the app has
+      // zero artificial waiting time; hydrate fresh data in the background.
       unawaited(casboxNotifier.hydrateFromCache());
-
-      // Stage 1 (High Priority): Hydrate Profile, Mail (Primary), and Casbox
-      // first with zero bandwidth competition from secondary sections.
-      try {
-        await Future.wait<void>([
-          Future<void>.delayed(const Duration(milliseconds: 700)),
-          ref.read(accountsProvider.notifier).loadMailboxes(),
-          ref.read(emailProvider.notifier).initialLoad(),
-          casboxNotifier.fetchMessages(),
-        ]).timeout(const Duration(seconds: 5));
-      } catch (_) {}
-
-      // Stage 2 (Secondary Background): Hydrate Colab, settings, and Casbox
-      // metadata in the background so Stage 1 enters /home immediately.
+      unawaited(ref.read(accountsProvider.notifier).loadMailboxes());
+      unawaited(ref.read(emailProvider.notifier).initialLoad());
+      unawaited(casboxNotifier.fetchMessages());
       _loadSecondaryDataInBackground(email);
 
       if (email.isNotEmpty) {

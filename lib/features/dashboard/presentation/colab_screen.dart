@@ -20,6 +20,7 @@ import '../../../core/widgets/avatar_widget.dart';
 import '../../../core/widgets/email_body.dart';
 import '../../../core/widgets/wallpaper_image.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 bool checkCasboxMessageSentByMe(
   CasboxMessage m,
@@ -7384,15 +7385,35 @@ class _CasboxInteractiveWidgetState
                       // Card Body: Message Text
                       Padding(
                         padding: EdgeInsets.all(isMobile ? 14 : 22),
-                        child: Text(
-                          emailBodyPlainText(selectedMsg.body),
-                          style: TextStyle(
-                            fontSize: 14,
-                            height: 1.5,
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF1E293B),
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              emailBodyPlainText(selectedMsg.body),
+                              style: TextStyle(
+                                fontSize: 14,
+                                height: 1.5,
+                                color: isDark
+                                    ? Colors.white
+                                    : const Color(0xFF1E293B),
+                              ),
+                            ),
+                            if (selectedMsg.attachments.isNotEmpty) ...[
+                              const SizedBox(height: 18),
+                              Divider(
+                                height: 1,
+                                color: isDark
+                                    ? Colors.white10
+                                    : const Color(0xFFF1F5F9),
+                              ),
+                              const SizedBox(height: 14),
+                              _buildCasboxDetailAttachments(
+                                context,
+                                selectedMsg.attachments,
+                                isDark,
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ],
@@ -7600,6 +7621,333 @@ class _CasboxInteractiveWidgetState
             ),
           ),
         ),
+      ],
+    );
+  }
+
+  bool _isImageAttachment(AttachmentModel att) {
+    if (att.fileType.toUpperCase() == 'IMG') return true;
+    final lower = att.fileName.toLowerCase();
+    return lower.endsWith('.png') ||
+        lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.gif') ||
+        lower.endsWith('.webp');
+  }
+
+  Future<void> _downloadCasboxAttachment(
+    BuildContext context,
+    AttachmentModel att,
+  ) async {
+    final url = att.filePath?.trim() ?? '';
+    if (url.isEmpty || (!url.startsWith('http://') && !url.startsWith('https://'))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Attachment download link is unavailable.')),
+      );
+      return;
+    }
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open attachment link.')),
+      );
+    }
+  }
+
+  void _previewCasboxAttachment(
+    BuildContext context,
+    AttachmentModel att,
+    bool isDark,
+  ) {
+    final url = att.filePath?.trim() ?? '';
+    if (_isImageAttachment(att) &&
+        (url.startsWith('http://') || url.startsWith('https://'))) {
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog(
+          backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+          insetPadding: const EdgeInsets.all(20),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640, maxHeight: 600),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          att.fileName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Download',
+                        icon: const Icon(Icons.download_rounded, size: 20),
+                        onPressed: () => _downloadCasboxAttachment(context, att),
+                      ),
+                      IconButton(
+                        tooltip: 'Close',
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Flexible(
+                  child: InteractiveViewer(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Image.network(
+                        url,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Icon(
+                            Icons.broken_image_outlined,
+                            size: 48,
+                            color: Colors.grey,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } else {
+      _downloadCasboxAttachment(context, att);
+    }
+  }
+
+  Widget _buildCasboxBubbleAttachments(
+    BuildContext context,
+    List<AttachmentModel> attachments, {
+    required bool byMe,
+    required bool isDark,
+  }) {
+    final bg = byMe
+        ? Colors.white.withValues(alpha: 0.16)
+        : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9));
+    final fg = byMe
+        ? Colors.white
+        : (isDark ? Colors.white : const Color(0xFF0F172A));
+    final subFg = byMe
+        ? Colors.white70
+        : (isDark ? Colors.white60 : const Color(0xFF64748B));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: attachments.map((att) {
+        final isImg = _isImageAttachment(att);
+        return Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Material(
+            color: bg,
+            borderRadius: BorderRadius.circular(10),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => _previewCasboxAttachment(context, att, isDark),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isImg
+                          ? Icons.image_outlined
+                          : Icons.insert_drive_file_outlined,
+                      size: 18,
+                      color: fg,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        att.fileName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: fg,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => _downloadCasboxAttachment(context, att),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: Icon(
+                          Icons.download_rounded,
+                          size: 17,
+                          color: subFg,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildCasboxDetailAttachments(
+    BuildContext context,
+    List<AttachmentModel> attachments,
+    bool isDark,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.attach_file_rounded,
+              size: 16,
+              color: isDark ? Colors.white70 : const Color(0xFF475569),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              'Attachments (${attachments.length})',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        ...attachments.map((att) {
+          final isImg = _isImageAttachment(att);
+          final url = att.filePath?.trim() ?? '';
+          final hasRemoteImg = isImg &&
+              (url.startsWith('http://') || url.startsWith('https://'));
+          return Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 8),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? const Color(0xFF0F172A)
+                  : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+              ),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => _previewCasboxAttachment(context, att, isDark),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        color: isDark
+                            ? const Color(0xFF1E293B)
+                            : const Color(0xFFEFF6FF),
+                        child: hasRemoteImg
+                            ? Image.network(
+                                url,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => const Icon(
+                                  Icons.image_outlined,
+                                  size: 20,
+                                  color: Color(0xFF195BAC),
+                                ),
+                              )
+                            : Icon(
+                                isImg
+                                    ? Icons.image_outlined
+                                    : Icons.insert_drive_file_outlined,
+                                size: 20,
+                                color: const Color(0xFF195BAC),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            att.fileName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            att.fileSize,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: isDark
+                                  ? Colors.white54
+                                  : const Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Download',
+                      icon: Icon(
+                        Icons.download_rounded,
+                        size: 20,
+                        color: isDark
+                            ? Colors.white70
+                            : const Color(0xFF475569),
+                      ),
+                      onPressed: () => _downloadCasboxAttachment(context, att),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
       ],
     );
   }
@@ -8192,6 +8540,15 @@ class _CasboxInteractiveWidgetState
                                                   : const Color(0xFF0F172A)),
                                       ),
                                     ),
+                                    if (m.attachments.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      _buildCasboxBubbleAttachments(
+                                        context,
+                                        m.attachments,
+                                        byMe: byMe,
+                                        isDark: isDark,
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),

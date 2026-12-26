@@ -112,6 +112,12 @@ class TokenService {
   static Future<String?> _safeRead({required String key}) async {
     _ensureFallbackLoaded();
 
+    // Serve immediately from the in-memory cache so Android/iOS do not pay
+    // EncryptedSharedPreferences / Keychain IPC overhead on every read.
+    if (_memoryFallback.containsKey(key)) {
+      return _memoryFallback[key];
+    }
+
     if (!_useFallbackDirectly) {
       try {
         final val = await _storage.read(key: key);
