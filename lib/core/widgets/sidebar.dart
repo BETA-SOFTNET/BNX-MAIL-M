@@ -8,7 +8,6 @@ import '../../data/app_state_provider.dart';
 import '../../data/settings_provider.dart';
 import 'wallpaper_image.dart';
 import '../../data/email_provider.dart';
-import '../../data/all_inboxes_provider.dart';
 import '../../data/account_provider.dart';
 import '../../data/storage_provider.dart';
 import '../../data/repositories/storage_repository.dart';
@@ -40,101 +39,17 @@ class _SidebarState extends ConsumerState<Sidebar> {
 
     final activeAccount = ref.watch(activeAccountProvider);
 
-    bool isSentEmail(EmailModel email) => email.isSentFrom(activeAccount.email);
     bool isCasboxMsg(EmailModel email) =>
         email.labels.any((l) => l.toLowerCase() == 'casbox');
     bool isNotTrashed(EmailModel email) =>
         !email.isTrash && !email.memberOfFolders.contains('Trash');
 
-    // Compute exact sidebar counts using the same predicates as EmailListScreen
-    final allInboxesState = ref.watch(allInboxesProvider);
-    final int primaryCount = emails
+    // Only Inbox and Unread display unread badge counts in the sidebar.
+    final int inboxUnreadCount = emails
         .where(
           (e) =>
               e.isInInboxCategory('Primary', activeAccount.email) &&
-              !isCasboxMsg(e),
-        )
-        .length;
-    final int allInboxesLocalCount = emails
-        .where(
-          (e) =>
-              isNotTrashed(e) &&
-              !e.isDraft &&
-              !e.isArchive &&
-              !e.isSpam &&
-              !e.isSnoozed &&
-              !e.isScheduled &&
-              !e.memberOfFolders.contains('Draft') &&
-              !e.memberOfFolders.contains('Archive') &&
-              !e.memberOfFolders.contains('Spam') &&
-              !e.memberOfFolders.contains('Snoozed') &&
-              !e.memberOfFolders.contains('Scheduled') &&
-              !isSentEmail(e) &&
-              !isCasboxMsg(e),
-        )
-        .length;
-    final int allInboxesCount = allInboxesState.hasLoadedOnce
-        ? allInboxesState.emails
-              .where(
-                (e) =>
-                    !e.isTrash &&
-                    !e.isDraft &&
-                    !e.isArchive &&
-                    !e.isSpam &&
-                    !isCasboxMsg(e),
-              )
-              .length
-        : allInboxesLocalCount;
-    final int sentCount = emails
-        .where((e) => isSentEmail(e) && !isCasboxMsg(e))
-        .length;
-    final int draftCount = emails
-        .where(
-          (e) =>
-              (e.isDraft || e.memberOfFolders.contains('Draft')) &&
-              !e.isScheduled &&
-              !e.memberOfFolders.contains('Scheduled') &&
-              isNotTrashed(e) &&
-              !isCasboxMsg(e),
-        )
-        .length;
-    final int archiveCount = emails
-        .where(
-          (e) =>
-              (e.isArchive || e.memberOfFolders.contains('Archive')) &&
-              isNotTrashed(e) &&
-              !isCasboxMsg(e),
-        )
-        .length;
-    final int starredCount = emails
-        .where(
-          (e) =>
-              (e.isStarred || e.memberOfFolders.contains('Starred')) &&
-              isNotTrashed(e),
-        )
-        .length;
-    final int spamCount = emails
-        .where(
-          (e) =>
-              (e.isSpam || e.memberOfFolders.contains('Spam')) &&
-              isNotTrashed(e) &&
-              !isCasboxMsg(e),
-        )
-        .length;
-    final int trashCount = emails.where((e) => !isNotTrashed(e)).length;
-    final int snoozedCount = emails
-        .where(
-          (e) =>
-              (e.isSnoozed || e.memberOfFolders.contains('Snoozed')) &&
-              isNotTrashed(e) &&
-              !isCasboxMsg(e),
-        )
-        .length;
-    final int scheduledCount = emails
-        .where(
-          (e) =>
-              (e.isScheduled || e.memberOfFolders.contains('Scheduled')) &&
-              isNotTrashed(e) &&
+              !e.isRead &&
               !isCasboxMsg(e),
         )
         .length;
@@ -148,7 +63,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
               !isCasboxMsg(e),
         )
         .length;
-    final int allMailCount = emails.where((e) => !e.isTrash).length;
     final double screenWidth = MediaQuery.of(context).size.width;
     final bool isMobile = screenWidth < 600;
     final bool isDesktopOS =
@@ -165,15 +79,13 @@ class _SidebarState extends ConsumerState<Sidebar> {
     final currentRoute = GoRouterState.of(context).uri.toString();
     final labelsVis = uiState.sidebarLabelVisibility;
 
-    final int importantCount = emails.where((e) => e.isImportant).length;
-
     final List<Widget> importantFolderTiles = [
       if (labelsVis['Inbox'] ?? true)
         _buildPillTile(
           icon: Icons.inbox_rounded,
           title: 'Inbox',
           isSelected: uiState.activeFolder == 'Inbox',
-          badgeText: primaryCount > 0 ? '$primaryCount' : null,
+          badgeText: inboxUnreadCount > 0 ? '$inboxUnreadCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Inbox', '/'),
         ),
@@ -182,7 +94,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
           icon: Icons.star_border_rounded,
           title: 'Starred',
           isSelected: uiState.activeFolder == 'Starred',
-          badgeText: starredCount > 0 ? '$starredCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Starred', '/'),
         ),
@@ -191,7 +102,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
           icon: Icons.send_outlined,
           title: 'Sent',
           isSelected: uiState.activeFolder == 'Sent',
-          badgeText: sentCount > 0 ? '$sentCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Sent', '/'),
         ),
@@ -200,7 +110,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
           icon: Icons.description_outlined,
           title: 'Draft',
           isSelected: uiState.activeFolder == 'Draft',
-          badgeText: draftCount > 0 ? '$draftCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Draft', '/'),
         ),
@@ -209,7 +118,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
           icon: Icons.delete_outline_rounded,
           title: 'Trash',
           isSelected: uiState.activeFolder == 'Trash',
-          badgeText: trashCount > 0 ? '$trashCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Trash', '/'),
         ),
@@ -218,7 +126,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
           icon: Icons.access_time_rounded,
           title: 'Snoozed',
           isSelected: uiState.activeFolder == 'Snoozed',
-          badgeText: snoozedCount > 0 ? '$snoozedCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Snoozed', '/'),
         ),
@@ -232,7 +139,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
           isSelected:
               uiState.activeFolder == 'All Inboxes' ||
               uiState.activeFolder == 'All inboxes',
-          badgeText: allInboxesCount > 0 ? '$allInboxesCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('All Inboxes', '/'),
         ),
@@ -241,7 +147,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
           icon: Icons.schedule_rounded,
           title: 'Scheduled',
           isSelected: uiState.activeFolder == 'Scheduled',
-          badgeText: scheduledCount > 0 ? '$scheduledCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Scheduled', '/'),
         ),
@@ -250,7 +155,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
           icon: Icons.label_important_outline_rounded,
           title: 'Important',
           isSelected: uiState.activeFolder == 'Important',
-          badgeText: importantCount > 0 ? '$importantCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Important', '/'),
         ),
@@ -259,7 +163,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
           icon: Icons.error_outline_rounded,
           title: 'Spam',
           isSelected: uiState.activeFolder == 'Spam',
-          badgeText: spamCount > 0 ? '$spamCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Spam', '/'),
         ),
@@ -268,7 +171,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
           icon: Icons.mail_outline_rounded,
           title: 'All Mail',
           isSelected: uiState.activeFolder == 'All Mail',
-          badgeText: allMailCount > 0 ? '$allMailCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('All Mail', '/'),
         ),
@@ -277,7 +179,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
           icon: Icons.archive_outlined,
           title: 'Archive',
           isSelected: uiState.activeFolder == 'Archive',
-          badgeText: archiveCount > 0 ? '$archiveCount' : null,
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Archive', '/'),
         ),
@@ -326,19 +227,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
     ];
 
     final Map<String, int> folderCounts = {
-      'Inbox': primaryCount,
-      'Starred': starredCount,
-      'Sent': sentCount,
-      'Draft': draftCount,
-      'Trash': trashCount,
-      'Snoozed': snoozedCount,
-      'Scheduled': scheduledCount,
-      'Important': importantCount,
-      'Spam': spamCount,
-      'All Mail': allMailCount,
-      'Archive': archiveCount,
+      'Inbox': inboxUnreadCount,
       'Unread': unreadCount,
-      'All Inboxes': allInboxesCount,
     };
 
     if (isDesktopOS) {
@@ -348,7 +238,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
         isDark,
         isCollapsed,
         customLabels,
-        allInboxesCount: allInboxesCount,
         folderCounts: folderCounts,
         emails: emails,
       );
@@ -848,7 +737,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
     bool isDark,
     bool isCollapsed,
     List<LabelModel> customLabels, {
-    int allInboxesCount = 0,
     Map<String, int> folderCounts = const {},
     List<EmailModel> emails = const [],
   }) {
@@ -1079,7 +967,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Starred' &&
                                     uiState.activeLabel == null,
-                                badgeText: badgeFor('Starred'),
                                 hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () =>
@@ -1092,7 +979,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Sent' &&
                                     uiState.activeLabel == null,
-                                badgeText: badgeFor('Sent'),
                                 hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () => navigateToFolder('Sent', '/home'),
@@ -1104,7 +990,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Draft' &&
                                     uiState.activeLabel == null,
-                                badgeText: badgeFor('Draft'),
                                 hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () => navigateToFolder('Draft', '/home'),
@@ -1116,7 +1001,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Trash' &&
                                     uiState.activeLabel == null,
-                                badgeText: badgeFor('Trash'),
                                 hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () => navigateToFolder('Trash', '/home'),
@@ -1128,7 +1012,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                 isSelected:
                                     uiState.activeFolder == 'Snoozed' &&
                                     uiState.activeLabel == null,
-                                badgeText: badgeFor('Snoozed'),
                                 hasLeftBar: true,
                                 collapsed: effectiveCollapsed,
                                 onTap: () =>
@@ -1160,7 +1043,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   isSelected:
                                       uiState.activeFolder == 'All Inboxes' ||
                                       uiState.activeFolder == 'All inboxes',
-                                  badgeText: badgeFor('All Inboxes'),
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () =>
@@ -1172,7 +1054,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   title: 'Scheduled',
                                   isSelected:
                                       uiState.activeFolder == 'Scheduled',
-                                  badgeText: badgeFor('Scheduled'),
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () =>
@@ -1184,7 +1065,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   title: 'Important',
                                   isSelected:
                                       uiState.activeFolder == 'Important',
-                                  badgeText: badgeFor('Important'),
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () =>
@@ -1196,7 +1076,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   icon: Icons.error_outline_rounded,
                                   title: 'Spam',
                                   isSelected: uiState.activeFolder == 'Spam',
-                                  badgeText: badgeFor('Spam'),
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () =>
@@ -1208,7 +1087,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   title: 'All Mail',
                                   isSelected:
                                       uiState.activeFolder == 'All Mail',
-                                  badgeText: badgeFor('All Mail'),
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () =>
@@ -1219,7 +1097,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   icon: Icons.archive_outlined,
                                   title: 'Archive',
                                   isSelected: uiState.activeFolder == 'Archive',
-                                  badgeText: badgeFor('Archive'),
                                   hasLeftBar: true,
                                   collapsed: effectiveCollapsed,
                                   onTap: () =>
