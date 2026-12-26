@@ -1,10 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bnx_mail/core/network/api_client.dart';
 import 'package:flutter_bnx_mail/core/network/token_service.dart';
 import 'package:flutter_bnx_mail/core/router/router.dart';
+import 'package:flutter_bnx_mail/core/widgets/bnx_animations.dart';
+import 'package:flutter_bnx_mail/core/widgets/top_search_bar.dart';
+import 'package:flutter_bnx_mail/features/dashboard/presentation/dashboard_shell.dart';
 import 'package:flutter_bnx_mail/data/account_provider.dart';
 import 'package:flutter_bnx_mail/data/app_state_provider.dart';
 import 'package:flutter_bnx_mail/models/account_model.dart';
@@ -35,6 +41,7 @@ class _MailboxApi {
   final paths = <String>[];
   final approved = <String>{'approved@bnxmail.com'};
   final sends = <Map<String, dynamic>>[];
+  Completer<void>? casboxResponse;
   bool failNextSend = true;
 
   Map<String, dynamic> message(
@@ -86,9 +93,10 @@ class _MailboxApi {
     },
   ];
 
-  http.Response respond(http.Request request) {
+  Future<http.Response> respond(http.Request request) async {
     final path = request.url.path;
     paths.add('${request.method} $path');
+    if (path == '/api/casbox') await casboxResponse?.future;
     final offer = message(
       1,
       'recruiter@example.org',
@@ -200,6 +208,102 @@ void registerMobileMailboxTests(
   bool onDevice = false,
 }) {
   for (final platform in platforms) {
+    testWidgets('${platform.name}: mobile section fade and rapid navigation', (
+      tester,
+    ) async {
+      await _withMailbox(tester, platform, onDevice, signedIn: true, (
+        api,
+      ) async {
+        final viewport = find.byType(BNXMobileSectionTransition);
+        final outgoing = find.descendant(
+          of: viewport,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is RawImage && widget.opacity != null,
+          ),
+        );
+        final shell = find
+            .descendant(
+              of: find.byType(DashboardShell),
+              matching: find.byType(Scaffold),
+            )
+            .first;
+        Finder bottomBar() =>
+            find.byWidget(tester.widget<Scaffold>(shell).bottomNavigationBar!);
+        final viewportBounds = tester.getRect(viewport);
+        final barBounds = tester.getRect(bottomBar());
+
+        Future<void> selectTab(String label, String path) async {
+          await tester.tap(
+            find.descendant(
+              of: bottomBar(),
+              matching: find.bySemanticsLabel(label),
+            ),
+          );
+          await tester.pump();
+          expect(goRouter.state.uri.path, path);
+          expect(tester.getRect(viewport), viewportBounds);
+          expect(tester.getRect(bottomBar()), barBounds);
+          expect(find.byType(BNXSectionTransition), findsNothing);
+          expect(outgoing, findsOneWidget);
+          expect(tester.getRect(outgoing), viewportBounds);
+          expect(
+            find.byType(TopSearchBar),
+            path == '/home' ? findsOneWidget : findsNothing,
+          );
+        }
+
+        final response = api.casboxResponse = Completer<void>();
+        try {
+          await selectTab('Casbox', '/colab');
+          if (onDevice) {
+            final frame = tester.widget<RawImage>(outgoing).image!.clone();
+            try {
+              final pixels = await frame.toByteData();
+              expect(
+                pixels!.getUint8(3),
+                255,
+                reason: 'Opaque safe-area pixel',
+              );
+            } finally {
+              frame.dispose();
+            }
+          }
+          for (var frame = 0; frame < 60; frame++) {
+            if (api.paths.contains('GET /api/casbox')) break;
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          expect(api.paths, contains('GET /api/casbox'));
+          await selectTab('Profile', '/profile');
+          await selectTab('Casbox', '/colab');
+          await selectTab('Mail', '/home');
+          await selectTab('Profile', '/profile');
+          await selectTab('Mail', '/home');
+        } finally {
+          response.complete();
+        }
+
+        await tester.pumpAndSettle();
+        expect(outgoing, findsNothing);
+        expect(find.text('Employment offer letter'), findsOneWidget);
+
+        for (final path in [
+          '/settings',
+          '/help',
+          '/analytics',
+          '/manage-labels',
+        ]) {
+          goRouter.go(path);
+          await tester.pump();
+          expect(goRouter.state.uri.path, path);
+          expect(tester.getRect(viewport), viewportBounds);
+          expect(outgoing, findsOneWidget);
+          await tester.pump(const Duration(milliseconds: 250));
+          expect(outgoing, findsNothing);
+        }
+        await _settle(tester);
+      });
+    });
+
     testWidgets('${platform.name}: mailbox categories, Sent and Important', (
       tester,
     ) async {
@@ -340,8 +444,9 @@ Future<void> _withMailbox(
   WidgetTester tester,
   TargetPlatform platform,
   bool onDevice,
-  Future<void> Function(_MailboxApi api) verify,
-) async {
+  Future<void> Function(_MailboxApi api) verify, {
+  bool signedIn = false,
+}) async {
   final directory = Directory.systemTemp.createTempSync('bnx-mailbox-test-');
   addTearDown(() => directory.deleteSync(recursive: true));
   if (!onDevice) {
@@ -352,10 +457,43 @@ Future<void> _withMailbox(
   final api = _MailboxApi();
   final server = onDevice ? await _serveMailbox(api) : null;
   dotenv.testLoad(fileInput: 'BASE_URL=http://127.0.0.1:${server?.port ?? 1}');
+  if (!onDevice && signedIn) {
+    final interceptor = InterceptorsWrapper(
+      onRequest: (options, handler) async {
+        final request = http.Request(options.method, options.uri);
+        if (options.data != null) request.body = jsonEncode(options.data);
+        final fixture = await api.respond(request);
+        final response = Response(
+          requestOptions: options,
+          statusCode: fixture.statusCode,
+          data: jsonDecode(fixture.body),
+        );
+        if (fixture.statusCode >= 400) {
+          handler.reject(
+            DioException.badResponse(
+              statusCode: fixture.statusCode,
+              requestOptions: options,
+              response: response,
+            ),
+          );
+        } else {
+          handler.resolve(response);
+        }
+      },
+    );
+    ApiClient.dio.interceptors.insert(0, interceptor);
+    addTearDown(() => ApiClient.dio.interceptors.remove(interceptor));
+  }
 
   Future<void> exerciseApp() async {
     FlutterSecureStorage.setMockInitialValues({});
     await TokenService.clearAll();
+    if (signedIn) {
+      await TokenService.saveTokens(
+        accessToken: 'integration-access-token',
+        refreshToken: 'integration-refresh-token',
+      );
+    }
     await TokenService.saveUserInfo(email: _mailbox, name: 'Casey');
     final container = ProviderContainer(
       overrides: [
@@ -392,10 +530,7 @@ Future<void> _withMailbox(
     await IOOverrides.runWithIOOverrides(
       () => onDevice
           ? exerciseApp()
-          : http.runWithClient(
-              exerciseApp,
-              () => MockClient((request) async => api.respond(request)),
-            ),
+          : http.runWithClient(exerciseApp, () => MockClient(api.respond)),
       _SessionFiles(directory),
     );
   } finally {
@@ -413,7 +548,7 @@ Future<HttpServer> _serveMailbox(_MailboxApi api) async {
   server.listen((incoming) async {
     final request = http.Request(incoming.method, incoming.requestedUri)
       ..body = await utf8.decoder.bind(incoming).join();
-    final result = api.respond(request);
+    final result = await api.respond(request);
     final response = incoming.response..statusCode = result.statusCode;
     result.headers.forEach(response.headers.set);
     response.add(result.bodyBytes);

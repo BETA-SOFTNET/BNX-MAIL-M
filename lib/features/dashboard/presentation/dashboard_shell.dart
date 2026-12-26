@@ -148,37 +148,57 @@ class DashboardShell extends ConsumerWidget {
     final bool isSettings = currentRoute == '/settings';
     final bool isProfile = currentRoute == '/profile';
     final bool isManageAccount = currentRoute == '/manage-account';
+    final backgroundColor = hasWallpaper
+        ? Colors.transparent
+        : (isDark
+              ? BNXColors.darkBg
+              : (isDesktopOS ? BNXColors.lightBg : Colors.white));
 
-    final Widget mainContent = BNXSectionTransition(
-      sectionIndex: switch (currentRoute) {
-        '/home' => 0,
-        '/colab' => 1,
-        '/profile' => 2,
-        '/manage-account' => 3,
-        '/settings' => 4,
-        '/analytics' => 5,
-        '/help' => 6,
-        '/manage-labels' => 7,
-        _ => null,
-      },
-      child: Stack(
-        children: [
-          // Preserve Mail and Casbox state across section changes. Mount
-          // Casbox lazily on mobile so it does no extra work on cold start.
-          Offstage(
-            offstage: !isMainSectionRoute,
-            child: IndexedStack(
-              index: isColabRoute ? 1 : 0,
-              children: [
-                const EmailListScreen(),
-                _LazyColabScreen(activate: isColabRoute || !isMobile),
-              ],
-            ),
+    final sectionIndex = switch (currentRoute) {
+      '/home' => 0,
+      '/colab' => 1,
+      '/profile' => 2,
+      '/manage-account' => 3,
+      '/settings' => 4,
+      '/analytics' => 5,
+      '/help' => 6,
+      '/manage-labels' => 7,
+      _ => null,
+    };
+    final sectionContent = Stack(
+      children: [
+        // Preserve Mail and Casbox state across section changes. Mount
+        // Casbox lazily on mobile so it does no extra work on cold start.
+        Offstage(
+          offstage: !isMainSectionRoute,
+          child: IndexedStack(
+            index: isColabRoute ? 1 : 0,
+            children: [
+              const EmailListScreen(),
+              _LazyColabScreen(activate: isColabRoute || !isMobile),
+            ],
           ),
-          if (!isMainSectionRoute) child,
-        ],
-      ),
+        ),
+        if (!isMainSectionRoute) child,
+      ],
     );
+    final mainContent = isMobileDevice
+        ? sectionContent
+        : BNXSectionTransition(
+            sectionIndex: sectionIndex,
+            child: sectionContent,
+          );
+
+    Widget buildBody({required List<Widget> children}) {
+      final body = Stack(children: children);
+      // Include the background under the safe area in the captured frame.
+      return isMobileDevice
+          ? BNXMobileSectionTransition(
+              sectionIndex: sectionIndex,
+              child: ColoredBox(color: backgroundColor, child: body),
+            )
+          : body;
+    }
 
     final double desktopSidebarWidth =
         (isIconSidebar || uiState.isSidebarCollapsed)
@@ -296,11 +316,7 @@ class DashboardShell extends ConsumerWidget {
           }
         },
         child: Scaffold(
-          backgroundColor: hasWallpaper
-              ? Colors.transparent
-              : (isDark
-                    ? BNXColors.darkBg
-                    : (isDesktopOS ? BNXColors.lightBg : Colors.white)),
+          backgroundColor: backgroundColor,
           extendBody: true,
           drawer: isMobile ? const Drawer(child: Sidebar()) : null,
           bottomNavigationBar:
@@ -469,7 +485,7 @@ class DashboardShell extends ConsumerWidget {
                   ),
                 )
               : null,
-          body: Stack(
+          body: buildBody(
             children: [
               if (hasWallpaper) ...[
                 Positioned.fill(

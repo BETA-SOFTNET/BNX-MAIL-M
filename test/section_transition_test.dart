@@ -6,12 +6,12 @@ void main() {
   Future<void> showSection(
     WidgetTester tester,
     int sectionIndex, {
-    required TargetPlatform platform,
+    bool mobile = false,
     bool reduceMotion = false,
   }) {
+    const content = ColoredBox(color: Colors.blue, child: TextField());
     return tester.pumpWidget(
       MaterialApp(
-        theme: ThemeData(platform: platform),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(
             context,
@@ -19,10 +19,15 @@ void main() {
           child: child!,
         ),
         home: Scaffold(
-          body: BNXSectionTransition(
-            sectionIndex: sectionIndex,
-            child: const TextField(),
-          ),
+          body: mobile
+              ? BNXMobileSectionTransition(
+                  sectionIndex: sectionIndex,
+                  child: content,
+                )
+              : BNXSectionTransition(
+                  sectionIndex: sectionIndex,
+                  child: content,
+                ),
         ),
       ),
     );
@@ -36,52 +41,60 @@ void main() {
     return tester.widget<SlideTransition>(transition.first).position.value;
   }
 
-  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-    testWidgets(
-      '$platform slides forward and back without remounting content',
-      (tester) async {
-        await showSection(tester, 0, platform: platform);
-        expect(sectionOffset(tester), Offset.zero);
-        final editor = tester.state<EditableTextState>(
-          find.byType(EditableText),
-        );
+  testWidgets('Desktop section transitions retain their vertical offset', (
+    tester,
+  ) async {
+    await showSection(tester, 0);
+    await showSection(tester, 1);
+    expect(sectionOffset(tester), const Offset(0, 0.015));
+    await tester.pump(BNXDurations.normal);
+    expect(sectionOffset(tester), Offset.zero);
+  });
 
-        await showSection(tester, 1, platform: platform);
-        final start = sectionOffset(tester);
-        expect(start.dx, greaterThan(0));
-        expect(start.dy, 0);
-        expect(tester.state(find.byType(EditableText)), same(editor));
-        await tester.pump(const Duration(milliseconds: 100));
-        expect(
-          sectionOffset(tester).dx,
-          inExclusiveRange(start.dx * 0.75, start.dx),
-        );
+  testWidgets('Mobile fade leaves the live layout and hit targets in place', (
+    tester,
+  ) async {
+    final editor = find.byType(EditableText);
+    final frame = find.byType(RawImage);
+    await showSection(tester, 0, mobile: true);
+    final editorState = tester.state(editor);
+    final bounds = tester.getRect(editor);
 
-        await showSection(tester, 2, platform: platform);
-        expect(sectionOffset(tester).dx, greaterThan(0));
-        await showSection(tester, 0, platform: platform);
-        final reverseStart = sectionOffset(tester).dx;
-        expect(reverseStart, lessThan(0));
-        await tester.pump(const Duration(milliseconds: 350));
-        expect(sectionOffset(tester).dx, inExclusiveRange(reverseStart, 0));
-        await tester.pump(const Duration(milliseconds: 150));
-        expect(sectionOffset(tester), Offset.zero);
-      },
-    );
-  }
+    for (final section in [1, 2, 0]) {
+      await showSection(tester, section, mobile: true);
+      expect(frame, findsOneWidget);
+      expect(tester.widget<RawImage>(frame).opacity!.value, 1);
+      expect(
+        find.descendant(
+          of: find.byType(BNXMobileSectionTransition),
+          matching: find.byType(SlideTransition),
+        ),
+        findsNothing,
+      );
+      expect(tester.state(editor), same(editorState));
+      expect(tester.getRect(editor), bounds);
+      expect(editor.hitTestable(), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(
+        tester.widget<RawImage>(frame).opacity!.value,
+        inExclusiveRange(0, 1),
+      );
+      expect(tester.getRect(editor), bounds);
+    }
+
+    await tester.pump(BNXDurations.normal);
+    expect(frame, findsNothing);
+  });
 
   testWidgets('Section changes skip animation when motion is reduced', (
     tester,
   ) async {
-    await showSection(tester, 0, platform: TargetPlatform.iOS);
-    await showSection(tester, 1, platform: TargetPlatform.iOS);
-    expect(sectionOffset(tester).dx, greaterThan(0));
-    await showSection(
-      tester,
-      2,
-      platform: TargetPlatform.iOS,
-      reduceMotion: true,
-    );
-    expect(sectionOffset(tester), Offset.zero);
+    await showSection(tester, 0, mobile: true);
+    await showSection(tester, 1, mobile: true);
+    expect(find.byType(RawImage), findsOneWidget);
+    await showSection(tester, 1, mobile: true, reduceMotion: true);
+    expect(find.byType(RawImage), findsNothing);
+    await showSection(tester, 2, mobile: true, reduceMotion: true);
+    expect(find.byType(RawImage), findsNothing);
   });
 }

@@ -1,4 +1,8 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 // ---------------------------------------------------------------------------
 // BNX Mail – Central Animation Utilities
@@ -13,7 +17,7 @@ class BNXDurations {
   static const Duration normal = Duration(milliseconds: 220);
   static const Duration medium = Duration(milliseconds: 280);
   static const Duration slow = Duration(milliseconds: 350);
-  static const Duration mobileSection = Duration(milliseconds: 500);
+  static const Duration mobileWebSection = Duration(milliseconds: 500);
 }
 
 /// Standard curves
@@ -69,7 +73,137 @@ class HorizontalSlidePageRoute<T> extends PageRouteBuilder<T> {
 // SECTION SWITCHER
 // ---------------------------------------------------------------------------
 
-/// Animates the active section while keeping its existing widget tree mounted.
+/// Fades the last painted viewport over the newly selected mobile section.
+/// The destination lays out and accepts input immediately.
+class BNXMobileSectionTransition extends StatefulWidget {
+  const BNXMobileSectionTransition({
+    super.key,
+    required this.sectionIndex,
+    required this.child,
+  });
+
+  final int? sectionIndex;
+  final Widget child;
+
+  @override
+  State<BNXMobileSectionTransition> createState() =>
+      _BNXMobileSectionTransitionState();
+}
+
+class _BNXMobileSectionTransitionState extends State<BNXMobileSectionTransition>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: BNXDurations.normal,
+    value: 1,
+  )..addStatusListener(_onFadeStatusChanged);
+  late final _opacity = _controller
+      .drive(CurveTween(curve: BNXCurves.standard))
+      .drive(Tween<double>(begin: 1, end: 0));
+  ui.Image? _outgoingFrame;
+  Size? _outgoingSize;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The bottom bar can change body padding when a section switches. Only
+    // stop for changes to the screen size, pixel density or motion preference.
+    MediaQuery.sizeOf(context);
+    MediaQuery.devicePixelRatioOf(context);
+    MediaQuery.disableAnimationsOf(context);
+    _clearFrame();
+  }
+
+  @override
+  void didUpdateWidget(covariant BNXMobileSectionTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sectionIndex == widget.sectionIndex) return;
+    if (oldWidget.sectionIndex == null ||
+        widget.sectionIndex == null ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _clearFrame();
+      return;
+    }
+
+    // The boundary still contains the previous paint, including any fade in
+    // progress. A second tap therefore fades from what is already on screen.
+    final viewport = context.findRenderObject()! as _RenderSectionViewport;
+    final captured = viewport.capture(MediaQuery.devicePixelRatioOf(context));
+    _clearFrame();
+    if (captured == null) return;
+    _outgoingFrame = captured;
+    _outgoingSize = viewport.size;
+    _controller.forward(from: 0);
+  }
+
+  void _clearFrame() {
+    if (_outgoingFrame == null) return;
+    _controller.stop();
+    _outgoingFrame?.dispose();
+    _outgoingFrame = null;
+    _outgoingSize = null;
+  }
+
+  void _onFadeStatusChanged(AnimationStatus status) {
+    if (status == AnimationStatus.completed && _outgoingFrame != null) {
+      setState(_clearFrame);
+    }
+  }
+
+  @override
+  void dispose() {
+    _outgoingFrame?.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final frame = _outgoingFrame;
+    final size = _outgoingSize;
+    return _SectionViewport(
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          RepaintBoundary(child: widget.child),
+          if (frame != null && size != null)
+            Positioned(
+              top: 0,
+              left: 0,
+              width: size.width,
+              height: size.height,
+              child: IgnorePointer(
+                child: RawImage(image: frame, opacity: _opacity),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionViewport extends RepaintBoundary {
+  const _SectionViewport({required super.child});
+
+  @override
+  RenderRepaintBoundary createRenderObject(BuildContext context) =>
+      _RenderSectionViewport();
+}
+
+class _RenderSectionViewport extends RenderRepaintBoundary {
+  ui.Image? capture(double pixelRatio) {
+    final paintedLayer = layer;
+    if (!hasSize ||
+        size.isEmpty ||
+        paintedLayer is! OffsetLayer ||
+        !paintedLayer.supportsRasterization()) {
+      return null;
+    }
+    return paintedLayer.toImageSync(paintBounds, pixelRatio: pixelRatio);
+  }
+}
+
+/// Animates section changes in the desktop and web layout.
 class BNXSectionTransition extends StatefulWidget {
   const BNXSectionTransition({
     super.key,
@@ -120,17 +254,20 @@ class _BNXSectionTransitionState extends State<BNXSectionTransition>
     }
 
     final direction = current > previous ? 1.0 : -1.0;
-    final (offset, opacity, duration, curve) = switch (Theme.of(context).platform) {
-      TargetPlatform.iOS => (
+    final (offset, opacity, duration, curve) = switch ((
+      kIsWeb,
+      Theme.of(context).platform,
+    )) {
+      (true, TargetPlatform.iOS) => (
         Offset(0.12 * direction, 0),
         1.0,
-        BNXDurations.mobileSection,
+        BNXDurations.mobileWebSection,
         BNXCurves.smooth,
       ),
-      TargetPlatform.android => (
+      (true, TargetPlatform.android) => (
         Offset(0.07 * direction, 0),
         0.9,
-        BNXDurations.mobileSection,
+        BNXDurations.mobileWebSection,
         BNXCurves.smooth,
       ),
       _ => (
