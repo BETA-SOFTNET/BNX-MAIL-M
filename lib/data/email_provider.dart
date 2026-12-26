@@ -115,7 +115,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       state = _accountCaches[cleanId]!;
       initialLoad(background: true);
     } else {
-      state = const EmailState();
+      state = const EmailState(isLoading: true);
       initialLoad();
     }
   }

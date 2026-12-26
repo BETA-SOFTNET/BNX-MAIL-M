@@ -207,16 +207,84 @@ class CasboxRepository {
     };
 
     if (attachments.isNotEmpty) {
-      final attachList = attachments
-          .map(
-            (a) => {
-              'fileName': a.fileName,
-              'fileSize': a.fileSize,
-              if (a.filePath != null && a.filePath!.isNotEmpty)
-                'url': a.filePath,
-            },
-          )
-          .toList();
+      final attachList = <Map<String, dynamic>>[];
+      String? uploadDraftId;
+
+      for (final a in attachments) {
+        final rawPath = a.filePath?.trim() ?? '';
+        final isRemote =
+            rawPath.startsWith('http://') ||
+            rawPath.startsWith('https://') ||
+            rawPath.startsWith('data:');
+
+        if (rawPath.isNotEmpty && !isRemote && !kIsWeb) {
+          // Upload local device file to object store so web clients can load it.
+          try {
+            if (uploadDraftId == null) {
+              final draftRes = await ApiClient.post(
+                '/api/mail/drafts',
+                body: {
+                  'to': cleanRecipient,
+                  'subject': subject?.trim() ?? '',
+                  'content': message,
+                  'body': message,
+                  'isHtml': false,
+                  'attachments': const [],
+                },
+              );
+              uploadDraftId =
+                  (draftRes['data']?['id'] ??
+                          draftRes['id'] ??
+                          draftRes['data']?['uid'] ??
+                          draftRes['uid'])
+                      ?.toString();
+            }
+            if (uploadDraftId != null && uploadDraftId.isNotEmpty) {
+              final uploaded = await ApiClient.uploadAttachment(
+                uploadDraftId,
+                rawPath,
+              );
+              if (uploaded != null) {
+                final remoteUrl = (uploaded['filePath'] ?? uploaded['url'] ?? '')
+                    .toString();
+                final remoteName =
+                    (uploaded['fileName'] ?? a.fileName).toString();
+                final remoteSize = uploaded['size'] ?? a.fileSize;
+                attachList.add({
+                  'fileName': remoteName,
+                  'fileSize': remoteSize,
+                  'size': remoteSize,
+                  if (remoteUrl.isNotEmpty) ...{
+                    'url': remoteUrl,
+                    'filePath': remoteUrl,
+                  },
+                });
+                continue;
+              }
+            }
+          } catch (e) {
+            print('[CASBOX REPO WARNING] Attachment upload failed: $e');
+          }
+        }
+
+        attachList.add({
+          'fileName': a.fileName,
+          'fileSize': a.fileSize,
+          'size': a.fileSize,
+          if (rawPath.isNotEmpty) ...{
+            'url': rawPath,
+            'filePath': rawPath,
+          },
+        });
+      }
+
+      if (uploadDraftId != null && uploadDraftId.isNotEmpty) {
+        unawaited(
+          ApiClient.delete('/api/mail/drafts/$uploadDraftId')
+              .catchError((_) => <String, dynamic>{}),
+        );
+      }
+
       body['attachmentsJson'] = jsonEncode(attachList);
     }
 

@@ -1618,7 +1618,8 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
     final localTs = msg.timestamp.toLocal();
     final dateText = '${localTs.day} ${months[localTs.month - 1]}';
     final subjectText = msg.subject.trim();
-    final bodyText = msg.body.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final bodyText =
+        emailBodyPlainText(msg.body).trim().replaceAll(RegExp(r'\s+'), ' ');
 
     Future<void> unarchiveMessage() async {
       final allMsgs = ref.read(casboxMessagesProvider);
@@ -2026,7 +2027,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
           const SizedBox(height: 12),
           Text(
             msg.body.isNotEmpty
-                ? msg.body
+                ? emailBodyPlainText(msg.body)
                 : (msg.subject.isNotEmpty ? msg.subject : 'No content'),
             style: TextStyle(
               fontSize: 13,
@@ -3756,7 +3757,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              b.body,
+                              emailBodyPlainText(b.body),
                               style: TextStyle(
                                 fontSize: 13,
                                 color: isDark
@@ -7384,7 +7385,7 @@ class _CasboxInteractiveWidgetState
                       Padding(
                         padding: EdgeInsets.all(isMobile ? 14 : 22),
                         child: Text(
-                          selectedMsg.body,
+                          emailBodyPlainText(selectedMsg.body),
                           style: TextStyle(
                             fontSize: 14,
                             height: 1.5,
@@ -8180,7 +8181,7 @@ class _CasboxInteractiveWidgetState
                                       const SizedBox(height: 2),
                                     ],
                                     Text(
-                                      m.body,
+                                      emailBodyPlainText(m.body),
                                       style: TextStyle(
                                         fontSize: 13.5,
                                         height: 1.4,
@@ -10214,7 +10215,7 @@ class _CasboxDetailPageState extends ConsumerState<_CasboxDetailPage> {
                                           left: isMobile ? 0 : 52,
                                         ),
                                         child: Text(
-                                          msg.body,
+                                          emailBodyPlainText(msg.body),
                                           style: TextStyle(
                                             fontSize: 14,
                                             height: 1.5,

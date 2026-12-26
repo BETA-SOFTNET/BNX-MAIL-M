@@ -35,7 +35,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _isLoading = false;
 
   // ── General & Composing State ─────────────────────────────────────────────
-  String _displayLanguage = 'English';
   bool _enableSpellingCheck = true;
   bool _enableGrammarCheck = true;
   bool _enableAutoCorrect = true;
@@ -379,32 +378,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
   }
 
-  static const Map<String, String> _codeToLangName = {
-    'en': 'English',
-    'ta': 'Tamil',
-    'hi': 'Hindi',
-    'te': 'Telugu',
-    'ml': 'Malayalam',
-    'kn': 'Kannada',
-  };
-
-  static const Map<String, String> _langNameToCode = {
-    'English': 'en',
-    'Tamil': 'ta',
-    'Hindi': 'hi',
-    'Telugu': 'te',
-    'Malayalam': 'ml',
-    'Kannada': 'kn',
-    'Spanish': 'es',
-    'French': 'fr',
-    'German': 'de',
-  };
-
-  String _getLangDisplayName(String? code) {
-    if (code == null) return 'English';
-    return _codeToLangName[code.toLowerCase()] ?? 'English';
-  }
-
   int _parseUndoDelay(String delayStr) {
     final match = RegExp(r'\d+').firstMatch(delayStr);
     if (match != null) {
@@ -503,9 +476,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
 
     // Nullable fields: use backend value if present, otherwise keep current widget value
-    if (state.currentLanguage != null) {
-      _displayLanguage = _getLangDisplayName(state.currentLanguage);
-    }
     if (state.spellingCheckEnabled != null) {
       _enableSpellingCheck = state.spellingCheckEnabled!;
     }
@@ -692,7 +662,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         'Notifications': true,
         'Archive': true,
       });
-      _displayLanguage = 'English';
       _density = 'Default';
       _emailsPerPage = 20;
       _accentColor = '#4F46E5';
@@ -960,70 +929,63 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           child: isDesktopLayout
               ? Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 20.0,
-                    vertical: 16.0,
+                    horizontal: 14.0,
+                    vertical: 10.0,
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // ── Left Vertical Settings Navigation (Desktop) ──────
                       SizedBox(
-                        width: 240,
+                        width: 210,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (defaultTargetPlatform != TargetPlatform.macOS) ...[
-                              InkWell(
-                                onTap: () => context.go('/profile'),
-                                borderRadius: BorderRadius.circular(8),
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    vertical: 4.0,
-                                    horizontal: 4.0,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.arrow_back,
-                                        color: Color(0xFF4F46E5),
-                                        size: 16,
-                                      ),
-                                      SizedBox(width: 6),
-                                      Text(
-                                        'Back',
-                                        style: TextStyle(
-                                          color: Color(0xFF4F46E5),
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13.5,
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              child: Row(
+                                children: [
+                                  if (defaultTargetPlatform != TargetPlatform.macOS) ...[
+                                    InkWell(
+                                      onTap: () => context.go('/profile'),
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(6.0),
+                                        child: Icon(
+                                          Icons.arrow_back,
+                                          color: isDark
+                                              ? Colors.white
+                                              : const Color(0xFF4F46E5),
+                                          size: 18,
                                         ),
                                       ),
-                                    ],
+                                    ),
+                                    const SizedBox(width: 4),
+                                  ],
+                                  Expanded(
+                                    child: Text(
+                                      'Settings',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 19,
+                                        fontWeight: FontWeight.w800,
+                                        color: isDark
+                                            ? Colors.white
+                                            : const Color(0xFF0F172A),
+                                        letterSpacing: -0.3,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 6),
-                              child: Text(
-                                'Settings',
-                                style: TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w800,
-                                  color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF0F172A),
-                                  letterSpacing: -0.4,
-                                ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 10),
                             Expanded(
                               child: ListView.separated(
                                 itemCount: categories.length,
                                 separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 4),
+                                    const SizedBox(height: 2),
                                 itemBuilder: (ctx, index) {
                                   final cat = categories[index];
                                   final isSelected = safeTabIndex == index;
@@ -1033,13 +995,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       onTap: () => setState(
                                         () => _selectedTabIndex = index,
                                       ),
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(10),
                                       child: AnimatedContainer(
                                         duration:
                                             const Duration(milliseconds: 160),
                                         padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 11,
+                                          horizontal: 10,
+                                          vertical: 7,
                                         ),
                                         decoration: BoxDecoration(
                                           color: isSelected
@@ -1048,13 +1010,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                                     : const Color(0xFFF1F5F9))
                                               : Colors.transparent,
                                           borderRadius:
-                                              BorderRadius.circular(12),
+                                              BorderRadius.circular(10),
                                         ),
                                         child: Row(
                                           children: [
                                             Icon(
                                               cat['icon'] as IconData,
-                                              size: 18,
+                                              size: 15,
                                               color: isSelected
                                                   ? _activeAccentColor
                                                   : (isDark
@@ -1063,14 +1025,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                                             0xFF334155,
                                                           )),
                                             ),
-                                            const SizedBox(width: 12),
+                                            const SizedBox(width: 8),
                                             Expanded(
                                               child: Text(
                                                 cat['title'] as String,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
-                                                  fontSize: 13.5,
+                                                  fontSize: 12,
                                                   fontWeight: isSelected
                                                       ? FontWeight.w600
                                                       : FontWeight.w500,
@@ -1095,7 +1057,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(width: 24),
+                      const SizedBox(width: 16),
 
                       // ── Right Content Area (Desktop) ─────────────────────
                       Expanded(
@@ -1123,68 +1085,58 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 )
               : Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12.0,
-                    vertical: 12.0,
+                    horizontal: 10.0,
+                    vertical: 6.0,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                // ── Top Header Row: Back to Profile (non-macOS only) & Title ──────────────────
-                if (defaultTargetPlatform != TargetPlatform.macOS) ...[
-                  Row(
-                    children: [
+                // ── Top Header Row: Back Icon (non-macOS only) & Settings Title ──
+                Row(
+                  children: [
+                    if (defaultTargetPlatform != TargetPlatform.macOS) ...[
                       InkWell(
                         onTap: () {
                           context.go('/profile');
                         },
                         borderRadius: BorderRadius.circular(8),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(
-                            vertical: 4.0,
-                            horizontal: 2.0,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.arrow_back,
-                                color: Color(0xFF195BAC),
-                                size: 16,
-                              ),
-                              SizedBox(width: 6),
-                              Text(
-                                'Back',
-                                style: TextStyle(
-                                  color: Color(0xFF195BAC),
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ],
+                        child: Padding(
+                          padding: const EdgeInsets.all(5.0),
+                          child: Icon(
+                            Icons.arrow_back,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF195BAC),
+                            size: 20,
                           ),
                         ),
                       ),
+                      const SizedBox(width: 4),
                     ],
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                Text(
-                  'Settings',
-                  style: TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : Colors.black87,
-                    letterSpacing: -0.5,
-                  ),
+                    Expanded(
+                      child: Text(
+                        'Settings',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                          color: isDark ? Colors.white : Colors.black87,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 8),
 
                 // ── Top Main Category Buttons (4 Primary Tabs + "Show more") ──
                 SizedBox(
-                  height: 46,
+                  height: 34,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: 5, // 4 primary tabs + 1 "Show more" tab
-                    separatorBuilder: (ctx, idx) => const SizedBox(width: 8),
+                    separatorBuilder: (ctx, idx) => const SizedBox(width: 6),
                     itemBuilder: (ctx, index) {
                       if (index < 4) {
                         final cat = categories[index];
@@ -1194,12 +1146,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           child: InkWell(
                             onTap: () =>
                                 setState(() => _selectedTabIndex = index),
-                            borderRadius: BorderRadius.circular(24),
+                            borderRadius: BorderRadius.circular(18),
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 180),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 8,
+                                horizontal: 10,
+                                vertical: 5,
                               ),
                               decoration: BoxDecoration(
                                 color: isSelected
@@ -1209,14 +1161,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     : (isDark
                                           ? const Color(0xFF1E293B)
                                           : Colors.white),
-                                borderRadius: BorderRadius.circular(24),
+                                borderRadius: BorderRadius.circular(18),
                                 border: Border.all(
                                   color: isSelected
                                       ? const Color(0xFF195BAC)
                                       : (isDark
                                             ? Colors.white12
                                             : Colors.grey.shade200),
-                                  width: isSelected ? 1.5 : 1.0,
+                                  width: isSelected ? 1.3 : 1.0,
                                 ),
                               ),
                               child: Row(
@@ -1224,20 +1176,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 children: [
                                   Icon(
                                     cat['icon'] as IconData,
-                                    size: 18,
+                                    size: 14,
                                     color: isSelected
                                         ? const Color(0xFF195BAC)
                                         : (isDark
                                               ? Colors.white70
                                               : Colors.black87),
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 5),
                                   Text(
                                     cat['title'] as String,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 13,
+                                      fontSize: 11.5,
                                       fontWeight: isSelected
-                                          ? FontWeight.bold
+                                          ? FontWeight.w700
                                           : FontWeight.w500,
                                       color: isSelected
                                           ? const Color(0xFF195BAC)
@@ -1261,15 +1215,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       return PopupMenuButton<int>(
                         tooltip: 'More settings sections',
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         constraints: const BoxConstraints(
-                          minWidth: 220,
-                          maxWidth: 280,
+                          minWidth: 190,
+                          maxWidth: 250,
                         ),
                         color: isDark ? const Color(0xFF1E293B) : Colors.white,
                         elevation: 6,
-                        offset: const Offset(0, 50),
+                        offset: const Offset(0, 38),
                         onSelected: (catIndex) {
                           setState(() => _selectedTabIndex = catIndex);
                         },
@@ -1278,27 +1232,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             for (int i = 4; i < categories.length; i++)
                               PopupMenuItem<int>(
                                 value: i,
+                                height: 38,
                                 child: Row(
                                   children: [
                                     Icon(
                                       categories[i]['icon'] as IconData,
-                                      size: 18,
+                                      size: 16,
                                       color: _selectedTabIndex == i
                                           ? const Color(0xFF195BAC)
                                           : (isDark
                                                 ? Colors.white70
                                                 : Colors.black87),
                                     ),
-                                    const SizedBox(width: 10),
+                                    const SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
                                         categories[i]['title'] as String,
                                         overflow: TextOverflow.ellipsis,
                                         maxLines: 1,
                                         style: TextStyle(
-                                          fontSize: 13.5,
+                                          fontSize: 12.5,
                                           fontWeight: _selectedTabIndex == i
-                                              ? FontWeight.bold
+                                              ? FontWeight.w700
                                               : FontWeight.w500,
                                           color: _selectedTabIndex == i
                                               ? const Color(0xFF195BAC)
@@ -1316,8 +1271,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 180),
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 8,
+                            horizontal: 10,
+                            vertical: 5,
                           ),
                           decoration: BoxDecoration(
                             color: isMoreSelected
@@ -1327,14 +1282,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 : (isDark
                                       ? const Color(0xFF1E293B)
                                       : Colors.white),
-                            borderRadius: BorderRadius.circular(24),
+                            borderRadius: BorderRadius.circular(18),
                             border: Border.all(
                               color: isMoreSelected
                                   ? const Color(0xFF195BAC)
                                   : (isDark
                                         ? Colors.white12
                                         : Colors.grey.shade200),
-                              width: isMoreSelected ? 1.5 : 1.0,
+                              width: isMoreSelected ? 1.3 : 1.0,
                             ),
                           ),
                           child: Row(
@@ -1344,22 +1299,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 selectedMoreCat != null
                                     ? (selectedMoreCat['icon'] as IconData)
                                     : Icons.more_horiz_rounded,
-                                size: 18,
+                                size: 14,
                                 color: isMoreSelected
                                     ? const Color(0xFF195BAC)
                                     : (isDark
                                           ? Colors.white70
                                           : Colors.black87),
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 5),
                               Text(
                                 selectedMoreCat != null
                                     ? '${selectedMoreCat['title']}'
                                     : 'Show more',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 13,
+                                  fontSize: 11.5,
                                   fontWeight: isMoreSelected
-                                      ? FontWeight.bold
+                                      ? FontWeight.w700
                                       : FontWeight.w500,
                                   color: isMoreSelected
                                       ? const Color(0xFF195BAC)
@@ -1368,10 +1325,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                             : Colors.black87),
                                 ),
                               ),
-                              const SizedBox(width: 4),
+                              const SizedBox(width: 2),
                               Icon(
                                 Icons.arrow_drop_down_rounded,
-                                size: 18,
+                                size: 16,
                                 color: isMoreSelected
                                     ? const Color(0xFF195BAC)
                                     : (isDark
@@ -1385,7 +1342,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     },
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
 
                 // ── Main Content Settings Card ─────────────────────────────
                 Expanded(
@@ -1475,19 +1432,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Text(
                 'Email Accounts & Switching',
                 style: TextStyle(
-                  fontSize: 20,
+                  fontSize: 16,
                   fontWeight: FontWeight.w800,
                   color: isDark ? Colors.white : const Color(0xFF0F172A),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               LayoutBuilder(
                 builder: (context, constraints) {
                   final isNarrow = constraints.maxWidth < 600;
                   final subtitle = Text(
                     'Manage and switch between linked email accounts in your current session.',
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 12,
                       color: isDark ? Colors.white60 : const Color(0xFF64748B),
                     ),
                   );
@@ -1497,19 +1454,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(24),
+                        borderRadius: BorderRadius.circular(18),
                       ),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 10,
+                        horizontal: 14,
+                        vertical: 7,
                       ),
+                      minimumSize: const Size(0, 32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     onPressed: () =>
                         _showAddOtherEmailAccountDialog(context, isDark),
                     child: const Text(
                       '+ Add Other Account',
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1520,7 +1479,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         subtitle,
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 8),
                         addBtn,
                       ],
                     );
@@ -1529,26 +1488,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(child: subtitle),
-                      const SizedBox(width: 16),
+                      const SizedBox(width: 12),
                       addBtn,
                     ],
                   );
                 },
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
 
               // Active Account Card
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 16,
+                  horizontal: 12,
+                  vertical: 10,
                 ),
                 decoration: BoxDecoration(
                   color: isDark
                       ? const Color(0xFF0F172A)
                       : const Color(0xFFEFF5FA),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
                     width: 1,
@@ -1557,18 +1516,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: Row(
                   children: [
                     CircleAvatar(
-                      radius: 22,
+                      radius: 17,
                       backgroundColor: const Color(0xFFDBEAFE),
                       child: Text(
                         initialLetter,
                         style: const TextStyle(
                           color: Color(0xFF195BAC),
                           fontWeight: FontWeight.w800,
-                          fontSize: 16,
+                          fontSize: 13.5,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1576,7 +1535,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           Text(
                             displayEmail,
                             style: TextStyle(
-                              fontSize: 15,
+                              fontSize: 13.5,
                               fontWeight: FontWeight.w700,
                               color: isDark
                                   ? Colors.white
@@ -1745,7 +1704,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ),
 
-        const SizedBox(height: 20),
+        const SizedBox(height: 4),
 
         // ── Card 2: Account Information ────────────────────────────────────
         _buildAccountsSectionCard(
@@ -1756,12 +1715,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Text(
                 'Account Information',
                 style: TextStyle(
-                  fontSize: 20,
+                  fontSize: 16,
                   fontWeight: FontWeight.w800,
                   color: isDark ? Colors.white : const Color(0xFF0F172A),
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 10),
               LayoutBuilder(
                 builder: (context, constraints) {
                   final tile1 = _buildAccountInfoTile(
@@ -1847,7 +1806,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Text(
                 'Password Recovery & Backup Contacts',
                 style: TextStyle(
-                  fontSize: 20,
+                  fontSize: 16,
                   fontWeight: FontWeight.w800,
                   color: isDark ? Colors.white : const Color(0xFF0F172A),
                 ),
@@ -2122,7 +2081,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Text(
                 'Manage security credentials for your primary mailbox.',
                 style: TextStyle(
-                  fontSize: 20,
+                  fontSize: 16,
                   fontWeight: FontWeight.w800,
                   color: isDark ? Colors.white : const Color(0xFF0F172A),
                 ),
@@ -2248,11 +2207,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final isMobile = isMobileOS || MediaQuery.of(context).size.width < 600;
     return Container(
       width: double.infinity,
-      margin: EdgeInsets.only(bottom: isMobile ? 12 : 16),
-      padding: EdgeInsets.all(isMobile ? 14 : 22),
+      margin: EdgeInsets.only(bottom: isMobile ? 8 : 12),
+      padding: EdgeInsets.all(isMobile ? 12 : 16),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(isMobile ? 16 : 22),
+        borderRadius: BorderRadius.circular(isMobile ? 12 : 16),
         border: Border.all(
           color: isDark ? Colors.white10 : const Color(0xFFE5E7EB),
           width: 1,
@@ -2299,10 +2258,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF0F172A) : Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
           width: 1,
@@ -2314,19 +2273,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Text(
             label,
             style: const TextStyle(
-              fontSize: 11,
+              fontSize: 10,
               fontWeight: FontWeight.w700,
               color: Color(0xFF64748B),
-              letterSpacing: 0.5,
+              letterSpacing: 0.4,
             ),
             overflow: TextOverflow.ellipsis,
             maxLines: 1,
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 3),
           Text(
             value,
             style: TextStyle(
-              fontSize: 14.5,
+              fontSize: 13,
               fontWeight: FontWeight.w700,
               color: valueColor ??
                   (isDark ? Colors.white : const Color(0xFF0F172A)),
@@ -2887,7 +2846,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required bool isDark,
   }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6.0),
+      padding: const EdgeInsets.symmetric(vertical: 2.0),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -2895,17 +2854,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             child: Text(
               title,
               style: TextStyle(
-                fontSize: 14.5,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: isDark ? Colors.white : const Color(0xFF1E293B),
               ),
             ),
           ),
-          Switch.adaptive(
-            value: value,
-            activeTrackColor: const Color(0xFF195BAC),
-            activeThumbColor: Colors.white,
-            onChanged: onChanged,
+          const SizedBox(width: 8),
+          SizedBox(
+            height: 30,
+            child: Transform.scale(
+              scale: 0.82,
+              alignment: Alignment.centerRight,
+              child: Switch.adaptive(
+                value: value,
+                activeTrackColor: const Color(0xFF195BAC),
+                activeThumbColor: Colors.white,
+                onChanged: onChanged,
+              ),
+            ),
           ),
         ],
       ),
@@ -3629,84 +3596,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Text(
             'General & Composing',
             style: TextStyle(
-              fontSize: 20,
+              fontSize: 16,
               fontWeight: FontWeight.w800,
               color: isDark ? Colors.white : const Color(0xFF0F172A),
             ),
           ),
-          const SizedBox(height: 20),
-
-          // ── Display Language ───────────────────────────────────────────────
-          Text(
-            'Display Language',
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-              color: isDark ? Colors.white70 : const Color(0xFF1E293B),
-            ),
-          ),
-          const SizedBox(height: 8),
-          _buildDropdownContainer(
-            isDark: isDark,
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: const [
-                  'English',
-                  'Tamil',
-                  'Hindi',
-                  'Telugu',
-                  'Malayalam',
-                  'Kannada',
-                  'Spanish',
-                  'French',
-                  'German',
-                ].contains(_displayLanguage)
-                    ? _displayLanguage
-                    : 'English',
-                isExpanded: true,
-                dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                icon: const Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  color: Colors.grey,
-                ),
-                items: const [
-                  DropdownMenuItem(value: 'English', child: Text('English')),
-                  DropdownMenuItem(value: 'Tamil', child: Text('Tamil')),
-                  DropdownMenuItem(value: 'Hindi', child: Text('Hindi')),
-                  DropdownMenuItem(value: 'Telugu', child: Text('Telugu')),
-                  DropdownMenuItem(value: 'Malayalam', child: Text('Malayalam')),
-                  DropdownMenuItem(value: 'Kannada', child: Text('Kannada')),
-                  DropdownMenuItem(value: 'Spanish', child: Text('Spanish')),
-                  DropdownMenuItem(value: 'French', child: Text('French')),
-                  DropdownMenuItem(value: 'German', child: Text('German')),
-                ],
-                onChanged: (v) async {
-                  if (v != null) {
-                    setState(() => _displayLanguage = v);
-                    final code = _langNameToCode[v] ?? 'en';
-                    final res = await ref.read(settingsProvider.notifier).updateLanguage(code);
-                    if (res.success) {
-                      _showSnackBar('Language updated to $v');
-                    } else {
-                      _showSnackBar(res.message ?? 'Failed to update language', isError: true);
-                    }
-                  }
-                },
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Bnx Mail display language preference.',
-            style: TextStyle(
-              fontSize: 12.5,
-              color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
-            ),
-          ),
-          Divider(
-            color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-            height: 36,
-          ),
+          const SizedBox(height: 10),
 
           // ── 4 Writing & Spell Check Toggles ────────────────────────────────
           _buildSecurityToggleRow(
@@ -4640,10 +4535,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
           width: 1,
@@ -4664,19 +4559,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Text(
             'Notification Preferences & Quiet Hours',
             style: TextStyle(
-              fontSize: 20,
+              fontSize: 16,
               fontWeight: FontWeight.w800,
               color: isDark ? Colors.white : const Color(0xFF1E293B),
               letterSpacing: -0.3,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           Divider(
             height: 1,
             thickness: 1,
             color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 14),
 
           // ── 1. Folders & Subscriptions ─────────────────────────────────────
           const Text(
@@ -4771,7 +4666,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required bool isDark,
   }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 9.0),
+      padding: const EdgeInsets.symmetric(vertical: 4.0),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -4780,21 +4675,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             child: Text(
               title,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: isDark ? Colors.white : const Color(0xFF1E293B),
                 letterSpacing: -0.1,
               ),
             ),
           ),
-          const SizedBox(width: 16),
-          CupertinoSwitch(
-            value: value,
-            activeTrackColor: const Color(0xFF155EEF),
-            inactiveTrackColor:
-                isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
-            thumbColor: Colors.white,
-            onChanged: onChanged,
+          const SizedBox(width: 8),
+          Transform.scale(
+            scale: 0.82,
+            alignment: Alignment.centerRight,
+            child: CupertinoSwitch(
+              value: value,
+              activeTrackColor: const Color(0xFF155EEF),
+              inactiveTrackColor:
+                  isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+              thumbColor: Colors.white,
+              onChanged: onChanged,
+            ),
           ),
         ],
       ),
@@ -4829,7 +4728,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Text(
             'Appearance & Interface Customization',
             style: TextStyle(
-              fontSize: 20,
+              fontSize: 16,
               fontWeight: FontWeight.w800,
               color: isDark ? Colors.white : const Color(0xFF1E293B),
               letterSpacing: -0.3,
@@ -6606,7 +6505,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Text(
             'Security & Recovery',
             style: TextStyle(
-              fontSize: 20,
+              fontSize: 16,
               fontWeight: FontWeight.w800,
               color: isDark ? Colors.white : const Color(0xFF1E293B),
               letterSpacing: -0.3,
@@ -7818,7 +7717,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     child: Text(
                       'Active Login Sessions',
                       style: TextStyle(
-                        fontSize: 20,
+                        fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: isDark ? Colors.white : const Color(0xFF1E293B),
                         letterSpacing: -0.3,
@@ -8245,7 +8144,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     child: Text(
                       'Recent Activity Logs',
                       style: TextStyle(
-                        fontSize: 20,
+                        fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: isDark ? Colors.white : const Color(0xFF1E293B),
                         letterSpacing: -0.3,

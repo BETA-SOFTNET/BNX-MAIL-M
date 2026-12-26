@@ -784,58 +784,70 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           // List Content
           Expanded(
             child: isDesktopOS
-                ? (filtered.isEmpty
-                      ? _buildEmptyState(
-                          (effectiveFolder == 'Inbox' ||
-                                      effectiveFolder == 'Primary') &&
-                                  uiState.activeLabel == null
-                              ? _tabs[currentTabIndex]
-                              : effectiveFolder,
-                          isDark,
-                        )
-                      : ListView.separated(
-                          controller: _desktopScrollController,
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          itemCount: desktopPagedList.length,
-                          separatorBuilder: (context, idx) => Divider(
-                            height: 1,
-                            thickness: 0.6,
-                            color:
-                                WallpaperImage.isValidSource(
-                                  ref.watch(
-                                    settingsProvider.select((s) => s.wallpaper),
-                                  ),
-                                )
-                                ? (isDark
-                                      ? Colors.white.withValues(alpha: 0.10)
-                                      : Colors.white.withValues(alpha: 0.55))
-                                : (isDark
-                                      ? BNXColors.darkBorder
-                                      : const Color(0xFFF1F5F9)),
-                          ),
-                          itemBuilder: (context, idx) {
-                            final email = desktopPagedList[idx];
-                            return EmailTile(
-                              email: email,
-                              isSelected: uiState.selectedEmailIds.contains(
-                                email.id,
+                ? () {
+                    final isFolderLoading =
+                        (effectiveFolder == 'All Inboxes' ||
+                            effectiveFolder == 'All inboxes')
+                        ? ref.watch(allInboxesProvider).isLoading
+                        : ref.watch(emailProvider).isLoading;
+
+                    if (filtered.isEmpty && isFolderLoading) {
+                      return _buildLoadingState(isDark);
+                    }
+                    if (filtered.isEmpty) {
+                      return _buildEmptyState(
+                        (effectiveFolder == 'Inbox' ||
+                                    effectiveFolder == 'Primary') &&
+                                uiState.activeLabel == null
+                            ? _tabs[currentTabIndex]
+                            : effectiveFolder,
+                        isDark,
+                      );
+                    }
+                    return ListView.separated(
+                      controller: _desktopScrollController,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      itemCount: desktopPagedList.length,
+                      separatorBuilder: (context, idx) => Divider(
+                        height: 1,
+                        thickness: 0.6,
+                        color:
+                            WallpaperImage.isValidSource(
+                              ref.watch(
+                                settingsProvider.select((s) => s.wallpaper),
                               ),
-                              onTap: () {
-                                if (uiState.isSelectionMode) {
-                                  ref
-                                      .read(appUiProvider.notifier)
-                                      .toggleEmailSelection(email.id);
-                                } else if (email.isDraft ||
-                                    email.memberOfFolders.contains('Draft') ||
-                                    effectiveFolder == 'Draft') {
-                                  _openDraftInCompose(email, isDesktopOS);
-                                } else {
-                                  openEmailDetails(email);
-                                }
-                              },
-                            );
+                            )
+                            ? (isDark
+                                  ? Colors.white.withValues(alpha: 0.10)
+                                  : Colors.white.withValues(alpha: 0.55))
+                            : (isDark
+                                  ? BNXColors.darkBorder
+                                  : const Color(0xFFF1F5F9)),
+                      ),
+                      itemBuilder: (context, idx) {
+                        final email = desktopPagedList[idx];
+                        return EmailTile(
+                          email: email,
+                          isSelected: uiState.selectedEmailIds.contains(
+                            email.id,
+                          ),
+                          onTap: () {
+                            if (uiState.isSelectionMode) {
+                              ref
+                                  .read(appUiProvider.notifier)
+                                  .toggleEmailSelection(email.id);
+                            } else if (email.isDraft ||
+                                email.memberOfFolders.contains('Draft') ||
+                                effectiveFolder == 'Draft') {
+                              _openDraftInCompose(email, isDesktopOS);
+                            } else {
+                              openEmailDetails(email);
+                            }
                           },
-                        ))
+                        );
+                      },
+                    );
+                  }()
                 : () {
                     final isFolderLoading =
                         (effectiveFolder == 'All Inboxes' ||
