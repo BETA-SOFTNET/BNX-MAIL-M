@@ -6632,8 +6632,126 @@ class _CasboxInteractiveWidgetState
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
+                  if (!isCombineTab &&
+                      !isRequestsTab &&
+                      MediaQuery.of(context).size.width >= 680)
+                    Expanded(
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 130,
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    contactName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: colors.text,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                if (isRowBlocked) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? const Color(0xFF450A0A)
+                                          : const Color(0xFFFEF2F2),
+                                      borderRadius: BorderRadius.circular(5),
+                                      border: Border.all(
+                                        color: isDark
+                                            ? const Color(0xFF7F1D1D)
+                                            : const Color(0xFFFECDD3),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Blocked',
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFFDC2626),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: sentByMe
+                                  ? (isDark
+                                        ? const Color(0xFF064E3B)
+                                        : const Color(0xFFECFDF5))
+                                  : (isDark
+                                        ? const Color(0xFF1E3A8A)
+                                        : const Color(0xFFEFF6FF)),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              sentByMe ? 'Sent' : 'Received',
+                              style: TextStyle(
+                                color: sentByMe
+                                    ? (isDark
+                                          ? const Color(0xFF6EE7B7)
+                                          : const Color(0xFF15803D))
+                                    : (isDark
+                                          ? const Color(0xFF93C5FD)
+                                          : const Color(0xFF1D4ED8)),
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: RichText(
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              text: TextSpan(
+                                style: previewStyle.copyWith(fontSize: 13),
+                                children: [
+                                  TextSpan(
+                                    text: subject,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      color: colors.text,
+                                    ),
+                                  ),
+                                  if (cleanBody.isNotEmpty)
+                                    TextSpan(text: '  —  $cleanBody'),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            timeStr,
+                            style: previewStyle.copyWith(fontSize: 11.5),
+                          ),
+                          if (sentByMe) ...[
+                            const SizedBox(width: 6),
+                            _buildStatusTick(msg, isDark),
+                          ],
+                        ],
+                      ),
+                    )
+                  else
+                    Expanded(
+                      child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
@@ -7426,7 +7544,27 @@ class _CasboxInteractiveWidgetState
                   children: [
                     InkWell(
                       onTap: () {
-                        // Focus on bottom reply field
+                        final rawSubject = selectedMsg.subject.trim();
+                        final replySubject =
+                            rawSubject.toLowerCase().startsWith('re:')
+                            ? rawSubject
+                            : (rawSubject.isEmpty ? 'Re:' : 'Re: $rawSubject');
+                        final targetEmail = otherEmail.contains('@')
+                            ? otherEmail
+                            : '$otherEmail@bnxmail.com';
+                        ref.read(appUiProvider.notifier).clearComposeDraft();
+                        ref.read(appUiProvider.notifier).updateComposeDraft(
+                              to: targetEmail,
+                              subject: replySubject,
+                              body: '',
+                            );
+                        if (isMobile) {
+                          context.push('/compose', extra: 'casbox');
+                        } else {
+                          ref
+                              .read(appUiProvider.notifier)
+                              .setComposeStatus(ComposeStatus.normal);
+                        }
                       },
                       borderRadius: BorderRadius.circular(20),
                       child: Container(
@@ -7473,7 +7611,29 @@ class _CasboxInteractiveWidgetState
                     ),
                     const SizedBox(width: 10),
                     InkWell(
-                      onTap: () {},
+                      onTap: () {
+                        final rawSubject = selectedMsg.subject.trim();
+                        final fwdSubject =
+                            rawSubject.toLowerCase().startsWith('fwd:')
+                            ? rawSubject
+                            : (rawSubject.isEmpty
+                                  ? 'Fwd:'
+                                  : 'Fwd: $rawSubject');
+                        final fwdBody = emailBodyPlainText(selectedMsg.body);
+                        ref.read(appUiProvider.notifier).clearComposeDraft();
+                        ref.read(appUiProvider.notifier).updateComposeDraft(
+                              to: '',
+                              subject: fwdSubject,
+                              body: fwdBody,
+                            );
+                        if (isMobile) {
+                          context.push('/compose', extra: 'casbox');
+                        } else {
+                          ref
+                              .read(appUiProvider.notifier)
+                              .setComposeStatus(ComposeStatus.normal);
+                        }
+                      },
                       borderRadius: BorderRadius.circular(20),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -7518,104 +7678,6 @@ class _CasboxInteractiveWidgetState
                       ),
                     ),
                   ],
-                ),
-              ],
-            ),
-          ),
-        ),
-
-        // 3. Bottom Chat Input Bar with "Type a message..."
-        Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: isMobile ? 10 : 20,
-            vertical: 10,
-          ),
-          decoration: BoxDecoration(
-            color: isDark ? BNXColors.darkSurface : Colors.white,
-            border: Border(
-              top: BorderSide(
-                color: isDark ? Colors.white12 : const Color(0xFFF1F5F9),
-                width: 1,
-              ),
-            ),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Row(
-              children: [
-                IconButton(
-                  icon: Icon(
-                    Icons.sentiment_satisfied_alt_outlined,
-                    color: isDark ? Colors.white54 : Colors.grey.shade600,
-                    size: 22,
-                  ),
-                  onPressed: () {},
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 32,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Container(
-                    height: 42,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: BoxDecoration(
-                      color: isDark ? Colors.white10 : const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: isDark
-                            ? Colors.white12
-                            : const Color(0xFFE2E8F0),
-                        width: 1,
-                      ),
-                    ),
-                    child: TextField(
-                      controller: _desktopChatInputController,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        color: isDark ? Colors.white : Colors.black87,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Type a message...',
-                        hintStyle: TextStyle(
-                          fontSize: 13.5,
-                          color: isDark ? Colors.white38 : Colors.grey.shade400,
-                        ),
-                        border: InputBorder.none,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 11,
-                        ),
-                      ),
-                      onSubmitted: (val) => _sendDesktopCasboxMessage(
-                        otherEmail,
-                        selectedMsg.subject,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                GestureDetector(
-                  onTap: () => _sendDesktopCasboxMessage(
-                    otherEmail,
-                    selectedMsg.subject,
-                  ),
-                  child: Container(
-                    width: 38,
-                    height: 38,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Color(0xFF3B82F6),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.send_rounded,
-                      color: Colors.white,
-                      size: 19,
-                    ),
-                  ),
                 ),
               ],
             ),

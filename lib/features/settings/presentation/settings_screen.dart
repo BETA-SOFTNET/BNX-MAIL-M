@@ -22,7 +22,6 @@ import '../../../data/storage_provider.dart';
 import '../../../models/two_factor_model.dart';
 import '../../auth/presentation/notifiers/auth_notifier.dart';
 
-
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -33,6 +32,16 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   int _selectedTabIndex = 0;
   bool _isLoading = false;
+
+  bool get _isMobileLayout {
+    final isDesktopOS =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.macOS ||
+            defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.linux);
+    if (isDesktopOS) return false;
+    return !kIsWeb || MediaQuery.of(context).size.width < 850;
+  }
 
   // ── General & Composing State ─────────────────────────────────────────────
   bool _enableSpellingCheck = true;
@@ -51,7 +60,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final RichTextEditingController _signatureContentController =
       RichTextEditingController();
   final FocusNode _signatureContentFocusNode = FocusNode();
-
 
   // ── Notifications & Quiet State ───────────────────────────────────────────
   bool _inboxMailAlerts = true;
@@ -155,8 +163,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         _selectedSignatureIndex < _signatureItems.length) {
       _signatureItems[_selectedSignatureIndex]['content'] =
           _signatureContentController.text.isEmpty
-              ? ''
-              : _signatureContentController.toHtml();
+          ? ''
+          : _signatureContentController.toHtml();
       if (_signatureNameController.text.trim().isNotEmpty) {
         _signatureItems[_selectedSignatureIndex]['name'] =
             _signatureNameController.text.trim();
@@ -174,7 +182,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       setState(() {
         _selectedSignatureIndex = existingEmptyDraftIdx;
         final cur = _signatureItems[existingEmptyDraftIdx];
-        _signatureNameController.text = cur['name']?.toString() ?? 'New Signature';
+        _signatureNameController.text =
+            cur['name']?.toString() ?? 'New Signature';
         _signatureContentController.loadFromHtml(
           cur['content']?.toString() ?? '',
         );
@@ -211,7 +220,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final isDefault = sig['isDefault'] == true;
 
     if (id.isNotEmpty) {
-      final res = await ref.read(settingsProvider.notifier).updateSignature(
+      final res = await ref
+          .read(settingsProvider.notifier)
+          .updateSignature(
             id: id,
             name: name,
             content: content,
@@ -236,11 +247,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         }
       }
     } else {
-      final res = await ref.read(settingsProvider.notifier).createSignature(
-            name: name,
-            content: content,
-            isDefault: isDefault,
-          );
+      final res = await ref
+          .read(settingsProvider.notifier)
+          .createSignature(name: name, content: content, isDefault: isDefault);
       if (res.success && res.signature != null) {
         if (!mounted) return;
         setState(() {
@@ -272,8 +281,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final sig = _signatureItems[_selectedSignatureIndex];
     final id = sig['id']?.toString() ?? '';
     if (id.isNotEmpty) {
-      final res =
-          await ref.read(settingsProvider.notifier).setDefaultSignature(id);
+      final res = await ref
+          .read(settingsProvider.notifier)
+          .setDefaultSignature(id);
       if (res.success) {
         if (!mounted) return;
         setState(() {
@@ -306,8 +316,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final sig = _signatureItems[_selectedSignatureIndex];
     final id = sig['id']?.toString() ?? '';
     if (id.isNotEmpty) {
-      final res =
-          await ref.read(settingsProvider.notifier).deleteSignature(id);
+      final res = await ref.read(settingsProvider.notifier).deleteSignature(id);
       if (!res.success) {
         if (!mounted) return;
         _showSnackBar(
@@ -351,6 +360,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _enablePasswordRecovery = true;
   bool _isRecoveryEmailVerified = false;
   bool _isRecoveryPhoneVerified = false;
+  String _accountRole = '';
   bool _isSendingRecoveryEmailOtp = false;
   bool _isSendingRecoveryPhoneOtp = false;
   final TextEditingController _recoveryEmailAddressController =
@@ -497,7 +507,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (state.wallpaper != null) {
       final sanitizedWall = WallpaperImage.sanitizeSource(state.wallpaper);
       _selectedWallpaperUrl = sanitizedWall;
-      if (sanitizedWall.isNotEmpty && !sanitizedWall.startsWith('data:image/')) {
+      if (sanitizedWall.isNotEmpty &&
+          !sanitizedWall.startsWith('data:image/')) {
         _customWallpaperController.text = sanitizedWall;
       } else {
         _customWallpaperController.clear();
@@ -558,9 +569,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           (activeDraft['id'] == null || activeDraft['id'].toString().isEmpty)) {
         final draftName = activeDraft['name']?.toString() ?? '';
         final draftContent = activeDraft['content']?.toString() ?? '';
-        final matchedInServer = state.signatures.any((s) =>
-            s.name == draftName ||
-            _cleanHtmlForEditor(s.content) == _cleanHtmlForEditor(draftContent));
+        final matchedInServer = state.signatures.any(
+          (s) =>
+              s.name == draftName ||
+              _cleanHtmlForEditor(s.content) ==
+                  _cleanHtmlForEditor(draftContent),
+        );
         if (!matchedInServer) {
           newItems.add(activeDraft);
         }
@@ -579,8 +593,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           newIndex = draftIdx;
         } else {
           final draftName = activeDraft['name']?.toString() ?? '';
-          final matchingIdx = _signatureItems.indexWhere((s) => s['name'] == draftName);
-          newIndex = matchingIdx != -1 ? matchingIdx : _signatureItems.length - 1;
+          final matchingIdx = _signatureItems.indexWhere(
+            (s) => s['name'] == draftName,
+          );
+          newIndex = matchingIdx != -1
+              ? matchingIdx
+              : _signatureItems.length - 1;
         }
       } else if (previouslySelectedId != null) {
         final found = _signatureItems.indexWhere(
@@ -642,6 +660,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _recoveryEmailAddressController.clear();
       _isRecoveryEmailVerified = false;
       _isRecoveryPhoneVerified = false;
+      _accountRole = '';
       _customWallpaperController.clear();
       _signatureNameController.clear();
       _signatureContentController.clear();
@@ -699,6 +718,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final user = await UserRepository.getProfile();
       if (mounted && user != null) {
         setState(() {
+          if (user.role != null && user.role!.trim().isNotEmpty) {
+            _accountRole = user.role!.trim();
+          }
           if (user.recoveryEmail != null && user.recoveryEmail!.isNotEmpty) {
             _recoveryEmailController.text = user.recoveryEmail!;
             _recoveryEmailAddressController.text = user.recoveryEmail!;
@@ -871,7 +893,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final prevEmail = previous?.email.trim().toLowerCase() ?? '';
       final nextEmail = next.email.trim().toLowerCase();
       if (prevEmail != nextEmail && nextEmail.isNotEmpty) {
-        print('[SETTINGS] Screen detected account change: $prevEmail → $nextEmail');
+        print(
+          '[SETTINGS] Screen detected account change: $prevEmail → $nextEmail',
+        );
         // Settings provider is already invalidated by AccountsNotifier.switchAccount.
         // Trigger a fresh load for the new account after the current frame.
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -886,9 +910,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final isDark = uiState.isDarkMode;
     final activeAccount = ref.watch(activeAccountProvider);
     // Use the actual authenticated account email — no hardcoded fallback
-    final userEmail = activeAccount.email.isNotEmpty
-        ? activeAccount.email
-        : '';
+    final userEmail = activeAccount.email.isNotEmpty ? activeAccount.email : '';
 
     final categories = [
       {'title': 'Accounts & Mailboxes', 'icon': Icons.email_outlined},
@@ -918,12 +940,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         context.go('/home');
       },
       child: Scaffold(
-        backgroundColor: WallpaperImage.isValidSource(
-          ref.watch(settingsProvider.select((s) => s.wallpaper)),
-        )
+        backgroundColor:
+            WallpaperImage.isValidSource(
+              ref.watch(settingsProvider.select((s) => s.wallpaper)),
+            )
             ? (isDark
-                ? const Color(0xFF0F172A).withValues(alpha: 0.92)
-                : Colors.white.withValues(alpha: 0.94))
+                  ? const Color(0xFF0F172A).withValues(alpha: 0.92)
+                  : Colors.white.withValues(alpha: 0.94))
             : (isDark ? const Color(0xFF0F172A) : Colors.white),
         body: SafeArea(
           child: isDesktopLayout
@@ -942,10 +965,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
                               child: Row(
                                 children: [
-                                  if (defaultTargetPlatform != TargetPlatform.macOS) ...[
+                                  if (defaultTargetPlatform !=
+                                      TargetPlatform.macOS) ...[
                                     InkWell(
                                       onTap: () => context.go('/profile'),
                                       borderRadius: BorderRadius.circular(8),
@@ -997,8 +1023,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       ),
                                       borderRadius: BorderRadius.circular(10),
                                       child: AnimatedContainer(
-                                        duration:
-                                            const Duration(milliseconds: 160),
+                                        duration: const Duration(
+                                          milliseconds: 160,
+                                        ),
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 10,
                                           vertical: 7,
@@ -1009,8 +1036,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                                     ? const Color(0xFF1E293B)
                                                     : const Color(0xFFF1F5F9))
                                               : Colors.transparent,
-                                          borderRadius:
-                                              BorderRadius.circular(10),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
                                         ),
                                         child: Row(
                                           children: [
@@ -1083,276 +1111,200 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ],
                   ),
                 )
-              : Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10.0,
-                    vertical: 6.0,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                // ── Top Header Row: Back Icon (non-macOS only) & Settings Title ──
-                Row(
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (defaultTargetPlatform != TargetPlatform.macOS) ...[
-                      InkWell(
-                        onTap: () {
-                          context.go('/profile');
-                        },
-                        borderRadius: BorderRadius.circular(8),
-                        child: Padding(
-                          padding: const EdgeInsets.all(5.0),
-                          child: Icon(
-                            Icons.arrow_back,
+                    // ── Top Header Bar: Back + Title (left) & All-Sections Dropdown (right) ──
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12.0,
+                        vertical: 8.0,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
                             color: isDark
-                                ? Colors.white
-                                : const Color(0xFF195BAC),
-                            size: 20,
+                                ? Colors.white10
+                                : const Color(0xFFE2E8F0),
+                            width: 1,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 4),
-                    ],
-                    Expanded(
-                      child: Text(
-                        'Settings',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : Colors.black87,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-
-                // ── Top Main Category Buttons (4 Primary Tabs + "Show more") ──
-                SizedBox(
-                  height: 34,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: 5, // 4 primary tabs + 1 "Show more" tab
-                    separatorBuilder: (ctx, idx) => const SizedBox(width: 6),
-                    itemBuilder: (ctx, index) {
-                      if (index < 4) {
-                        final cat = categories[index];
-                        final isSelected = _selectedTabIndex == index;
-                        return Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: () =>
-                                setState(() => _selectedTabIndex = index),
-                            borderRadius: BorderRadius.circular(18),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? (isDark
-                                          ? const Color(0xFF1E3A5F)
-                                          : const Color(0xFFE3F2FD))
-                                    : (isDark
-                                          ? const Color(0xFF1E293B)
-                                          : Colors.white),
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? const Color(0xFF195BAC)
-                                      : (isDark
-                                            ? Colors.white12
-                                            : Colors.grey.shade200),
-                                  width: isSelected ? 1.3 : 1.0,
+                      child: Row(
+                        children: [
+                          if (defaultTargetPlatform !=
+                              TargetPlatform.macOS) ...[
+                            InkWell(
+                              onTap: () {
+                                context.go('/profile');
+                              },
+                              borderRadius: BorderRadius.circular(8),
+                              child: Padding(
+                                padding: const EdgeInsets.all(6.0),
+                                child: Icon(
+                                  Icons.arrow_back,
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF195BAC),
+                                  size: 20,
                                 ),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    cat['icon'] as IconData,
-                                    size: 14,
-                                    color: isSelected
-                                        ? const Color(0xFF195BAC)
-                                        : (isDark
-                                              ? Colors.white70
-                                              : Colors.black87),
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    cat['title'] as String,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: isSelected
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                      color: isSelected
-                                          ? const Color(0xFF195BAC)
-                                          : (isDark
-                                                ? Colors.white
-                                                : Colors.black87),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          Text(
+                            'Settings',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 18.5,
+                              fontWeight: FontWeight.w800,
+                              color: isDark ? Colors.white : Colors.black87,
+                              letterSpacing: -0.3,
                             ),
                           ),
-                        );
-                      }
-
-                      // 5th tab: "Show more" dropdown for remaining categories (Security, Labels, Active Sessions)
-                      final isMoreSelected = _selectedTabIndex >= 4;
-                      final selectedMoreCat =
-                          isMoreSelected ? categories[_selectedTabIndex] : null;
-
-                      return PopupMenuButton<int>(
-                        tooltip: 'More settings sections',
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        constraints: const BoxConstraints(
-                          minWidth: 190,
-                          maxWidth: 250,
-                        ),
-                        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                        elevation: 6,
-                        offset: const Offset(0, 38),
-                        onSelected: (catIndex) {
-                          setState(() => _selectedTabIndex = catIndex);
-                        },
-                        itemBuilder: (ctx) {
-                          return [
-                            for (int i = 4; i < categories.length; i++)
-                              PopupMenuItem<int>(
-                                value: i,
-                                height: 38,
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      categories[i]['icon'] as IconData,
-                                      size: 16,
-                                      color: _selectedTabIndex == i
-                                          ? const Color(0xFF195BAC)
-                                          : (isDark
-                                                ? Colors.white70
-                                                : Colors.black87),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        categories[i]['title'] as String,
-                                        overflow: TextOverflow.ellipsis,
-                                        maxLines: 1,
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: _selectedTabIndex == i
-                                              ? FontWeight.w700
-                                              : FontWeight.w500,
-                                          color: _selectedTabIndex == i
-                                              ? const Color(0xFF195BAC)
-                                              : (isDark
-                                                    ? Colors.white
-                                                    : Colors.black87),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: PopupMenuButton<int>(
+                                tooltip: 'Select settings section',
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                constraints: const BoxConstraints(
+                                  minWidth: 210,
+                                  maxWidth: 270,
+                                ),
+                                color: isDark
+                                    ? const Color(0xFF1E293B)
+                                    : Colors.white,
+                                elevation: 8,
+                                offset: const Offset(0, 42),
+                                onSelected: (catIndex) {
+                                  setState(() => _selectedTabIndex = catIndex);
+                                },
+                                itemBuilder: (ctx) {
+                                  return [
+                                    for (int i = 0; i < categories.length; i++)
+                                      PopupMenuItem<int>(
+                                        value: i,
+                                        height: 42,
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              categories[i]['icon'] as IconData,
+                                              size: 17,
+                                              color: safeTabIndex == i
+                                                  ? _activeAccentColor
+                                                  : (isDark
+                                                        ? Colors.white70
+                                                        : const Color(
+                                                            0xFF475569,
+                                                          )),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Text(
+                                                categories[i]['title']
+                                                    as String,
+                                                overflow: TextOverflow.ellipsis,
+                                                maxLines: 1,
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: safeTabIndex == i
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w500,
+                                                  color: safeTabIndex == i
+                                                      ? _activeAccentColor
+                                                      : (isDark
+                                                            ? Colors.white
+                                                            : const Color(
+                                                                0xFF1E293B,
+                                                              )),
+                                                ),
+                                              ),
+                                            ),
+                                            if (safeTabIndex == i) ...[
+                                              const SizedBox(width: 6),
+                                              Icon(
+                                                Icons.check_rounded,
+                                                size: 16,
+                                                color: _activeAccentColor,
+                                              ),
+                                            ],
+                                          ],
                                         ),
                                       ),
+                                  ];
+                                },
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth:
+                                        MediaQuery.of(context).size.width *
+                                        0.55,
+                                  ),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 7,
                                     ),
-                                  ],
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? const Color(0xFF1E293B)
+                                          : const Color(0xFFF8FAFC),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: _activeAccentColor.withValues(
+                                          alpha: 0.4,
+                                        ),
+                                        width: 1.1,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          categories[safeTabIndex]['icon']
+                                              as IconData,
+                                          size: 15,
+                                          color: _activeAccentColor,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            categories[safeTabIndex]['title']
+                                                as String,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: isDark
+                                                  ? Colors.white
+                                                  : const Color(0xFF0F172A),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 2),
+                                        Icon(
+                                          Icons.keyboard_arrow_down_rounded,
+                                          size: 18,
+                                          color: _activeAccentColor,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ),
-                          ];
-                        },
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isMoreSelected
-                                ? (isDark
-                                      ? const Color(0xFF1E3A5F)
-                                      : const Color(0xFFE3F2FD))
-                                : (isDark
-                                      ? const Color(0xFF1E293B)
-                                      : Colors.white),
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: isMoreSelected
-                                  ? const Color(0xFF195BAC)
-                                  : (isDark
-                                        ? Colors.white12
-                                        : Colors.grey.shade200),
-                              width: isMoreSelected ? 1.3 : 1.0,
                             ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                selectedMoreCat != null
-                                    ? (selectedMoreCat['icon'] as IconData)
-                                    : Icons.more_horiz_rounded,
-                                size: 14,
-                                color: isMoreSelected
-                                    ? const Color(0xFF195BAC)
-                                    : (isDark
-                                          ? Colors.white70
-                                          : Colors.black87),
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                selectedMoreCat != null
-                                    ? '${selectedMoreCat['title']}'
-                                    : 'Show more',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: isMoreSelected
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: isMoreSelected
-                                      ? const Color(0xFF195BAC)
-                                      : (isDark
-                                            ? Colors.white
-                                            : Colors.black87),
-                                ),
-                              ),
-                              const SizedBox(width: 2),
-                              Icon(
-                                Icons.arrow_drop_down_rounded,
-                                size: 16,
-                                color: isMoreSelected
-                                    ? const Color(0xFF195BAC)
-                                    : (isDark
-                                          ? Colors.white70
-                                          : Colors.black87),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 8),
-
-                // ── Main Content Settings Card ─────────────────────────────
-                Expanded(
-                  child: Container(
-                    width: double.infinity,
-                    decoration: const BoxDecoration(
-                      color: Colors.transparent,
+                        ],
+                      ),
                     ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(20),
+
+                    // ── Full-Page Content Area ────────────────────────────────
+                    Expanded(
                       child: _isLoading
                           ? const Center(
                               child: CircularProgressIndicator(
@@ -1361,7 +1313,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             )
                           : SingleChildScrollView(
                               physics: const BouncingScrollPhysics(),
-                              padding: const EdgeInsets.only(bottom: 24.0),
+                              padding: const EdgeInsets.fromLTRB(
+                                12.0,
+                                12.0,
+                                12.0,
+                                28.0,
+                              ),
                               child: _buildTabContent(
                                 safeTabIndex,
                                 isDark,
@@ -1369,11 +1326,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               ),
                             ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
-          ),
         ),
       ),
     );
@@ -1415,10 +1369,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final username = activeAccount.name.isNotEmpty
         ? activeAccount.name
         : (displayEmail.contains('@')
-            ? displayEmail.split('@').first
-            : 'ravinew2004');
-    final initialLetter =
-        displayEmail.isNotEmpty ? displayEmail[0].toUpperCase() : 'R';
+              ? displayEmail.split('@').first
+              : 'ravinew2004');
+    final initialLetter = displayEmail.isNotEmpty
+        ? displayEmail[0].toUpperCase()
+        : 'R';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1477,11 +1432,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   if (isNarrow) {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        subtitle,
-                        const SizedBox(height: 8),
-                        addBtn,
-                      ],
+                      children: [subtitle, const SizedBox(height: 8), addBtn],
                     );
                   }
                   return Row(
@@ -1589,116 +1540,122 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       : _extraLinkedAccounts.take(3).toList();
                   return [
                     ...displayedExtra.map((extra) {
-                  final email = extra['email'] ?? '';
-                  final name = extra['name'] ?? 'Other Account';
-                  final initial =
-                      email.isNotEmpty ? email[0].toUpperCase() : 'O';
-                  return Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(top: 8),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 14,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF0F172A)
-                          : const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: isDark
-                            ? Colors.white12
-                            : const Color(0xFFE2E8F0),
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 20,
-                          backgroundColor: const Color(0xFFE2E8F0),
-                          child: Text(
-                            initial,
-                            style: const TextStyle(
-                              color: Color(0xFF475569),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
+                      final email = extra['email'] ?? '';
+                      final name = extra['name'] ?? 'Other Account';
+                      final initial = email.isNotEmpty
+                          ? email[0].toUpperCase()
+                          : 'O';
+                      return Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(top: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 14,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF0F172A)
+                              : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: isDark
+                                ? Colors.white12
+                                : const Color(0xFFE2E8F0),
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 20,
+                              backgroundColor: const Color(0xFFE2E8F0),
+                              child: Text(
+                                initial,
+                                style: const TextStyle(
+                                  color: Color(0xFF475569),
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    email,
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A),
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  if (name.isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      name,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: isDark
+                                            ? Colors.white54
+                                            : const Color(0xFF94A3B8),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                size: 20,
+                                color: Colors.grey,
+                              ),
+                              onPressed: () {
+                                setState(() {
+                                  _extraLinkedAccounts.remove(extra);
+                                });
+                              },
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                    if (_extraLinkedAccounts.length > 3)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Center(
+                          child: TextButton.icon(
+                            onPressed: () => setState(
+                              () => _showAllExtraAccounts =
+                                  !_showAllExtraAccounts,
+                            ),
+                            icon: Icon(
+                              _showAllExtraAccounts
+                                  ? Icons.keyboard_arrow_up_rounded
+                                  : Icons.keyboard_arrow_down_rounded,
+                              size: 18,
+                              color: const Color(0xFF155EEF),
+                            ),
+                            label: Text(
+                              _showAllExtraAccounts
+                                  ? 'Show less'
+                                  : 'Show more (${_extraLinkedAccounts.length - 3} more accounts)',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF155EEF),
+                              ),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                email,
-                                style: TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF0F172A),
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              if (name.isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  name,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: isDark
-                                        ? Colors.white54
-                                        : const Color(0xFF94A3B8),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline,
-                              size: 20, color: Colors.grey),
-                          onPressed: () {
-                            setState(() {
-                              _extraLinkedAccounts.remove(extra);
-                            });
-                          },
-                        ),
-                      ],
-                    ),
-                  );
-                }),
-                if (_extraLinkedAccounts.length > 3)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Center(
-                      child: TextButton.icon(
-                        onPressed: () => setState(() =>
-                            _showAllExtraAccounts = !_showAllExtraAccounts),
-                        icon: Icon(
-                          _showAllExtraAccounts
-                              ? Icons.keyboard_arrow_up_rounded
-                              : Icons.keyboard_arrow_down_rounded,
-                          size: 18,
-                          color: const Color(0xFF155EEF),
-                        ),
-                        label: Text(
-                          _showAllExtraAccounts
-                              ? 'Show less'
-                              : 'Show more (${_extraLinkedAccounts.length - 3} more accounts)',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF155EEF),
-                          ),
-                        ),
                       ),
-                    ),
-                  ),
-              ];
-            }(),
+                  ];
+                }(),
               ],
             ],
           ),
@@ -1735,7 +1692,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   );
                   final tile3 = _buildAccountInfoTile(
                     label: 'ACCOUNT ROLE',
-                    value: 'ORG_ADMIN',
+                    value: _accountRole.isNotEmpty
+                        ? _accountRole
+                        : (activeAccount.designation.isNotEmpty
+                              ? activeAccount.designation
+                              : 'PUBLIC_USER'),
                     isDark: isDark,
                   );
                   final tile4 = _buildAccountInfoTile(
@@ -1821,9 +1782,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,
-                        color: isDark
-                            ? Colors.white
-                            : const Color(0xFF1E293B),
+                        color: isDark ? Colors.white : const Color(0xFF1E293B),
                       ),
                     ),
                   ),
@@ -1845,38 +1804,85 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               // Recovery Inputs
               LayoutBuilder(
                 builder: (context, constraints) {
+                  Widget buildRecoveryFieldHeader({
+                    required String label,
+                    required bool isVerified,
+                    required String verifiedLabel,
+                    required bool isSending,
+                    required VoidCallback onVerifyTap,
+                  }) {
+                    if (_isMobileLayout) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? Colors.white70
+                                    : const Color(0xFF1E293B),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildVerificationBadge(
+                            isVerified,
+                            verifiedLabel: verifiedLabel,
+                          ),
+                          if (!isVerified) ...[
+                            const SizedBox(width: 6),
+                            _buildVerifyContactButton(
+                              isLoading: isSending,
+                              onTap: onVerifyTap,
+                            ),
+                          ],
+                        ],
+                      );
+                    }
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: isDark
+                                ? Colors.white70
+                                : const Color(0xFF1E293B),
+                          ),
+                        ),
+                        _buildVerificationBadge(
+                          isVerified,
+                          verifiedLabel: verifiedLabel,
+                        ),
+                        if (!isVerified)
+                          _buildVerifyContactButton(
+                            isLoading: isSending,
+                            onTap: onVerifyTap,
+                          ),
+                      ],
+                    );
+                  }
+
                   final emailInput = Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            'Recovery Email Address',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              color: isDark
-                                  ? Colors.white70
-                                  : const Color(0xFF1E293B),
-                            ),
-                          ),
-                          _buildVerificationBadge(
-                            _isRecoveryEmailVerified,
-                            verifiedLabel: 'Recovery Email Verified ✓',
-                          ),
-                          if (!_isRecoveryEmailVerified)
-                            _buildVerifyContactButton(
-                              isLoading: _isSendingRecoveryEmailOtp,
-                              onTap: () => _startRecoveryVerification(
-                                type: 'email',
-                                controller: _recoveryEmailAddressController,
-                                isDark: isDark,
-                              ),
-                            ),
-                        ],
+                      buildRecoveryFieldHeader(
+                        label: 'Recovery Email Address',
+                        isVerified: _isRecoveryEmailVerified,
+                        verifiedLabel: 'Recovery Email Verified ✓',
+                        isSending: _isSendingRecoveryEmailOtp,
+                        onVerifyTap: () => _startRecoveryVerification(
+                          type: 'email',
+                          controller: _recoveryEmailAddressController,
+                          isDark: isDark,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       TextField(
@@ -1934,35 +1940,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   final phoneInput = Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            'Recovery Phone Number (10 Digits)',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              color: isDark
-                                  ? Colors.white70
-                                  : const Color(0xFF1E293B),
-                            ),
-                          ),
-                          _buildVerificationBadge(
-                            _isRecoveryPhoneVerified,
-                            verifiedLabel: 'Recovery Phone Verified ✓',
-                          ),
-                          if (!_isRecoveryPhoneVerified)
-                            _buildVerifyContactButton(
-                              isLoading: _isSendingRecoveryPhoneOtp,
-                              onTap: () => _startRecoveryVerification(
-                                type: 'phone',
-                                controller: _recoveryPhoneNumberController,
-                                isDark: isDark,
-                              ),
-                            ),
-                        ],
+                      buildRecoveryFieldHeader(
+                        label: 'Recovery Phone Number (10 Digits)',
+                        isVerified: _isRecoveryPhoneVerified,
+                        verifiedLabel: 'Recovery Phone Verified ✓',
+                        isSending: _isSendingRecoveryPhoneOtp,
+                        onVerifyTap: () => _startRecoveryVerification(
+                          type: 'phone',
+                          controller: _recoveryPhoneNumberController,
+                          isDark: isDark,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       TextField(
@@ -2043,28 +2030,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const SizedBox(height: 20),
 
               // Save Security Preferences Button
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF195BAC),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+              SizedBox(
+                width: _isMobileLayout ? double.infinity : null,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF195BAC),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 14,
+                    ),
                   ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 22,
-                    vertical: 14,
+                  onPressed: () => _saveRecoveryPreferences(
+                    _recoveryEmailAddressController.text,
+                    _recoveryPhoneNumberController.text,
                   ),
-                ),
-                onPressed: () => _saveRecoveryPreferences(
-                  _recoveryEmailAddressController.text,
-                  _recoveryPhoneNumberController.text,
-                ),
-                child: const Text(
-                  'Save Security Preferences',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
+                  child: const Text(
+                    'Save Security Preferences',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
@@ -2078,19 +2068,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Manage security credentials for your primary mailbox.',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+              if (_isMobileLayout) ...[
+                Text(
+                  'Security Credentials',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 18),
+                const SizedBox(height: 4),
+                Text(
+                  'Manage security credentials for your primary mailbox.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ] else ...[
+                Text(
+                  'Manage security credentials for your primary mailbox.',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 18),
+              ],
               _buildSecurityToggleRow(
                 title: 'Send Security Alerts on New Logins',
                 value: _sendSecurityAlertsOnLogin,
-                onChanged: (v) => setState(() => _sendSecurityAlertsOnLogin = v),
+                onChanged: (v) =>
+                    setState(() => _sendSecurityAlertsOnLogin = v),
                 isDark: isDark,
               ),
               _buildSecurityToggleRow(
@@ -2138,14 +2149,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
-                    value: const [
-                      '15 minutes',
-                      '30 minutes',
-                      '1 hour',
-                      '4 hours',
-                      '8 hours',
-                      'Never',
-                    ].contains(_sessionTimeout)
+                    value:
+                        const [
+                          '15 minutes',
+                          '30 minutes',
+                          '1 hour',
+                          '4 hours',
+                          '8 hours',
+                          'Never',
+                        ].contains(_sessionTimeout)
                         ? _sessionTimeout
                         : '30 minutes',
                     isExpanded: true,
@@ -2165,10 +2177,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         value: '30 minutes',
                         child: Text('30 minutes'),
                       ),
-                      DropdownMenuItem(
-                        value: '1 hour',
-                        child: Text('1 hour'),
-                      ),
+                      DropdownMenuItem(value: '1 hour', child: Text('1 hour')),
                       DropdownMenuItem(
                         value: '4 hours',
                         child: Text('4 hours'),
@@ -2177,10 +2186,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         value: '8 hours',
                         child: Text('8 hours'),
                       ),
-                      DropdownMenuItem(
-                        value: 'Never',
-                        child: Text('Never'),
-                      ),
+                      DropdownMenuItem(value: 'Never', child: Text('Never')),
                     ],
                     onChanged: (v) {
                       if (v != null) {
@@ -2201,17 +2207,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required Widget child,
     required bool isDark,
   }) {
-    final bool isMobileOS = !kIsWeb &&
+    final bool isMobileOS =
+        !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
     final isMobile = isMobileOS || MediaQuery.of(context).size.width < 600;
     return Container(
       width: double.infinity,
-      margin: EdgeInsets.only(bottom: isMobile ? 8 : 12),
-      padding: EdgeInsets.all(isMobile ? 12 : 16),
+      margin: EdgeInsets.only(bottom: isMobile ? 12 : 12),
+      padding: EdgeInsets.all(isMobile ? 14 : 16),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(isMobile ? 12 : 16),
+        borderRadius: BorderRadius.circular(isMobile ? 14 : 16),
         border: Border.all(
           color: isDark ? Colors.white10 : const Color(0xFFE5E7EB),
           width: 1,
@@ -2235,8 +2242,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (dt == null) return timestamp;
       final local = dt.toLocal();
       const months = [
-        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
       ];
       final month = months[local.month - 1];
       final day = local.day;
@@ -2287,7 +2304,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: valueColor ??
+              color:
+                  valueColor ??
                   (isDark ? Colors.white : const Color(0xFF0F172A)),
             ),
             overflow: TextOverflow.ellipsis,
@@ -2306,17 +2324,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
-        color: isVerified
-            ? const Color(0xFFDCFCE7)
-            : const Color(0xFFFEF3C7),
+        color: isVerified ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         isVerified ? verifiedLabel : 'Unverified',
         style: TextStyle(
-          color: isVerified
-              ? const Color(0xFF15803D)
-              : const Color(0xFFD97706),
+          color: isVerified ? const Color(0xFF15803D) : const Color(0xFFD97706),
           fontWeight: FontWeight.bold,
           fontSize: 11,
         ),
@@ -2389,7 +2403,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         return;
       }
     } else {
-      contact = contact.replaceAll(RegExp(r'^\+91'), '').replaceAll(RegExp(r'\D'), '');
+      contact = contact
+          .replaceAll(RegExp(r'^\+91'), '')
+          .replaceAll(RegExp(r'\D'), '');
       if (!RegExp(r'^\d{10}$').hasMatch(contact)) {
         _showSnackBar('Please enter a valid 10-digit recovery phone number.');
         return;
@@ -2606,7 +2622,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ),
                           children: [
                             const TextSpan(
-                              text: 'Enter the 6-digit verification code sent to ',
+                              text:
+                                  'Enter the 6-digit verification code sent to ',
                             ),
                             TextSpan(
                               text: maskedContact,
@@ -2632,63 +2649,63 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               child: SizedBox(
                                 height: 50,
                                 child: TextField(
-                              controller: controllers[idx],
-                              focusNode: focusNodes[idx],
-                              textAlign: TextAlign.center,
-                              keyboardType: TextInputType.number,
-                              maxLength: 1,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                              ],
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF0F172A),
-                              ),
-                              decoration: InputDecoration(
-                                counterText: '',
-                                filled: true,
-                                fillColor: isDark
-                                    ? const Color(0xFF0F172A)
-                                    : const Color(0xFFF1F5F9),
-                                contentPadding: EdgeInsets.zero,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide(
+                                  controller: controllers[idx],
+                                  focusNode: focusNodes[idx],
+                                  textAlign: TextAlign.center,
+                                  keyboardType: TextInputType.number,
+                                  maxLength: 1,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
                                     color: isDark
-                                        ? Colors.white12
-                                        : const Color(0xFFE2E8F0),
+                                        ? Colors.white
+                                        : const Color(0xFF0F172A),
                                   ),
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide(
-                                    color: isDark
-                                        ? Colors.white12
-                                        : const Color(0xFFE2E8F0),
+                                  decoration: InputDecoration(
+                                    counterText: '',
+                                    filled: true,
+                                    fillColor: isDark
+                                        ? const Color(0xFF0F172A)
+                                        : const Color(0xFFF1F5F9),
+                                    contentPadding: EdgeInsets.zero,
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: BorderSide(
+                                        color: isDark
+                                            ? Colors.white12
+                                            : const Color(0xFFE2E8F0),
+                                      ),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: BorderSide(
+                                        color: isDark
+                                            ? Colors.white12
+                                            : const Color(0xFFE2E8F0),
+                                      ),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: const BorderSide(
+                                        color: Color(0xFF4F46E5),
+                                        width: 1.5,
+                                      ),
+                                    ),
                                   ),
+                                  onChanged: (val) {
+                                    if (errorMessage != null) {
+                                      setDialogState(() => errorMessage = null);
+                                    }
+                                    if (val.isNotEmpty && idx < 5) {
+                                      focusNodes[idx + 1].requestFocus();
+                                    } else if (val.isEmpty && idx > 0) {
+                                      focusNodes[idx - 1].requestFocus();
+                                    }
+                                  },
                                 ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: const BorderSide(
-                                    color: Color(0xFF4F46E5),
-                                    width: 1.5,
-                                  ),
-                                ),
-                              ),
-                              onChanged: (val) {
-                                if (errorMessage != null) {
-                                  setDialogState(() => errorMessage = null);
-                                }
-                                if (val.isNotEmpty && idx < 5) {
-                                  focusNodes[idx + 1].requestFocus();
-                                } else if (val.isEmpty && idx > 0) {
-                                  focusNodes[idx - 1].requestFocus();
-                                }
-                              },
-                            ),
                               ),
                             ),
                           );
@@ -2764,8 +2781,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                               () => isResending = true,
                                             );
                                             try {
-                                              await UserRepository
-                                                  .sendRecoveryOtp(
+                                              await UserRepository.sendRecoveryOtp(
                                                 type: type,
                                                 contact: contact,
                                               );
@@ -2894,8 +2910,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
               ),
-              backgroundColor:
-                  isDark ? const Color(0xFF1E293B) : Colors.white,
+              backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
               insetPadding: const EdgeInsets.symmetric(
                 horizontal: 20,
                 vertical: 24,
@@ -3244,10 +3259,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final updated = await UserRepository.getRecovery();
       if (mounted && updated != null) {
         setState(() {
-          _isRecoveryEmailVerified =
-              updated['isRecoveryEmailVerified'] == true;
-          _isRecoveryPhoneVerified =
-              updated['isRecoveryPhoneVerified'] == true;
+          _isRecoveryEmailVerified = updated['isRecoveryEmailVerified'] == true;
+          _isRecoveryPhoneVerified = updated['isRecoveryPhoneVerified'] == true;
         });
       }
       if (mounted) {
@@ -3262,7 +3275,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   // ── Modal Dialog: 2FA Setup & Verification ─────────────────────────────
   void _show2FASetupDialog(
-      BuildContext context, bool isDark, TwoFactorSetupData data) {
+    BuildContext context,
+    bool isDark,
+    TwoFactorSetupData data,
+  ) {
     final controllers = List.generate(6, (_) => TextEditingController());
     final focusNodes = List.generate(6, (_) => FocusNode());
     bool isVerifying = false;
@@ -3346,7 +3362,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         if (data.secret != null && data.secret!.isNotEmpty) ...[
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 10),
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
                             decoration: BoxDecoration(
                               color: isDark
                                   ? const Color(0xFF0F172A)
@@ -3372,14 +3390,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   ),
                                 ),
                                 IconButton(
-                                  icon: const Icon(Icons.copy_rounded,
-                                      size: 18, color: Color(0xFF155EEF)),
+                                  icon: const Icon(
+                                    Icons.copy_rounded,
+                                    size: 18,
+                                    color: Color(0xFF155EEF),
+                                  ),
                                   tooltip: 'Copy Key',
                                   onPressed: () {
                                     Clipboard.setData(
-                                        ClipboardData(text: data.secret!));
+                                      ClipboardData(text: data.secret!),
+                                    );
                                     _showSnackBar(
-                                        'Secret key copied to clipboard');
+                                      'Secret key copied to clipboard',
+                                    );
                                   },
                                 ),
                               ],
@@ -3422,8 +3445,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       color: focusNodes[i].hasFocus
                                           ? const Color(0xFF155EEF)
                                           : (isDark
-                                              ? Colors.white12
-                                              : const Color(0xFFE2E8F0)),
+                                                ? Colors.white12
+                                                : const Color(0xFFE2E8F0)),
                                       width: focusNodes[i].hasFocus ? 2.0 : 1.2,
                                     ),
                                   ),
@@ -3527,7 +3550,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     } else {
                                       setDialogState(() {
                                         isVerifying = false;
-                                        errorMessage = res.message ??
+                                        errorMessage =
+                                            res.message ??
                                             'Verification failed. Please check the code.';
                                       });
                                     }
@@ -3569,10 +3593,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
   }
 
-
   // ── 2. General & Composing Tab ────────────────────────────────────────────
   Widget _buildGeneralComposingTab(bool isDark) {
-    final isMobile = MediaQuery.of(context).size.width < 600 ||
+    final isMobile =
+        MediaQuery.of(context).size.width < 600 ||
         defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS;
     const undoOptions = [
@@ -3609,12 +3633,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             value: _enableSpellingCheck,
             onChanged: (v) async {
               setState(() => _enableSpellingCheck = v);
-              await ref.read(settingsProvider.notifier).updateComposing(
-                spellingCheckEnabled: v,
-                grammarCheckEnabled: _enableGrammarCheck,
-                autoCorrectEnabled: _enableAutoCorrect,
-                smartComposeEnabled: _enableWritingSuggestions,
-              );
+              await ref
+                  .read(settingsProvider.notifier)
+                  .updateComposing(
+                    spellingCheckEnabled: v,
+                    grammarCheckEnabled: _enableGrammarCheck,
+                    autoCorrectEnabled: _enableAutoCorrect,
+                    smartComposeEnabled: _enableWritingSuggestions,
+                  );
             },
             isDark: isDark,
           ),
@@ -3623,12 +3649,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             value: _enableGrammarCheck,
             onChanged: (v) async {
               setState(() => _enableGrammarCheck = v);
-              await ref.read(settingsProvider.notifier).updateComposing(
-                spellingCheckEnabled: _enableSpellingCheck,
-                grammarCheckEnabled: v,
-                autoCorrectEnabled: _enableAutoCorrect,
-                smartComposeEnabled: _enableWritingSuggestions,
-              );
+              await ref
+                  .read(settingsProvider.notifier)
+                  .updateComposing(
+                    spellingCheckEnabled: _enableSpellingCheck,
+                    grammarCheckEnabled: v,
+                    autoCorrectEnabled: _enableAutoCorrect,
+                    smartComposeEnabled: _enableWritingSuggestions,
+                  );
             },
             isDark: isDark,
           ),
@@ -3637,12 +3665,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             value: _enableAutoCorrect,
             onChanged: (v) async {
               setState(() => _enableAutoCorrect = v);
-              await ref.read(settingsProvider.notifier).updateComposing(
-                spellingCheckEnabled: _enableSpellingCheck,
-                grammarCheckEnabled: _enableGrammarCheck,
-                autoCorrectEnabled: v,
-                smartComposeEnabled: _enableWritingSuggestions,
-              );
+              await ref
+                  .read(settingsProvider.notifier)
+                  .updateComposing(
+                    spellingCheckEnabled: _enableSpellingCheck,
+                    grammarCheckEnabled: _enableGrammarCheck,
+                    autoCorrectEnabled: v,
+                    smartComposeEnabled: _enableWritingSuggestions,
+                  );
             },
             isDark: isDark,
           ),
@@ -3651,12 +3681,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             value: _enableWritingSuggestions,
             onChanged: (v) async {
               setState(() => _enableWritingSuggestions = v);
-              await ref.read(settingsProvider.notifier).updateComposing(
-                spellingCheckEnabled: _enableSpellingCheck,
-                grammarCheckEnabled: _enableGrammarCheck,
-                autoCorrectEnabled: _enableAutoCorrect,
-                smartComposeEnabled: v,
-              );
+              await ref
+                  .read(settingsProvider.notifier)
+                  .updateComposing(
+                    spellingCheckEnabled: _enableSpellingCheck,
+                    grammarCheckEnabled: _enableGrammarCheck,
+                    autoCorrectEnabled: _enableAutoCorrect,
+                    smartComposeEnabled: v,
+                  );
             },
             isDark: isDark,
           ),
@@ -3713,19 +3745,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 items: undoOptions
                     .map(
-                      (opt) => DropdownMenuItem(
-                        value: opt,
-                        child: Text(opt),
-                      ),
+                      (opt) => DropdownMenuItem(value: opt, child: Text(opt)),
                     )
                     .toList(),
                 onChanged: (v) {
                   if (v != null) {
                     setState(() => _undoSendDelay = v);
                     final seconds = _parseUndoDelay(v);
-                    ref
-                        .read(settingsProvider.notifier)
-                        .updateGeneralSettings({'undoSendDelay': seconds});
+                    ref.read(settingsProvider.notifier).updateGeneralSettings({
+                      'undoSendDelay': seconds,
+                    });
                   }
                 },
               ),
@@ -3773,50 +3802,67 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     isDark: isDark,
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<String>(
-                        value: const [
-                          'Arial',
-                          'Georgia',
-                          'Tahoma',
-                          'Times New Roman',
-                          'Trebuchet MS',
-                          'Verdana',
-                          'Roboto',
-                          'Courier New',
-                        ].contains(_fontFamily)
+                        value:
+                            const [
+                              'Arial',
+                              'Georgia',
+                              'Tahoma',
+                              'Times New Roman',
+                              'Trebuchet MS',
+                              'Verdana',
+                              'Roboto',
+                              'Courier New',
+                            ].contains(_fontFamily)
                             ? _fontFamily
                             : 'Arial',
                         isExpanded: true,
-                        dropdownColor:
-                            isDark ? const Color(0xFF1E293B) : Colors.white,
+                        dropdownColor: isDark
+                            ? const Color(0xFF1E293B)
+                            : Colors.white,
                         icon: const Icon(
                           Icons.keyboard_arrow_down_rounded,
                           color: Colors.grey,
                         ),
                         items: const [
                           DropdownMenuItem(
-                              value: 'Arial', child: Text('Arial')),
+                            value: 'Arial',
+                            child: Text('Arial'),
+                          ),
                           DropdownMenuItem(
-                              value: 'Georgia', child: Text('Georgia')),
+                            value: 'Georgia',
+                            child: Text('Georgia'),
+                          ),
                           DropdownMenuItem(
-                              value: 'Tahoma', child: Text('Tahoma')),
+                            value: 'Tahoma',
+                            child: Text('Tahoma'),
+                          ),
                           DropdownMenuItem(
-                              value: 'Times New Roman',
-                              child: Text('Times New Roman')),
+                            value: 'Times New Roman',
+                            child: Text('Times New Roman'),
+                          ),
                           DropdownMenuItem(
-                              value: 'Trebuchet MS',
-                              child: Text('Trebuchet MS')),
+                            value: 'Trebuchet MS',
+                            child: Text('Trebuchet MS'),
+                          ),
                           DropdownMenuItem(
-                              value: 'Verdana', child: Text('Verdana')),
+                            value: 'Verdana',
+                            child: Text('Verdana'),
+                          ),
                           DropdownMenuItem(
-                              value: 'Roboto', child: Text('Roboto')),
+                            value: 'Roboto',
+                            child: Text('Roboto'),
+                          ),
                           DropdownMenuItem(
-                              value: 'Courier New',
-                              child: Text('Courier New')),
+                            value: 'Courier New',
+                            child: Text('Courier New'),
+                          ),
                         ],
                         onChanged: (v) {
                           if (v != null) {
                             setState(() => _fontFamily = v);
-                            ref.read(settingsProvider.notifier).updateTextStyle(
+                            ref
+                                .read(settingsProvider.notifier)
+                                .updateTextStyle(
                                   fontFamily: v,
                                   fontSize: _fontSize,
                                 );
@@ -3844,31 +3890,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     isDark: isDark,
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<String>(
-                        value: const ['Small', 'Normal', 'Large', 'Huge']
-                                .contains(_fontSize)
+                        value:
+                            const [
+                              'Small',
+                              'Normal',
+                              'Large',
+                              'Huge',
+                            ].contains(_fontSize)
                             ? _fontSize
                             : 'Normal',
                         isExpanded: true,
-                        dropdownColor:
-                            isDark ? const Color(0xFF1E293B) : Colors.white,
+                        dropdownColor: isDark
+                            ? const Color(0xFF1E293B)
+                            : Colors.white,
                         icon: const Icon(
                           Icons.keyboard_arrow_down_rounded,
                           color: Colors.grey,
                         ),
                         items: const [
                           DropdownMenuItem(
-                              value: 'Small', child: Text('Small')),
+                            value: 'Small',
+                            child: Text('Small'),
+                          ),
                           DropdownMenuItem(
-                              value: 'Normal', child: Text('Normal')),
+                            value: 'Normal',
+                            child: Text('Normal'),
+                          ),
                           DropdownMenuItem(
-                              value: 'Large', child: Text('Large')),
-                          DropdownMenuItem(
-                              value: 'Huge', child: Text('Huge')),
+                            value: 'Large',
+                            child: Text('Large'),
+                          ),
+                          DropdownMenuItem(value: 'Huge', child: Text('Huge')),
                         ],
                         onChanged: (v) {
                           if (v != null) {
                             setState(() => _fontSize = v);
-                            ref.read(settingsProvider.notifier).updateTextStyle(
+                            ref
+                                .read(settingsProvider.notifier)
+                                .updateTextStyle(
                                   fontFamily: _fontFamily,
                                   fontSize: v,
                                 );
@@ -3945,10 +4004,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     fontSize: _fontSize == 'Small'
                         ? 11.5
                         : _fontSize == 'Large'
-                            ? 15
-                            : _fontSize == 'Huge'
-                                ? 17
-                                : 13,
+                        ? 15
+                        : _fontSize == 'Huge'
+                        ? 17
+                        : 13,
                     color: isDark ? Colors.white : Colors.black87,
                   ),
                 ),
@@ -4027,8 +4086,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           _selectedSignatureIndex < _signatureItems.length) {
                         _signatureItems[_selectedSignatureIndex]['content'] =
                             _signatureContentController.text.isEmpty
-                                ? ''
-                                : _signatureContentController.toHtml();
+                            ? ''
+                            : _signatureContentController.toHtml();
                         if (_signatureNameController.text.trim().isNotEmpty) {
                           _signatureItems[_selectedSignatureIndex]['name'] =
                               _signatureNameController.text.trim();
@@ -4054,15 +4113,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         color: isSelected
                             ? const Color(0xFF195BAC)
                             : (isDark
-                                ? Colors.white24
-                                : const Color(0xFFE2E8F0)),
+                                  ? Colors.white24
+                                  : const Color(0xFFE2E8F0)),
                         width: isSelected ? 1.5 : 1.0,
                       ),
                       color: isSelected
                           ? const Color(0xFFEFF6FF)
-                          : (isDark
-                              ? const Color(0xFF0F172A)
-                              : Colors.white),
+                          : (isDark ? const Color(0xFF0F172A) : Colors.white),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -4073,8 +4130,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             color: isSelected
                                 ? const Color(0xFF195BAC)
                                 : (isDark
-                                    ? Colors.white70
-                                    : const Color(0xFF0F172A)),
+                                      ? Colors.white70
+                                      : const Color(0xFF0F172A)),
                             fontWeight: FontWeight.w600,
                             fontSize: 13,
                           ),
@@ -4154,17 +4211,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         hintText:
                                             'Signature Name (click to edit)',
                                         isDense: true,
-                                        contentPadding:
-                                            EdgeInsets.symmetric(vertical: 4),
+                                        contentPadding: EdgeInsets.symmetric(
+                                          vertical: 4,
+                                        ),
                                         border: InputBorder.none,
                                       ),
                                       onChanged: (val) {
                                         if (_selectedSignatureIndex >= 0 &&
                                             _selectedSignatureIndex <
                                                 _signatureItems.length) {
-                                          _signatureItems[
-                                                  _selectedSignatureIndex]
-                                              ['name'] = val;
+                                          _signatureItems[_selectedSignatureIndex]['name'] =
+                                              val;
                                         }
                                       },
                                     ),
@@ -4199,8 +4256,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         borderRadius: BorderRadius.circular(8),
                                       ),
                                     ),
-                                    icon: const Icon(Icons.check_rounded,
-                                        size: 14),
+                                    icon: const Icon(
+                                      Icons.check_rounded,
+                                      size: 14,
+                                    ),
                                     label: const Text(
                                       'Save',
                                       style: TextStyle(
@@ -4221,43 +4280,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         vertical: 6,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: (_selectedSignatureIndex >= 0 &&
+                                        color:
+                                            (_selectedSignatureIndex >= 0 &&
                                                 _selectedSignatureIndex <
                                                     _signatureItems.length &&
-                                                _signatureItems[
-                                                        _selectedSignatureIndex]
-                                                    ['isDefault'] ==
+                                                _signatureItems[_selectedSignatureIndex]['isDefault'] ==
                                                     true)
                                             ? const Color(0xFFDCFCE7)
                                             : (isDark
-                                                ? Colors.white12
-                                                : const Color(0xFFF1F5F9)),
-                                        borderRadius:
-                                            BorderRadius.circular(12),
+                                                  ? Colors.white12
+                                                  : const Color(0xFFF1F5F9)),
+                                        borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Text(
                                         (_selectedSignatureIndex >= 0 &&
                                                 _selectedSignatureIndex <
                                                     _signatureItems.length &&
-                                                _signatureItems[
-                                                        _selectedSignatureIndex]
-                                                    ['isDefault'] ==
+                                                _signatureItems[_selectedSignatureIndex]['isDefault'] ==
                                                     true)
                                             ? 'Default ✓'
                                             : 'Set Default',
                                         style: TextStyle(
-                                          color: (_selectedSignatureIndex >=
-                                                      0 &&
+                                          color:
+                                              (_selectedSignatureIndex >= 0 &&
                                                   _selectedSignatureIndex <
                                                       _signatureItems.length &&
-                                                  _signatureItems[
-                                                          _selectedSignatureIndex]
-                                                      ['isDefault'] ==
+                                                  _signatureItems[_selectedSignatureIndex]['isDefault'] ==
                                                       true)
                                               ? const Color(0xFF15803D)
                                               : (isDark
-                                                  ? Colors.white70
-                                                  : const Color(0xFF475569)),
+                                                    ? Colors.white70
+                                                    : const Color(0xFF475569)),
                                           fontWeight: FontWeight.bold,
                                           fontSize: 11.5,
                                         ),
@@ -4294,16 +4347,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                           hintText:
                                               'Signature Name (click to edit)',
                                           isDense: true,
-                                          contentPadding:
-                                              EdgeInsets.symmetric(vertical: 4),
+                                          contentPadding: EdgeInsets.symmetric(
+                                            vertical: 4,
+                                          ),
                                           border: InputBorder.none,
                                         ),
                                         onChanged: (val) {
                                           if (_selectedSignatureIndex >= 0 &&
                                               _selectedSignatureIndex <
                                                   _signatureItems.length) {
-                                            _signatureItems[
-                                                _selectedSignatureIndex]['name'] = val;
+                                            _signatureItems[_selectedSignatureIndex]['name'] =
+                                                val;
                                           }
                                         },
                                       ),
@@ -4328,8 +4382,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         borderRadius: BorderRadius.circular(8),
                                       ),
                                     ),
-                                    icon: const Icon(Icons.check_rounded,
-                                        size: 14),
+                                    icon: const Icon(
+                                      Icons.check_rounded,
+                                      size: 14,
+                                    ),
                                     label: const Text(
                                       'Save',
                                       style: TextStyle(
@@ -4350,43 +4406,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         vertical: 4,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: (_selectedSignatureIndex >= 0 &&
+                                        color:
+                                            (_selectedSignatureIndex >= 0 &&
                                                 _selectedSignatureIndex <
                                                     _signatureItems.length &&
-                                                _signatureItems[
-                                                        _selectedSignatureIndex]
-                                                    ['isDefault'] ==
+                                                _signatureItems[_selectedSignatureIndex]['isDefault'] ==
                                                     true)
                                             ? const Color(0xFFDCFCE7)
                                             : (isDark
-                                                ? Colors.white12
-                                                : const Color(0xFFF1F5F9)),
-                                        borderRadius:
-                                            BorderRadius.circular(12),
+                                                  ? Colors.white12
+                                                  : const Color(0xFFF1F5F9)),
+                                        borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Text(
                                         (_selectedSignatureIndex >= 0 &&
                                                 _selectedSignatureIndex <
                                                     _signatureItems.length &&
-                                                _signatureItems[
-                                                        _selectedSignatureIndex]
-                                                    ['isDefault'] ==
+                                                _signatureItems[_selectedSignatureIndex]['isDefault'] ==
                                                     true)
                                             ? 'Default ✓'
                                             : 'Set Default',
                                         style: TextStyle(
-                                          color: (_selectedSignatureIndex >=
-                                                      0 &&
+                                          color:
+                                              (_selectedSignatureIndex >= 0 &&
                                                   _selectedSignatureIndex <
                                                       _signatureItems.length &&
-                                                  _signatureItems[
-                                                          _selectedSignatureIndex]
-                                                      ['isDefault'] ==
+                                                  _signatureItems[_selectedSignatureIndex]['isDefault'] ==
                                                       true)
                                               ? const Color(0xFF15803D)
                                               : (isDark
-                                                  ? Colors.white70
-                                                  : const Color(0xFF475569)),
+                                                    ? Colors.white70
+                                                    : const Color(0xFF475569)),
                                           fontWeight: FontWeight.bold,
                                           fontSize: 11.5,
                                         ),
@@ -4429,12 +4479,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       onChanged: (text) {
                         if (_selectedSignatureIndex >= 0 &&
-                            _selectedSignatureIndex <
-                                _signatureItems.length) {
+                            _selectedSignatureIndex < _signatureItems.length) {
                           _signatureItems[_selectedSignatureIndex]['content'] =
                               text.isEmpty
-                                  ? ''
-                                  : _signatureContentController.toHtml();
+                              ? ''
+                              : _signatureContentController.toHtml();
                         }
                       },
                       decoration: const InputDecoration(
@@ -4485,28 +4534,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 22,
-                vertical: 14,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
             ),
             onPressed: () async {
               final seconds = _parseUndoDelay(_undoSendDelay);
-              await ref
-                  .read(settingsProvider.notifier)
-                  .updateGeneralSettings({'undoSendDelay': seconds});
+              await ref.read(settingsProvider.notifier).updateGeneralSettings({
+                'undoSendDelay': seconds,
+              });
 
               if (_selectedSignatureIndex >= 0 &&
                   _selectedSignatureIndex < _signatureItems.length) {
                 await _saveCurrentSignatureInternal(silent: true);
               }
 
-              await ref.read(settingsProvider.notifier).updateTextStyle(
+              await ref
+                  .read(settingsProvider.notifier)
+                  .updateTextStyle(
                     fontFamily: _fontFamily,
                     fontSize: _fontSize,
                   );
 
-              await ref.read(settingsProvider.notifier).updateComposing(
+              await ref
+                  .read(settingsProvider.notifier)
+                  .updateComposing(
                     spellingCheckEnabled: _enableSpellingCheck,
                     grammarCheckEnabled: _enableGrammarCheck,
                     autoCorrectEnabled: _enableAutoCorrect,
@@ -4517,10 +4567,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             },
             child: const Text(
               'Save Preferences',
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-              ),
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -4611,45 +4658,45 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 24),
 
           // ── Save Notification Settings Button ──────────────────────────────
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF4F46E5),
-              foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+          SizedBox(
+            width: _isMobileLayout ? double.infinity : null,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF4F46E5),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 22,
+                  vertical: 14,
+                ),
               ),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 22,
-                vertical: 14,
-              ),
-            ),
-            onPressed: () async {
-              final res = await ref
-                  .read(settingsProvider.notifier)
-                  .updateGeneralSettings({
-                'inboxNotifications': _inboxMailAlerts,
-                'inboxMailAlerts': _inboxMailAlerts,
-                'sentNotifications': _sentConfirmationAlerts,
-                'sentConfirmationAlerts': _sentConfirmationAlerts,
-                'starredNotifications': _starredEmailsAlerts,
-                'starredEmailsAlerts': _starredEmailsAlerts,
-                'snoozedNotifications': _snoozedReminders,
-                'snoozedReminders': _snoozedReminders,
-              });
-              if (res.success) {
-                _showSnackBar('Notification settings saved successfully!');
-              } else {
-                _showSnackBar(
-                  res.message ?? 'Failed to save notification settings',
-                );
-              }
-            },
-            child: const Text(
-              'Save Notification Settings',
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
+              onPressed: () async {
+                final res = await ref
+                    .read(settingsProvider.notifier)
+                    .updateGeneralSettings({
+                      'inboxNotifications': _inboxMailAlerts,
+                      'inboxMailAlerts': _inboxMailAlerts,
+                      'sentNotifications': _sentConfirmationAlerts,
+                      'sentConfirmationAlerts': _sentConfirmationAlerts,
+                      'starredNotifications': _starredEmailsAlerts,
+                      'starredEmailsAlerts': _starredEmailsAlerts,
+                      'snoozedNotifications': _snoozedReminders,
+                      'snoozedReminders': _snoozedReminders,
+                    });
+                if (res.success) {
+                  _showSnackBar('Notification settings saved successfully!');
+                } else {
+                  _showSnackBar(
+                    res.message ?? 'Failed to save notification settings',
+                  );
+                }
+              },
+              child: const Text(
+                'Save Notification Settings',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -4689,8 +4736,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             child: CupertinoSwitch(
               value: value,
               activeTrackColor: const Color(0xFF155EEF),
-              inactiveTrackColor:
-                  isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+              inactiveTrackColor: isDark
+                  ? const Color(0xFF334155)
+                  : const Color(0xFFCBD5E1),
               thumbColor: Colors.white,
               onChanged: onChanged,
             ),
@@ -4714,8 +4762,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               opt.contains('Right')) ||
           (_readingPaneMode.toLowerCase().contains('bottom') &&
               opt.contains('Bottom')) ||
-          (_readingPaneMode.toLowerCase().contains('no') &&
-              opt.contains('No')),
+          (_readingPaneMode.toLowerCase().contains('no') && opt.contains('No')),
       orElse: () => readingPaneOptions.first,
     );
 
@@ -4758,12 +4805,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               final isSmall = constraints.maxWidth < 450;
               return Row(
                 children: densityOptions.map((d) {
-                  final isSelected =
-                      _density.toLowerCase() == d.toLowerCase();
+                  final isSelected = _density.toLowerCase() == d.toLowerCase();
                   return Expanded(
                     child: Padding(
                       padding: EdgeInsets.only(
-                        right: d != densityOptions.last ? (isSmall ? 8.0 : 12.0) : 0.0,
+                        right: d != densityOptions.last
+                            ? (isSmall ? 8.0 : 12.0)
+                            : 0.0,
                       ),
                       child: _buildPillButton(
                         label: d,
@@ -4851,44 +4899,46 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             spacing: 12,
             runSpacing: 10,
             crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              '#4F46E5', // Indigo
-              '#2563EB', // Blue
-              '#EF4444', // Red
-              '#10B981', // Green
-              '#F59E0B', // Amber
-              '#8B5CF6', // Purple
-              '#EC4899', // Pink
-            ].map((hex) {
-              final isSelected = _accentColor.toLowerCase() == hex.toLowerCase();
-              final color = Color(int.parse(hex.replaceFirst('#', '0xFF')));
-              return GestureDetector(
-                onTap: () => setState(() => _accentColor = hex),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  width: isSelected ? 36 : 28,
-                  height: isSelected ? 36 : 28,
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: isSelected
-                        ? BorderRadius.circular(8)
-                        : BorderRadius.circular(14),
-                    boxShadow: isSelected
-                        ? [
-                            BoxShadow(
-                              color: color.withValues(alpha: 0.4),
-                              blurRadius: 8,
-                              offset: const Offset(0, 3),
-                            ),
-                          ]
-                        : null,
-                    border: isSelected
-                        ? Border.all(color: Colors.white, width: 2)
-                        : null,
-                  ),
-                ),
-              );
-            }).toList(),
+            children:
+                [
+                  '#4F46E5', // Indigo
+                  '#2563EB', // Blue
+                  '#EF4444', // Red
+                  '#10B981', // Green
+                  '#F59E0B', // Amber
+                  '#8B5CF6', // Purple
+                  '#EC4899', // Pink
+                ].map((hex) {
+                  final isSelected =
+                      _accentColor.toLowerCase() == hex.toLowerCase();
+                  final color = Color(int.parse(hex.replaceFirst('#', '0xFF')));
+                  return GestureDetector(
+                    onTap: () => setState(() => _accentColor = hex),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      width: isSelected ? 36 : 28,
+                      height: isSelected ? 36 : 28,
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: isSelected
+                            ? BorderRadius.circular(8)
+                            : BorderRadius.circular(14),
+                        boxShadow: isSelected
+                            ? [
+                                BoxShadow(
+                                  color: color.withValues(alpha: 0.4),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ]
+                            : null,
+                        border: isSelected
+                            ? Border.all(color: Colors.white, width: 2)
+                            : null,
+                      ),
+                    ),
+                  );
+                }).toList(),
           ),
           const SizedBox(height: 24),
 
@@ -4921,8 +4971,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
               overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
               activeTrackColor: _activeAccentColor,
-              inactiveTrackColor:
-                  isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+              inactiveTrackColor: isDark
+                  ? Colors.white12
+                  : const Color(0xFFE2E8F0),
               thumbColor: _activeAccentColor,
             ),
             child: Slider(
@@ -5082,120 +5133,123 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
-              children: [
-                {
-                  'name': 'Ocean Sunset',
-                  'url':
-                      'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80',
-                },
-                {
-                  'name': 'Cherry Blossom',
-                  'url':
-                      'https://images.unsplash.com/photo-1522383225653-ed111181a951?auto=format&fit=crop&w=1200&q=80',
-                },
-                {
-                  'name': 'Desert Dunes',
-                  'url':
-                      'https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?auto=format&fit=crop&w=1200&q=80',
-                },
-                {
-                  'name': 'Autumn Leaves',
-                  'url':
-                      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=1200&q=80',
-                },
-              ].map((wp) {
-                final name = wp['name']!;
-                final url = wp['url']!;
-                final isSelected = _selectedWallpaperUrl == url;
-                return GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _selectedWallpaperUrl = url;
-                      _customWallpaperController.text = url;
-                    });
-                    ref.read(settingsProvider.notifier).updateWallpaper(url);
-                  },
-                  child: Container(
-                    margin: const EdgeInsets.only(right: 14),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
-                      border: isSelected
-                          ? Border.all(
-                              color: const Color(0xFF155EEF),
-                              width: 2.5,
-                            )
-                          : Border.all(
-                              color: isDark
-                                  ? Colors.white12
-                                  : const Color(0xFFE2E8F0),
-                              width: 1,
-                            ),
-                    ),
-                    padding: isSelected
-                        ? const EdgeInsets.all(2.5)
-                        : EdgeInsets.zero,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: SizedBox(
-                        width: 130,
-                        height: 75,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            Image.network(
-                              url,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) =>
-                                  Container(
-                                color: isDark
-                                    ? Colors.grey.shade800
-                                    : Colors.grey.shade300,
-                                child: const Icon(
-                                  Icons.wallpaper,
-                                  size: 24,
-                                  color: Colors.grey,
+              children:
+                  [
+                    {
+                      'name': 'Ocean Sunset',
+                      'url':
+                          'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80',
+                    },
+                    {
+                      'name': 'Cherry Blossom',
+                      'url':
+                          'https://images.unsplash.com/photo-1522383225653-ed111181a951?auto=format&fit=crop&w=1200&q=80',
+                    },
+                    {
+                      'name': 'Desert Dunes',
+                      'url':
+                          'https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?auto=format&fit=crop&w=1200&q=80',
+                    },
+                    {
+                      'name': 'Autumn Leaves',
+                      'url':
+                          'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=1200&q=80',
+                    },
+                  ].map((wp) {
+                    final name = wp['name']!;
+                    final url = wp['url']!;
+                    final isSelected = _selectedWallpaperUrl == url;
+                    return GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          _selectedWallpaperUrl = url;
+                          _customWallpaperController.text = url;
+                        });
+                        ref
+                            .read(settingsProvider.notifier)
+                            .updateWallpaper(url);
+                      },
+                      child: Container(
+                        margin: const EdgeInsets.only(right: 14),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(18),
+                          border: isSelected
+                              ? Border.all(
+                                  color: const Color(0xFF155EEF),
+                                  width: 2.5,
+                                )
+                              : Border.all(
+                                  color: isDark
+                                      ? Colors.white12
+                                      : const Color(0xFFE2E8F0),
+                                  width: 1,
                                 ),
-                              ),
-                            ),
-                            Container(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Colors.transparent,
-                                    Colors.black.withValues(alpha: 0.75),
-                                  ],
+                        ),
+                        padding: isSelected
+                            ? const EdgeInsets.all(2.5)
+                            : EdgeInsets.zero,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: SizedBox(
+                            width: 130,
+                            height: 75,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                Image.network(
+                                  url,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (context, error, stackTrace) =>
+                                      Container(
+                                        color: isDark
+                                            ? Colors.grey.shade800
+                                            : Colors.grey.shade300,
+                                        child: const Icon(
+                                          Icons.wallpaper,
+                                          size: 24,
+                                          color: Colors.grey,
+                                        ),
+                                      ),
                                 ),
-                              ),
-                            ),
-                            Align(
-                              alignment: Alignment.bottomCenter,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 6,
-                                ),
-                                child: Text(
-                                  name,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
+                                Container(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Colors.transparent,
+                                        Colors.black.withValues(alpha: 0.75),
+                                      ],
+                                    ),
                                   ),
-                                  textAlign: TextAlign.center,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                 ),
-                              ),
+                                Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 6,
+                                    ),
+                                    child: Text(
+                                      name,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                );
-              }).toList(),
+                    );
+                  }).toList(),
             ),
           ),
           const SizedBox(height: 16),
@@ -5262,7 +5316,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     _selectedWallpaperUrl = sanitized;
                     _customWallpaperController.text = sanitized;
                   });
-                  ref.read(settingsProvider.notifier).updateWallpaper(sanitized);
+                  ref
+                      .read(settingsProvider.notifier)
+                      .updateWallpaper(sanitized);
                 },
                 child: const Text(
                   'Apply',
@@ -5280,16 +5336,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             children: [
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor:
-                      isDark ? Colors.white70 : const Color(0xFF1E293B),
+                  foregroundColor: isDark
+                      ? Colors.white70
+                      : const Color(0xFF1E293B),
                   side: BorderSide(
                     color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
                   ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 12,
+                  ),
                 ),
                 icon: const Icon(Icons.upload_rounded, size: 18),
                 label: const Text(
@@ -5333,16 +5392,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor:
-                      isDark ? Colors.white70 : const Color(0xFF1E293B),
+                  foregroundColor: isDark
+                      ? Colors.white70
+                      : const Color(0xFF1E293B),
                   side: BorderSide(
                     color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
                   ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 12,
+                  ),
                 ),
                 icon: const Icon(Icons.restart_alt_rounded, size: 18),
                 label: const Text(
@@ -5395,19 +5457,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     child: Row(
                       children: [
                         if (isSelected) ...[
-                          const Icon(Icons.check,
-                              size: 16, color: Color(0xFF155EEF)),
+                          const Icon(
+                            Icons.check,
+                            size: 16,
+                            color: Color(0xFF155EEF),
+                          ),
                           const SizedBox(width: 8),
                         ],
-                        Text(
-                          opt,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: isSelected
-                                ? FontWeight.w600
-                                : FontWeight.w500,
-                            color:
-                                isDark ? Colors.white : const Color(0xFF1E293B),
+                        Flexible(
+                          child: Text(
+                            opt,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: isSelected
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF1E293B),
+                            ),
                           ),
                         ),
                       ],
@@ -5433,53 +5503,55 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 28),
 
           // ── Save Layout Settings Button ────────────────────────────────────
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _activeAccentColor,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+          SizedBox(
+            width: _isMobileLayout ? double.infinity : null,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _activeAccentColor,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 22,
+                  vertical: 14,
+                ),
               ),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 22,
-                vertical: 14,
-              ),
-            ),
-            onPressed: () async {
-              final res = await ref
-                  .read(settingsProvider.notifier)
-                  .updateGeneralSettings({
-                'density': _toBackendDensity(_density),
-                'emailsPerPage': _emailsPerPage,
-                'accentColor': _accentColor,
-                'fontSize': _fontSizeScale,
-                'visualTheme': _visualTheme,
-                'themeMode': _visualTheme,
-                'readingPaneMode': _toBackendReadingPane(_readingPaneMode),
-                'wallpaper': _selectedWallpaperUrl.isEmpty
-                    ? 'default'
-                    : _selectedWallpaperUrl,
-              });
-              final isDarkMode = _visualTheme.toUpperCase() == 'DARK';
-              if (isDarkMode && !isDark) {
-                ref.read(appUiProvider.notifier).toggleDarkMode();
-              } else if (!isDarkMode && isDark) {
-                ref.read(appUiProvider.notifier).toggleDarkMode();
-              }
-              if (mounted) {
-                _showSnackBar(
-                  res.success
-                      ? 'Layout settings saved successfully! ✓'
-                      : (res.message ?? 'Failed to save layout settings'),
-                );
-              }
-            },
-            child: const Text(
-              'Save Layout Settings',
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
+              onPressed: () async {
+                final res = await ref
+                    .read(settingsProvider.notifier)
+                    .updateGeneralSettings({
+                      'density': _toBackendDensity(_density),
+                      'emailsPerPage': _emailsPerPage,
+                      'accentColor': _accentColor,
+                      'fontSize': _fontSizeScale,
+                      'visualTheme': _visualTheme,
+                      'themeMode': _visualTheme,
+                      'readingPaneMode': _toBackendReadingPane(
+                        _readingPaneMode,
+                      ),
+                      'wallpaper': _selectedWallpaperUrl.isEmpty
+                          ? 'default'
+                          : _selectedWallpaperUrl,
+                    });
+                final isDarkMode = _visualTheme.toUpperCase() == 'DARK';
+                if (isDarkMode && !isDark) {
+                  ref.read(appUiProvider.notifier).toggleDarkMode();
+                } else if (!isDarkMode && isDark) {
+                  ref.read(appUiProvider.notifier).toggleDarkMode();
+                }
+                if (mounted) {
+                  _showSnackBar(
+                    res.success
+                        ? 'Layout settings saved successfully! ✓'
+                        : (res.message ?? 'Failed to save layout settings'),
+                  );
+                }
+              },
+              child: const Text(
+                'Save Layout Settings',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -5490,7 +5562,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Widget _buildInviteFriendsTab(bool isDark, String userEmail) {
     final activeAccount = ref.watch(activeAccountProvider);
-    final email = activeAccount.email.isNotEmpty ? activeAccount.email : userEmail;
+    final email = activeAccount.email.isNotEmpty
+        ? activeAccount.email
+        : userEmail;
     final username = email.contains('@')
         ? email.split('@').first.trim()
         : activeAccount.name.trim();
@@ -5570,9 +5644,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     style: TextStyle(
                       fontSize: 13.5,
                       height: 1.5,
-                      color: isDark
-                          ? Colors.white60
-                          : const Color(0xFF64748B),
+                      color: isDark ? Colors.white60 : const Color(0xFF64748B),
                     ),
                   ),
                 ],
@@ -6020,7 +6092,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ('Reply to an email', 'Reply to active message', ['Alt + Shift + R']),
           ('Forward an email', 'Forward active message', ['Alt + Shift + F']),
           ('Search emails', 'Focus search input field', ['Ctrl + /']),
-          ('Archive selected email', 'Move active message to archive', ['Ctrl + E']),
+          (
+            'Archive selected email',
+            'Move active message to archive',
+            ['Ctrl + E'],
+          ),
           ('Delete selected email', 'Move message to trash', ['Ctrl + Delete']),
         ],
       ),
@@ -6035,11 +6111,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             'Dismiss compose, modal, or active email',
             ['Esc'],
           ),
-          (
-            'Open Keyboard Shortcuts help',
-            'Show this help panel',
-            ['?'],
-          ),
+          ('Open Keyboard Shortcuts help', 'Show this help panel', ['?']),
         ],
       ),
     ];
@@ -6184,11 +6256,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 color: sec.color.withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              child: Icon(
-                                sec.icon,
-                                size: 18,
-                                color: sec.color,
-                              ),
+                              child: Icon(sec.icon, size: 18, color: sec.color),
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -6261,8 +6329,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 ),
                                 const SizedBox(height: 8),
                                 Wrap(
-                                  crossAxisAlignment:
-                                      WrapCrossAlignment.center,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   runSpacing: 6,
                                   children: it.$3.map(buildKeyChip).toList(),
                                 ),
@@ -6293,9 +6360,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     'No shortcuts match "$_shortcutSearchQuery"',
                     style: TextStyle(
                       fontSize: 13.5,
-                      color: isDark
-                          ? Colors.white60
-                          : const Color(0xFF64748B),
+                      color: isDark ? Colors.white60 : const Color(0xFF64748B),
                     ),
                   ),
                 ),
@@ -6317,14 +6382,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           width: double.infinity,
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: isDark
-                ? const Color(0xFF1E293B)
-                : const Color(0xFFEFF6FF),
+            color: isDark ? const Color(0xFF1E293B) : const Color(0xFFEFF6FF),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: isDark
-                  ? Colors.white12
-                  : const Color(0xFFDBEAFE),
+              color: isDark ? Colors.white12 : const Color(0xFFDBEAFE),
             ),
           ),
           child: LayoutBuilder(
@@ -6352,9 +6413,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w800,
-                      color: isDark
-                          ? Colors.white
-                          : const Color(0xFF1E3A8A),
+                      color: isDark ? Colors.white : const Color(0xFF1E3A8A),
                     ),
                   ),
                 ],
@@ -6368,34 +6427,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ];
 
               Widget tipRow(String text) => Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          margin: const EdgeInsets.only(top: 6),
-                          width: 5,
-                          height: 5,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF2563EB),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            text,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: isDark
-                                  ? Colors.white70
-                                  : const Color(0xFF334155),
-                            ),
-                          ),
-                        ),
-                      ],
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      margin: const EdgeInsets.only(top: 6),
+                      width: 5,
+                      height: 5,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF2563EB),
+                        shape: BoxShape.circle,
+                      ),
                     ),
-                  );
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        text,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark
+                              ? Colors.white70
+                              : const Color(0xFF334155),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
 
               if (isNarrow) {
                 return Column(
@@ -6415,20 +6474,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        tipRow(tipsList[0]),
-                        tipRow(tipsList[1]),
-                      ],
+                      children: [tipRow(tipsList[0]), tipRow(tipsList[1])],
                     ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        tipRow(tipsList[2]),
-                        tipRow(tipsList[3]),
-                      ],
+                      children: [tipRow(tipsList[2]), tipRow(tipsList[3])],
                     ),
                   ),
                 ],
@@ -6585,49 +6638,49 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             },
           ),
           const SizedBox(height: 18),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _activeAccentColor,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+          SizedBox(
+            width: _isMobileLayout ? double.infinity : null,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _activeAccentColor,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 22,
+                  vertical: 13,
+                ),
               ),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 22,
-                vertical: 13,
-              ),
-            ),
-            onPressed: () async {
-              try {
-                await UserRepository.updateProfile({
-                  'jobTitle': _jobTitleController.text,
-                  'location': _locationController.text,
-                  'phone': _phoneContactController.text,
-                });
-              } catch (_) {}
+              onPressed: () async {
+                try {
+                  await UserRepository.updateProfile({
+                    'jobTitle': _jobTitleController.text,
+                    'location': _locationController.text,
+                    'phone': _phoneContactController.text,
+                  });
+                } catch (_) {}
 
-              final res = await ref
-                  .read(settingsProvider.notifier)
-                  .updateGeneralSettings({
-                'jobTitle': _jobTitleController.text,
-                'location': _locationController.text,
-                'phoneNumber': _phoneContactController.text,
-              });
+                final res = await ref
+                    .read(settingsProvider.notifier)
+                    .updateGeneralSettings({
+                      'jobTitle': _jobTitleController.text,
+                      'location': _locationController.text,
+                      'phoneNumber': _phoneContactController.text,
+                    });
 
-              if (res.success) {
-                _showSnackBar('Profile information saved successfully!');
-              } else {
-                _showSnackBar(
-                  res.message ?? 'Failed to save profile information',
-                );
-              }
-            },
-            child: const Text(
-              'Save Profile Information',
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
+                if (res.success) {
+                  _showSnackBar('Profile information saved successfully!');
+                } else {
+                  _showSnackBar(
+                    res.message ?? 'Failed to save profile information',
+                  );
+                }
+              },
+              child: const Text(
+                'Save Profile Information',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -6692,8 +6745,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     }
                     _showSnackBar('Initializing 2FA setup...');
                     final rootCtx = this.context;
-                    final res =
-                        await ref.read(settingsProvider.notifier).setup2FA();
+                    final res = await ref
+                        .read(settingsProvider.notifier)
+                        .setup2FA();
                     if (res.success && res.data != null) {
                       if (mounted && rootCtx.mounted) {
                         _show2FASetupDialog(rootCtx, isDark, res.data!);
@@ -6793,11 +6847,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 if (isNarrow) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      infoRow,
-                      const SizedBox(height: 14),
-                      enableBtn,
-                    ],
+                    children: [infoRow, const SizedBox(height: 14), enableBtn],
                   );
                 }
                 return Row(
@@ -6829,7 +6879,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             builder: (context, _) {
               final pw = _newPasswordController.text;
               final oldPw = _currentPasswordController.text;
-              final isSameAsOld = pw.isNotEmpty && oldPw.isNotEmpty && pw == oldPw;
+              final isSameAsOld =
+                  pw.isNotEmpty && oldPw.isNotEmpty && pw == oldPw;
               final rules = [
                 ('Minimum 8 characters', pw.length >= 8),
                 (
@@ -6843,7 +6894,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ('At least one number (0-9)', RegExp(r'[0-9]').hasMatch(pw)),
                 (
                   'At least one special character (!@#\$%^&*)',
-                  RegExp(r'[!@#\$%^&*(),.?":{}|<>_\-+=/\\\[\];~`]').hasMatch(pw),
+                  RegExp(
+                    r'[!@#\$%^&*(),.?":{}|<>_\-+=/\\\[\];~`]',
+                  ).hasMatch(pw),
                 ),
               ];
               final metCount = rules.where((r) => r.$2).length;
@@ -6914,8 +6967,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         backgroundColor: isDark
                             ? Colors.white12
                             : const Color(0xFFE2E8F0),
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(strengthColor),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          strengthColor,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -7026,16 +7080,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
               ),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 22,
-                vertical: 14,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
             ),
             onPressed: () async {
               final oldPass = _currentPasswordController.text;
               final newPass = _newPasswordController.text;
               if (oldPass.isEmpty || newPass.isEmpty) {
-                _showSnackBar('Please fill both password fields.', isError: true);
+                _showSnackBar(
+                  'Please fill both password fields.',
+                  isError: true,
+                );
                 return;
               }
               if (oldPass == newPass) {
@@ -7045,12 +7099,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 );
                 return;
               }
-              final meetsAll = newPass.length >= 8 &&
+              final meetsAll =
+                  newPass.length >= 8 &&
                   RegExp(r'[A-Z]').hasMatch(newPass) &&
                   RegExp(r'[a-z]').hasMatch(newPass) &&
                   RegExp(r'[0-9]').hasMatch(newPass) &&
-                  RegExp(r'[!@#\$%^&*(),.?":{}|<>_\-+=/\\\[\];~`]')
-                      .hasMatch(newPass);
+                  RegExp(
+                    r'[!@#\$%^&*(),.?":{}|<>_\-+=/\\\[\];~`]',
+                  ).hasMatch(newPass);
               if (!meetsAll) {
                 _showSnackBar(
                   'New password must meet all security requirements.',
@@ -7079,10 +7135,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             },
             child: const Text(
               'Update Password',
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-              ),
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
             ),
           ),
           const SizedBox(height: 24),
@@ -7163,10 +7216,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
               ),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 22,
-                vertical: 14,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
             ),
             onPressed: () => _saveRecoveryPreferences(
               _recoveryEmailController.text,
@@ -7174,10 +7224,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             child: const Text(
               'Save Security Preferences',
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-              ),
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -7347,21 +7394,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 child: Switch(
                                   value: isChecked,
                                   onChanged: (val) async {
-                                    setState(
-                                        () => _sidebarLabels[label] = val);
+                                    setState(() => _sidebarLabels[label] = val);
                                     ref
                                         .read(appUiProvider.notifier)
                                         .setSidebarLabel(label, val);
-                                    final email =
-                                        ref.read(activeAccountProvider).email;
+                                    final email = ref
+                                        .read(activeAccountProvider)
+                                        .email;
                                     final updatedMap = ref
                                         .read(appUiProvider)
                                         .sidebarLabelVisibility;
                                     if (email.isNotEmpty) {
                                       await TokenService.saveUserSettings(
-                                          email, {
-                                        'sidebarLabels': updatedMap,
-                                      });
+                                        email,
+                                        {'sidebarLabels': updatedMap},
+                                      );
                                     }
                                     try {
                                       await UserRepository.updateSettings({
@@ -7396,7 +7443,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             children: [
               LayoutBuilder(
                 builder: (context, headerConstraints) {
-                  final isMobile = headerConstraints.maxWidth < 550 ||
+                  final isMobile =
+                      headerConstraints.maxWidth < 550 ||
                       (!kIsWeb &&
                           (defaultTargetPlatform == TargetPlatform.android ||
                               defaultTargetPlatform == TargetPlatform.iOS));
@@ -7408,7 +7456,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         style: TextStyle(
                           fontSize: isMobile ? 18 : 20,
                           fontWeight: FontWeight.w800,
-                          color: isDark ? Colors.white : const Color(0xFF1E293B),
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF1E293B),
                           letterSpacing: -0.3,
                         ),
                       ),
@@ -7417,7 +7467,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         'Create, edit, delete, and toggle user-defined tags on the sidebar.',
                         style: TextStyle(
                           fontSize: 13,
-                          color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                          color: isDark
+                              ? Colors.white60
+                              : const Color(0xFF64748B),
                         ),
                       ),
                     ],
@@ -7439,7 +7491,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     icon: const Icon(Icons.add_rounded, size: 18),
                     label: const Text(
                       'New Label',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     onPressed: () {
                       CreateLabelDialog.show(context);
@@ -7493,7 +7548,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       Icon(
                         Icons.label_outline_rounded,
                         size: 36,
-                        color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+                        color: isDark
+                            ? Colors.white38
+                            : const Color(0xFF94A3B8),
                       ),
                       const SizedBox(height: 10),
                       Text(
@@ -7501,7 +7558,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : const Color(0xFF1E293B),
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF1E293B),
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -7509,7 +7568,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         'Click "+ New Label" above to create custom category tags for your inbox.',
                         style: TextStyle(
                           fontSize: 12.5,
-                          color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                          color: isDark
+                              ? Colors.white54
+                              : const Color(0xFF64748B),
                         ),
                       ),
                     ],
@@ -7520,7 +7581,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   builder: (context, constraints) {
                     int crossAxisCount = constraints.maxWidth >= 550 ? 2 : 1;
                     final spacing = 14.0;
-                    final itemWidth = (constraints.maxWidth - (spacing * (crossAxisCount - 1))) / crossAxisCount;
+                    final itemWidth =
+                        (constraints.maxWidth -
+                            (spacing * (crossAxisCount - 1))) /
+                        crossAxisCount;
 
                     final displayedCustomLabels = _showAllCustomLabels
                         ? customLabels
@@ -7532,165 +7596,202 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           spacing: spacing,
                           runSpacing: spacing,
                           children: displayedCustomLabels.map((lbl) {
-                        final isVisible = vis[lbl.name] ?? _sidebarLabels[lbl.name] ?? true;
-                        return SizedBox(
-                          width: itemWidth,
-                          child: Container(
-                            height: 60,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(0xFF0F172A)
-                                  : Colors.white,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: isDark
-                                    ? Colors.white12
-                                    : const Color(0xFFE2E8F0),
-                                width: 1.2,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 14,
-                                  height: 14,
-                                  decoration: BoxDecoration(
-                                    color: lbl.color,
-                                    borderRadius: BorderRadius.circular(4),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: lbl.color.withValues(alpha: 0.4),
-                                        blurRadius: 4,
+                            final isVisible =
+                                vis[lbl.name] ??
+                                _sidebarLabels[lbl.name] ??
+                                true;
+                            return SizedBox(
+                              width: itemWidth,
+                              child: Container(
+                                height: 60,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF0F172A)
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: isDark
+                                        ? Colors.white12
+                                        : const Color(0xFFE2E8F0),
+                                    width: 1.2,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 14,
+                                      height: 14,
+                                      decoration: BoxDecoration(
+                                        color: lbl.color,
+                                        borderRadius: BorderRadius.circular(4),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: lbl.color.withValues(
+                                              alpha: 0.4,
+                                            ),
+                                            blurRadius: 4,
+                                          ),
+                                        ],
                                       ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    lbl.name,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: isDark
-                                          ? Colors.white
-                                          : const Color(0xFF1E293B),
                                     ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        lbl.name,
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                          color: isDark
+                                              ? Colors.white
+                                              : const Color(0xFF1E293B),
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.edit_outlined,
+                                        size: 18,
+                                      ),
+                                      color: isDark
+                                          ? Colors.white60
+                                          : const Color(0xFF64748B),
+                                      tooltip: 'Edit Label',
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 32,
+                                        minHeight: 32,
+                                      ),
+                                      onPressed: () {
+                                        CreateLabelDialog.show(
+                                          context,
+                                          labelToEdit: lbl,
+                                        );
+                                      },
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 18,
+                                      ),
+                                      color: const Color(0xFFEF4444),
+                                      tooltip: 'Delete Label',
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 32,
+                                        minHeight: 32,
+                                      ),
+                                      onPressed: () async {
+                                        await ref
+                                            .read(customLabelsProvider.notifier)
+                                            .deleteLabel(lbl.id);
+                                        setState(() {
+                                          _sidebarLabels.remove(lbl.name);
+                                        });
+                                        final email = ref
+                                            .read(activeAccountProvider)
+                                            .email;
+                                        final updatedMap =
+                                            Map<String, bool>.from(
+                                              ref
+                                                  .read(appUiProvider)
+                                                  .sidebarLabelVisibility,
+                                            )..remove(lbl.name);
+                                        ref
+                                            .read(appUiProvider.notifier)
+                                            .resetSidebarLabels(updatedMap);
+                                        if (email.isNotEmpty) {
+                                          await TokenService.saveUserSettings(
+                                            email,
+                                            {'sidebarLabels': updatedMap},
+                                          );
+                                        }
+                                        try {
+                                          await UserRepository.updateSettings({
+                                            'sidebarLabels': updatedMap,
+                                          });
+                                        } catch (_) {}
+                                        _showSnackBar(
+                                          'Label "${lbl.name}" deleted',
+                                        );
+                                      },
+                                    ),
+                                    Switch(
+                                      value: isVisible,
+                                      onChanged: (val) async {
+                                        setState(
+                                          () => _sidebarLabels[lbl.name] = val,
+                                        );
+                                        ref
+                                            .read(appUiProvider.notifier)
+                                            .setSidebarLabel(lbl.name, val);
+                                        final email = ref
+                                            .read(activeAccountProvider)
+                                            .email;
+                                        final updatedMap = ref
+                                            .read(appUiProvider)
+                                            .sidebarLabelVisibility;
+                                        if (email.isNotEmpty) {
+                                          await TokenService.saveUserSettings(
+                                            email,
+                                            {'sidebarLabels': updatedMap},
+                                          );
+                                        }
+                                        try {
+                                          await UserRepository.updateSettings({
+                                            'sidebarLabels': updatedMap,
+                                          });
+                                        } catch (_) {}
+                                      },
+                                      activeThumbColor: const Color(0xFF155EEF),
+                                      activeTrackColor: const Color(
+                                        0xFF155EEF,
+                                      ).withValues(alpha: 0.35),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                        if (customLabels.length > 4)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Center(
+                              child: TextButton.icon(
+                                onPressed: () => setState(
+                                  () => _showAllCustomLabels =
+                                      !_showAllCustomLabels,
+                                ),
+                                icon: Icon(
+                                  _showAllCustomLabels
+                                      ? Icons.keyboard_arrow_up_rounded
+                                      : Icons.keyboard_arrow_down_rounded,
+                                  size: 18,
+                                  color: const Color(0xFF155EEF),
+                                ),
+                                label: Text(
+                                  _showAllCustomLabels
+                                      ? 'Show less'
+                                      : 'Show more (${customLabels.length - 4} more labels)',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF155EEF),
                                   ),
                                 ),
-                                IconButton(
-                                  icon: const Icon(Icons.edit_outlined, size: 18),
-                                  color: isDark ? Colors.white60 : const Color(0xFF64748B),
-                                  tooltip: 'Edit Label',
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                                  onPressed: () {
-                                    CreateLabelDialog.show(context, labelToEdit: lbl);
-                                  },
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                                  color: const Color(0xFFEF4444),
-                                  tooltip: 'Delete Label',
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                                  onPressed: () async {
-                                    await ref
-                                        .read(customLabelsProvider.notifier)
-                                        .deleteLabel(lbl.id);
-                                    setState(() {
-                                      _sidebarLabels.remove(lbl.name);
-                                    });
-                                    final email =
-                                        ref.read(activeAccountProvider).email;
-                                    final updatedMap = Map<String, bool>.from(
-                                      ref.read(appUiProvider).sidebarLabelVisibility,
-                                    )..remove(lbl.name);
-                                    ref
-                                        .read(appUiProvider.notifier)
-                                        .resetSidebarLabels(updatedMap);
-                                    if (email.isNotEmpty) {
-                                      await TokenService.saveUserSettings(email, {
-                                        'sidebarLabels': updatedMap,
-                                      });
-                                    }
-                                    try {
-                                      await UserRepository.updateSettings({
-                                        'sidebarLabels': updatedMap,
-                                      });
-                                    } catch (_) {}
-                                    _showSnackBar('Label "${lbl.name}" deleted');
-                                  },
-                                ),
-                                Switch(
-                                  value: isVisible,
-                                  onChanged: (val) async {
-                                    setState(() => _sidebarLabels[lbl.name] = val);
-                                    ref
-                                        .read(appUiProvider.notifier)
-                                        .setSidebarLabel(lbl.name, val);
-                                    final email =
-                                        ref.read(activeAccountProvider).email;
-                                    final updatedMap =
-                                        ref.read(appUiProvider).sidebarLabelVisibility;
-                                    if (email.isNotEmpty) {
-                                      await TokenService.saveUserSettings(email, {
-                                        'sidebarLabels': updatedMap,
-                                      });
-                                    }
-                                    try {
-                                      await UserRepository.updateSettings({
-                                        'sidebarLabels': updatedMap,
-                                      });
-                                    } catch (_) {}
-                                  },
-                                  activeThumbColor: const Color(0xFF155EEF),
-                                  activeTrackColor:
-                                      const Color(0xFF155EEF).withValues(alpha: 0.35),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    if (customLabels.length > 4)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Center(
-                          child: TextButton.icon(
-                            onPressed: () => setState(() =>
-                                _showAllCustomLabels = !_showAllCustomLabels),
-                            icon: Icon(
-                              _showAllCustomLabels
-                                  ? Icons.keyboard_arrow_up_rounded
-                                  : Icons.keyboard_arrow_down_rounded,
-                              size: 18,
-                              color: const Color(0xFF155EEF),
-                            ),
-                            label: Text(
-                              _showAllCustomLabels
-                                  ? 'Show less'
-                                  : 'Show more (${customLabels.length - 4} more labels)',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF155EEF),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
+                      ],
+                    );
+                  },
+                ),
             ],
           ),
         ),
@@ -7744,7 +7845,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const SizedBox(height: 14),
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final isMobile = constraints.maxWidth < 550 ||
+                  final isMobile =
+                      constraints.maxWidth < 550 ||
                       defaultTargetPlatform == TargetPlatform.android ||
                       defaultTargetPlatform == TargetPlatform.iOS;
                   final descText = Text(
@@ -7756,7 +7858,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   );
 
                   Widget? signOutBtn;
-                  if (_activeDeviceSessions.any((s) => s['currentSession'] != 'true')) {
+                  if (_activeDeviceSessions.any(
+                    (s) => s['currentSession'] != 'true',
+                  )) {
                     signOutBtn = TextButton.icon(
                       style: TextButton.styleFrom(
                         foregroundColor: const Color(0xFFEF4444),
@@ -7845,7 +7949,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : const Color(0xFF1E293B),
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF1E293B),
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -7853,279 +7959,297 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         'Your account is currently active only on this device.',
                         style: TextStyle(
                           fontSize: 13,
-                          color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                          color: isDark
+                              ? Colors.white54
+                              : const Color(0xFF64748B),
                         ),
                       ),
                     ],
                   ),
                 )
-              else ...() {
-                final displayedSessions = _showAllSessions
-                    ? _activeDeviceSessions
-                    : _activeDeviceSessions.take(4).toList();
-                return [
-                  ...displayedSessions.map(
-                    (sess) {
-                    final isCurrent = sess['currentSession'] == 'true';
-                    final title = sess['title'] ?? 'Unknown Device';
-                    final ua = sess['userAgent'] ?? '';
-                    final titleLower = title.toLowerCase();
-                    final uaLower = ua.toLowerCase();
+              else
+                ...() {
+                  final displayedSessions = _showAllSessions
+                      ? _activeDeviceSessions
+                      : _activeDeviceSessions.take(4).toList();
+                  return [
+                    ...displayedSessions.map((sess) {
+                      final isCurrent = sess['currentSession'] == 'true';
+                      final title = sess['title'] ?? 'Unknown Device';
+                      final ua = sess['userAgent'] ?? '';
+                      final titleLower = title.toLowerCase();
+                      final uaLower = ua.toLowerCase();
 
-                    IconData deviceIcon = Icons.laptop_chromebook_rounded;
-                    if (titleLower.contains('mobile') ||
-                        titleLower.contains('phone') ||
-                        titleLower.contains('android') ||
-                        titleLower.contains('ios') ||
-                        uaLower.contains('mobile') ||
-                        uaLower.contains('android') ||
-                        uaLower.contains('iphone')) {
-                      deviceIcon = Icons.smartphone_rounded;
-                    } else if (titleLower.contains('desktop app') ||
-                        uaLower.contains('dart')) {
-                      deviceIcon = Icons.desktop_windows_rounded;
-                    } else if (titleLower.contains('tablet') ||
-                        uaLower.contains('ipad')) {
-                      deviceIcon = Icons.tablet_mac_rounded;
-                    }
+                      IconData deviceIcon = Icons.laptop_chromebook_rounded;
+                      if (titleLower.contains('mobile') ||
+                          titleLower.contains('phone') ||
+                          titleLower.contains('android') ||
+                          titleLower.contains('ios') ||
+                          uaLower.contains('mobile') ||
+                          uaLower.contains('android') ||
+                          uaLower.contains('iphone')) {
+                        deviceIcon = Icons.smartphone_rounded;
+                      } else if (titleLower.contains('desktop app') ||
+                          uaLower.contains('dart')) {
+                        deviceIcon = Icons.desktop_windows_rounded;
+                      } else if (titleLower.contains('tablet') ||
+                          uaLower.contains('ipad')) {
+                        deviceIcon = Icons.tablet_mac_rounded;
+                      }
 
-                    return Container(
-                      width: double.infinity,
-                      margin: const EdgeInsets.only(bottom: 14),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 16,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF0F172A)
-                            : Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: isCurrent
-                              ? const Color(0xFF10B981).withValues(alpha: 0.5)
-                              : (isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
-                          width: isCurrent ? 1.5 : 1.2,
+                      return Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 14),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 16,
                         ),
-                      ),
-                      child: LayoutBuilder(
-                        builder: (context, cardConstraints) {
-                          final isMobile = cardConstraints.maxWidth < 480 ||
-                              defaultTargetPlatform == TargetPlatform.android ||
-                              defaultTargetPlatform == TargetPlatform.iOS;
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF0F172A)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: isCurrent
+                                ? const Color(0xFF10B981).withValues(alpha: 0.5)
+                                : (isDark
+                                      ? Colors.white12
+                                      : const Color(0xFFE2E8F0)),
+                            width: isCurrent ? 1.5 : 1.2,
+                          ),
+                        ),
+                        child: LayoutBuilder(
+                          builder: (context, cardConstraints) {
+                            final isMobile =
+                                cardConstraints.maxWidth < 480 ||
+                                defaultTargetPlatform ==
+                                    TargetPlatform.android ||
+                                defaultTargetPlatform == TargetPlatform.iOS;
 
-                          final iconWidget = Container(
-                            width: 46,
-                            height: 46,
-                            decoration: BoxDecoration(
-                              color: isCurrent
-                                  ? const Color(0xFF10B981).withValues(alpha: 0.12)
-                                  : (isDark
-                                      ? const Color(0xFF1E293B)
-                                      : const Color(0xFFF1F5F9)),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              deviceIcon,
-                              size: 22,
-                              color: isCurrent
-                                  ? const Color(0xFF10B981)
-                                  : const Color(0xFF155EEF),
-                            ),
-                          );
+                            final iconWidget = Container(
+                              width: 46,
+                              height: 46,
+                              decoration: BoxDecoration(
+                                color: isCurrent
+                                    ? const Color(
+                                        0xFF10B981,
+                                      ).withValues(alpha: 0.12)
+                                    : (isDark
+                                          ? const Color(0xFF1E293B)
+                                          : const Color(0xFFF1F5F9)),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              alignment: Alignment.center,
+                              child: Icon(
+                                deviceIcon,
+                                size: 22,
+                                color: isCurrent
+                                    ? const Color(0xFF10B981)
+                                    : const Color(0xFF155EEF),
+                              ),
+                            );
 
-                          final infoWidget = Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Wrap(
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: 8,
-                                runSpacing: 4,
-                                children: [
-                                  Text(
-                                    title,
-                                    style: TextStyle(
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: isDark
-                                          ? Colors.white
-                                          : const Color(0xFF1E293B),
+                            final infoWidget = Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  children: [
+                                    Text(
+                                      title,
+                                      style: TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark
+                                            ? Colors.white
+                                            : const Color(0xFF1E293B),
+                                      ),
                                     ),
-                                  ),
-                                  if (isCurrent)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF10B981)
-                                            .withValues(alpha: 0.15),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: const Text(
-                                        'This Device',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: Color(0xFF10B981),
+                                    if (isCurrent)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(
+                                            0xFF10B981,
+                                          ).withValues(alpha: 0.15),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          'This Device',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFF10B981),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                sess['ip'] ?? 'Web Browser',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                  color: isDark
-                                      ? Colors.white70
-                                      : const Color(0xFF64748B),
+                                  ],
                                 ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                sess['lastActive'] ?? '',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: isDark
-                                      ? Colors.white38
-                                      : const Color(0xFF94A3B8),
+                                const SizedBox(height: 4),
+                                Text(
+                                  sess['ip'] ?? 'Web Browser',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    color: isDark
+                                        ? Colors.white70
+                                        : const Color(0xFF64748B),
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          );
+                                const SizedBox(height: 4),
+                                Text(
+                                  sess['lastActive'] ?? '',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: isDark
+                                        ? Colors.white38
+                                        : const Color(0xFF94A3B8),
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            );
 
-                          final actionWidget = OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              side: const BorderSide(
-                                color: Color(0xFFEF4444),
-                                width: 1.2,
+                            final actionWidget = OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                side: const BorderSide(
+                                  color: Color(0xFFEF4444),
+                                  width: 1.2,
+                                ),
+                                foregroundColor: const Color(0xFFEF4444),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                  vertical: 9,
+                                ),
                               ),
-                              foregroundColor: const Color(0xFFEF4444),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 18,
-                                vertical: 9,
-                              ),
-                            ),
-                            onPressed: () async {
-                              final sid = sess['id'] ?? '';
-                              if (isCurrent) {
-                                final emailNotifier =
-                                    ref.read(emailProvider.notifier);
-                                final accountsNotifier =
-                                    ref.read(accountsProvider.notifier);
-                                final allInboxesNotifier =
-                                    ref.read(allInboxesProvider.notifier);
-                                final authNotifier =
-                                    ref.read(authProvider.notifier);
-                                final rootCtx = this.context;
+                              onPressed: () async {
+                                final sid = sess['id'] ?? '';
+                                if (isCurrent) {
+                                  final emailNotifier = ref.read(
+                                    emailProvider.notifier,
+                                  );
+                                  final accountsNotifier = ref.read(
+                                    accountsProvider.notifier,
+                                  );
+                                  final allInboxesNotifier = ref.read(
+                                    allInboxesProvider.notifier,
+                                  );
+                                  final authNotifier = ref.read(
+                                    authProvider.notifier,
+                                  );
+                                  final rootCtx = this.context;
 
+                                  if (sid.isNotEmpty) {
+                                    try {
+                                      await UserRepository.revokeSession(sid);
+                                    } catch (_) {}
+                                  }
+                                  await AuthRepository.logout();
+                                  emailNotifier.clear();
+                                  accountsNotifier.clear();
+                                  allInboxesNotifier.clear();
+                                  authNotifier.logout();
+                                  if (mounted && rootCtx.mounted) {
+                                    rootCtx.go('/login');
+                                  }
+                                  return;
+                                }
+
+                                setState(
+                                  () => _activeDeviceSessions.remove(sess),
+                                );
                                 if (sid.isNotEmpty) {
                                   try {
                                     await UserRepository.revokeSession(sid);
                                   } catch (_) {}
                                 }
-                                await AuthRepository.logout();
-                                emailNotifier.clear();
-                                accountsNotifier.clear();
-                                allInboxesNotifier.clear();
-                                authNotifier.logout();
-                                if (mounted && rootCtx.mounted) {
-                                  rootCtx.go('/login');
-                                }
-                                return;
-                              }
-
-                              setState(
-                                  () => _activeDeviceSessions.remove(sess));
-                              if (sid.isNotEmpty) {
-                                try {
-                                  await UserRepository.revokeSession(sid);
-                                } catch (_) {}
-                              }
-                              _showSnackBar('Signed out from session.');
-                            },
-                            child: const Text(
-                              'Sign Out',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                                _showSnackBar('Signed out from session.');
+                              },
+                              child: const Text(
+                                'Sign Out',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                          );
+                            );
 
-                          if (isMobile) {
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            if (isMobile) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      iconWidget,
+                                      const SizedBox(width: 14),
+                                      Expanded(child: infoWidget),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: actionWidget,
+                                  ),
+                                ],
+                              );
+                            }
+
+                            return Row(
                               children: [
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    iconWidget,
-                                    const SizedBox(width: 14),
-                                    Expanded(child: infoWidget),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: actionWidget,
-                                ),
+                                iconWidget,
+                                const SizedBox(width: 16),
+                                Expanded(child: infoWidget),
+                                const SizedBox(width: 12),
+                                actionWidget,
                               ],
                             );
-                          }
-
-                          return Row(
-                            children: [
-                              iconWidget,
-                              const SizedBox(width: 16),
-                              Expanded(child: infoWidget),
-                              const SizedBox(width: 12),
-                              actionWidget,
-                            ],
-                          );
-                        },
-                      ),
-                    );
-                  }),
-                  if (_activeDeviceSessions.length > 4)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4, bottom: 8),
-                      child: Center(
-                        child: TextButton.icon(
-                          onPressed: () => setState(
-                              () => _showAllSessions = !_showAllSessions),
-                          icon: Icon(
-                            _showAllSessions
-                                ? Icons.keyboard_arrow_up_rounded
-                                : Icons.keyboard_arrow_down_rounded,
-                            size: 18,
-                            color: const Color(0xFF155EEF),
-                          ),
-                          label: Text(
-                            _showAllSessions
-                                ? 'Show less'
-                                : 'Show more (${_activeDeviceSessions.length - 4} more sessions)',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF155EEF),
+                          },
+                        ),
+                      );
+                    }),
+                    if (_activeDeviceSessions.length > 4)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4, bottom: 8),
+                        child: Center(
+                          child: TextButton.icon(
+                            onPressed: () => setState(
+                              () => _showAllSessions = !_showAllSessions,
+                            ),
+                            icon: Icon(
+                              _showAllSessions
+                                  ? Icons.keyboard_arrow_up_rounded
+                                  : Icons.keyboard_arrow_down_rounded,
+                              size: 18,
+                              color: const Color(0xFF155EEF),
+                            ),
+                            label: Text(
+                              _showAllSessions
+                                  ? 'Show less'
+                                  : 'Show more (${_activeDeviceSessions.length - 4} more sessions)',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF155EEF),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ];
-              }(),
+                  ];
+                }(),
             ],
           ),
         ),
@@ -8205,7 +8329,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : const Color(0xFF1E293B),
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF1E293B),
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -8213,97 +8339,159 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         'No login events or security actions recorded yet.',
                         style: TextStyle(
                           fontSize: 13,
-                          color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                          color: isDark
+                              ? Colors.white54
+                              : const Color(0xFF64748B),
                         ),
                       ),
                     ],
                   ),
                 )
-              else ...() {
-                final displayedLogs = _showAllActivityLogs
-                    ? _recentActivityLogs
-                    : _recentActivityLogs.take(4).toList();
-                return [
-                  ...displayedLogs.map(
-                    (log) {
-                    final activityName = log['activity'] ?? 'Account Event';
-                    final ip = log['ip'] ?? '';
-                    final details = log['details'] ?? '';
-                    final timestamp = log['timestamp'] ?? '';
+              else
+                ...() {
+                  final displayedLogs = _showAllActivityLogs
+                      ? _recentActivityLogs
+                      : _recentActivityLogs.take(4).toList();
+                  return [
+                    ...displayedLogs.map((log) {
+                      final activityName = log['activity'] ?? 'Account Event';
+                      final ip = log['ip'] ?? '';
+                      final details = log['details'] ?? '';
+                      final timestamp = log['timestamp'] ?? '';
 
-                    IconData activityIcon = Icons.shield_outlined;
-                    Color activityColor = const Color(0xFF155EEF);
+                      IconData activityIcon = Icons.shield_outlined;
+                      Color activityColor = const Color(0xFF155EEF);
 
-                    final actLower = activityName.toLowerCase();
-                    if (actLower.contains('login') ||
-                        actLower.contains('sign in')) {
-                      activityIcon = Icons.login_rounded;
-                      activityColor = const Color(0xFF10B981);
-                    } else if (actLower.contains('logout') ||
-                        actLower.contains('sign out') ||
-                        actLower.contains('revoke')) {
-                      activityIcon = Icons.logout_rounded;
-                      activityColor = const Color(0xFFEF4444);
-                    } else if (actLower.contains('password')) {
-                      activityIcon = Icons.lock_reset_rounded;
-                      activityColor = const Color(0xFFF59E0B);
-                    } else if (actLower.contains('settings') ||
-                        actLower.contains('update') ||
-                        actLower.contains('profile')) {
-                      activityIcon = Icons.tune_rounded;
-                      activityColor = const Color(0xFF8B5CF6);
-                    }
+                      final actLower = activityName.toLowerCase();
+                      if (actLower.contains('login') ||
+                          actLower.contains('sign in')) {
+                        activityIcon = Icons.login_rounded;
+                        activityColor = const Color(0xFF10B981);
+                      } else if (actLower.contains('logout') ||
+                          actLower.contains('sign out') ||
+                          actLower.contains('revoke')) {
+                        activityIcon = Icons.logout_rounded;
+                        activityColor = const Color(0xFFEF4444);
+                      } else if (actLower.contains('password')) {
+                        activityIcon = Icons.lock_reset_rounded;
+                        activityColor = const Color(0xFFF59E0B);
+                      } else if (actLower.contains('settings') ||
+                          actLower.contains('update') ||
+                          actLower.contains('profile')) {
+                        activityIcon = Icons.tune_rounded;
+                        activityColor = const Color(0xFF8B5CF6);
+                      }
 
-                    return Container(
-                      width: double.infinity,
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 14,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF0F172A)
-                            : Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: isDark
-                              ? Colors.white12
-                              : const Color(0xFFE2E8F0),
-                          width: 1.1,
+                      return Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 14,
                         ),
-                      ),
-                      child: LayoutBuilder(
-                        builder: (context, itemConstraints) {
-                          final isMobile = itemConstraints.maxWidth < 500 ||
-                              defaultTargetPlatform == TargetPlatform.android ||
-                              defaultTargetPlatform == TargetPlatform.iOS;
-                          final displayTime = _formatActivityTimestamp(timestamp);
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF0F172A)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isDark
+                                ? Colors.white12
+                                : const Color(0xFFE2E8F0),
+                            width: 1.1,
+                          ),
+                        ),
+                        child: LayoutBuilder(
+                          builder: (context, itemConstraints) {
+                            final isMobile =
+                                itemConstraints.maxWidth < 500 ||
+                                defaultTargetPlatform ==
+                                    TargetPlatform.android ||
+                                defaultTargetPlatform == TargetPlatform.iOS;
+                            final displayTime = _formatActivityTimestamp(
+                              timestamp,
+                            );
 
-                          final iconWidget = Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: activityColor.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              activityIcon,
-                              size: 19,
-                              color: activityColor,
-                            ),
-                          );
+                            final iconWidget = Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: activityColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              alignment: Alignment.center,
+                              child: Icon(
+                                activityIcon,
+                                size: 19,
+                                color: activityColor,
+                              ),
+                            );
 
-                          if (isMobile) {
+                            if (isMobile) {
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  iconWidget,
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          activityName,
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: isDark
+                                                ? Colors.white
+                                                : const Color(0xFF1E293B),
+                                          ),
+                                        ),
+                                        if (ip.isNotEmpty ||
+                                            details.isNotEmpty) ...[
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            [
+                                              if (ip.isNotEmpty) ip,
+                                              if (details.isNotEmpty) details,
+                                            ].join(' • '),
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              color: isDark
+                                                  ? Colors.white60
+                                                  : const Color(0xFF64748B),
+                                            ),
+                                          ),
+                                        ],
+                                        if (displayTime.isNotEmpty) ...[
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            displayTime,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w400,
+                                              color: isDark
+                                                  ? Colors.white38
+                                                  : const Color(0xFF94A3B8),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              );
+                            }
+
                             return Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 iconWidget,
-                                const SizedBox(width: 12),
+                                const SizedBox(width: 14),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         activityName,
@@ -8315,125 +8503,73 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                               : const Color(0xFF1E293B),
                                         ),
                                       ),
-                                      if (ip.isNotEmpty || details.isNotEmpty) ...[
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          [
-                                            if (ip.isNotEmpty) ip,
-                                            if (details.isNotEmpty) details,
-                                          ].join(' • '),
-                                          style: TextStyle(
-                                            fontSize: 12.5,
-                                            color: isDark
-                                                ? Colors.white60
-                                                : const Color(0xFF64748B),
-                                          ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        [
+                                          if (ip.isNotEmpty) ip,
+                                          if (details.isNotEmpty) details,
+                                        ].join(' • '),
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: isDark
+                                              ? Colors.white60
+                                              : const Color(0xFF64748B),
                                         ),
-                                      ],
-                                      if (displayTime.isNotEmpty) ...[
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          displayTime,
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w400,
-                                            color: isDark
-                                                ? Colors.white38
-                                                : const Color(0xFF94A3B8),
-                                          ),
-                                        ),
-                                      ],
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ],
                                   ),
                                 ),
+                                if (displayTime.isNotEmpty) ...[
+                                  const SizedBox(width: 12),
+                                  Text(
+                                    displayTime,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w400,
+                                      color: isDark
+                                          ? Colors.white38
+                                          : const Color(0xFF94A3B8),
+                                    ),
+                                  ),
+                                ],
                               ],
                             );
-                          }
-
-                          return Row(
-                            children: [
-                              iconWidget,
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      activityName,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700,
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF1E293B),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      [
-                                        if (ip.isNotEmpty) ip,
-                                        if (details.isNotEmpty) details,
-                                      ].join(' • '),
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: isDark
-                                            ? Colors.white60
-                                            : const Color(0xFF64748B),
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (displayTime.isNotEmpty) ...[
-                                const SizedBox(width: 12),
-                                Text(
-                                  displayTime,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w400,
-                                    color: isDark
-                                        ? Colors.white38
-                                        : const Color(0xFF94A3B8),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          );
-                        },
-                      ),
-                    );
-                  },
-                ),
-                if (_recentActivityLogs.length > 4)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4, bottom: 8),
-                    child: Center(
-                      child: TextButton.icon(
-                        onPressed: () => setState(
-                            () => _showAllActivityLogs = !_showAllActivityLogs),
-                        icon: Icon(
-                          _showAllActivityLogs
-                              ? Icons.keyboard_arrow_up_rounded
-                              : Icons.keyboard_arrow_down_rounded,
-                          size: 18,
-                          color: const Color(0xFF155EEF),
+                          },
                         ),
-                        label: Text(
-                          _showAllActivityLogs
-                              ? 'Show less'
-                              : 'Show more (${_recentActivityLogs.length - 4} more logs)',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF155EEF),
+                      );
+                    }),
+                    if (_recentActivityLogs.length > 4)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4, bottom: 8),
+                        child: Center(
+                          child: TextButton.icon(
+                            onPressed: () => setState(
+                              () =>
+                                  _showAllActivityLogs = !_showAllActivityLogs,
+                            ),
+                            icon: Icon(
+                              _showAllActivityLogs
+                                  ? Icons.keyboard_arrow_up_rounded
+                                  : Icons.keyboard_arrow_down_rounded,
+                              size: 18,
+                              color: const Color(0xFF155EEF),
+                            ),
+                            label: Text(
+                              _showAllActivityLogs
+                                  ? 'Show less'
+                                  : 'Show more (${_recentActivityLogs.length - 4} more logs)',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF155EEF),
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-              ];
-            }(),
+                  ];
+                }(),
             ],
           ),
         ),

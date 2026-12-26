@@ -41,50 +41,68 @@ void main() {
     return tester.widget<SlideTransition>(transition.first).position.value;
   }
 
-  testWidgets('Desktop section transitions retain their vertical offset', (
+  testWidgets('Desktop section transitions slide horizontally in direction', (
     tester,
   ) async {
     await showSection(tester, 0);
     await showSection(tester, 1);
-    expect(sectionOffset(tester), const Offset(0, 0.015));
-    await tester.pump(BNXDurations.normal);
+    expect(sectionOffset(tester), const Offset(0.25, 0));
+    await tester.pump(BNXDurations.medium);
+    expect(sectionOffset(tester), Offset.zero);
+
+    await showSection(tester, 0);
+    expect(sectionOffset(tester), const Offset(-0.25, 0));
+    await tester.pump(BNXDurations.medium);
     expect(sectionOffset(tester), Offset.zero);
   });
 
-  testWidgets('Mobile fade leaves the live layout and hit targets in place', (
-    tester,
-  ) async {
-    final editor = find.byType(EditableText);
-    final frame = find.byType(RawImage);
-    await showSection(tester, 0, mobile: true);
-    final editorState = tester.state(editor);
-    final bounds = tester.getRect(editor);
+  testWidgets(
+    'Mobile section transitions slide smoothly between sections',
+    (tester) async {
+      final editor = find.byType(EditableText);
+      final frame = find.byType(RawImage);
+      await showSection(tester, 0, mobile: true);
+      final editorState = tester.state(editor);
+      final bounds = tester.getRect(editor);
 
-    for (final section in [1, 2, 0]) {
-      await showSection(tester, section, mobile: true);
+      // Forward: 0 -> 1 slides incoming from right (+1) and outgoing to left (-1).
+      await showSection(tester, 1, mobile: true);
       expect(frame, findsOneWidget);
-      expect(tester.widget<RawImage>(frame).opacity!.value, 1);
-      expect(
-        find.descendant(
-          of: find.byType(BNXMobileSectionTransition),
-          matching: find.byType(SlideTransition),
-        ),
-        findsNothing,
+      final slides = find.descendant(
+        of: find.byType(BNXMobileSectionTransition),
+        matching: find.byType(SlideTransition),
       );
+      expect(slides, findsNWidgets(2));
+      expect(tester.widget<SlideTransition>(slides.at(0)).position.value, const Offset(1, 0));
+      expect(tester.widget<SlideTransition>(slides.at(1)).position.value, Offset.zero);
       expect(tester.state(editor), same(editorState));
-      expect(tester.getRect(editor), bounds);
-      expect(editor.hitTestable(), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 50));
+
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 140));
       expect(
-        tester.widget<RawImage>(frame).opacity!.value,
+        tester.widget<SlideTransition>(slides.at(0)).position.value.dx,
         inExclusiveRange(0, 1),
       );
-      expect(tester.getRect(editor), bounds);
-    }
+      expect(
+        tester.widget<SlideTransition>(slides.at(1)).position.value.dx,
+        inExclusiveRange(-1, 0),
+      );
 
-    await tester.pump(BNXDurations.normal);
-    expect(frame, findsNothing);
-  });
+      await tester.pumpAndSettle();
+      expect(frame, findsNothing);
+      expect(tester.getRect(editor), bounds);
+
+      // Backward: 1 -> 0 slides incoming from left (-1) and outgoing to right (+1).
+      await showSection(tester, 0, mobile: true);
+      expect(frame, findsOneWidget);
+      expect(tester.widget<SlideTransition>(slides.at(0)).position.value, const Offset(-1, 0));
+      expect(tester.widget<SlideTransition>(slides.at(1)).position.value, Offset.zero);
+
+      await tester.pumpAndSettle();
+      expect(frame, findsNothing);
+      expect(tester.getRect(editor), bounds);
+    },
+  );
 
   testWidgets('Section changes skip animation when motion is reduced', (
     tester,

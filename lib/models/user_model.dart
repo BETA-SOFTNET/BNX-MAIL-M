@@ -11,6 +11,7 @@ class UserModel {
   final String? recoveryEmail;
   final String? backupPhone;
   final String? accountType;
+  final String? role;
 
   const UserModel({
     required this.name,
@@ -25,6 +26,7 @@ class UserModel {
     this.recoveryEmail,
     this.backupPhone,
     this.accountType,
+    this.role,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -69,6 +71,7 @@ class UserModel {
       recoveryEmail: json['recoveryEmail']?.toString() ?? json['backupEmail']?.toString(),
       backupPhone: json['backupPhone']?.toString() ?? json['recoveryPhone']?.toString(),
       accountType: json['accountType']?.toString() ?? json['mode']?.toString() ?? json['type']?.toString(),
+      role: json['role']?.toString(),
     );
   }
 
@@ -85,6 +88,7 @@ class UserModel {
     if (recoveryEmail != null) 'recoveryEmail': recoveryEmail,
     if (backupPhone != null) 'backupPhone': backupPhone,
     if (accountType != null) 'accountType': accountType,
+    if (role != null) 'role': role,
   };
 
   UserModel copyWith({

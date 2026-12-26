@@ -172,7 +172,9 @@ class EmailModel {
       !labels.any((label) => label.trim().toLowerCase() == 'casbox') &&
       !memberOfFolders.contains('Casbox') &&
       (!isSentFrom(accountEmail) || memberOfFolders.contains('Inbox')) &&
-      inboxCategory == category;
+      (category == 'Primary'
+          ? (inboxCategory == 'Primary' || inboxCategory == 'Updates')
+          : inboxCategory == category);
 
   const EmailModel({
     required this.id,

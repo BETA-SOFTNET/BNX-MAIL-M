@@ -33,6 +33,7 @@ dependencies:
   bit_tool_calculator_module:
     path: ./bit_tool_calculator_module
   dio: ^5.11.1
+  flutter_local_notifications: ^23.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

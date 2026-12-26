@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -92,12 +93,15 @@ void main() {
     });
   });
 
-  group('Settings Tabs & Subsections "Show More" Tests', () {
-    testWidgets('Settings screen renders 4 primary tabs and a Show more tab',
+  group('Settings Mobile Top-Right Dropdown & Overflow Tests', () {
+    testWidgets(
+        'Mobile Settings shows top-right dropdown with all 9 sections and switches without overflow',
         (tester) async {
-      tester.view.physicalSize = const Size(1280, 800);
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      tester.view.physicalSize = const Size(360, 780);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
       });
@@ -111,58 +115,53 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Top bar should have 4 primary tabs + 1 "Show more" tab
+      expect(tester.takeException(), isNull);
+      expect(find.text('Settings'), findsOneWidget);
       expect(find.text('Accounts & Mailboxes'), findsOneWidget);
+      expect(find.text('Show more'), findsNothing);
+
+      // Open the top-right dropdown
+      await tester.tap(find.byType(PopupMenuButton<int>));
+      await tester.pumpAndSettle();
+
+      // All 9 sections should be listed in the dropdown
       expect(find.text('General & Composing'), findsOneWidget);
       expect(find.text('Notifications & Quiet'), findsOneWidget);
       expect(find.text('Appearance & Layout'), findsOneWidget);
-
-      await tester.scrollUntilVisible(
-        find.text('Show more'),
-        100,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Show more'), findsOneWidget);
-    });
-
-    testWidgets('Tapping Show more opens popup with remaining tabs including Active Sessions',
-        (tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
-
-      await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
-            home: SettingsScreen(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Scroll horizontally to bring Show more fully onto the screen
-      await tester.drag(find.byType(ListView).first, const Offset(-400, 0));
-      await tester.pumpAndSettle();
-
-      // Tap "Show more"
-      await tester.tap(find.text('Show more'));
-      await tester.pumpAndSettle();
-
       expect(find.text('Security & Recovery'), findsOneWidget);
       expect(find.text('Labels & Sidebar'), findsOneWidget);
       expect(find.text('Active Sessions & Logs'), findsOneWidget);
+      expect(find.text('Invite Friends'), findsOneWidget);
+      expect(find.text('Keyboard Shortcuts'), findsOneWidget);
 
-      // Select Active Sessions & Logs
+      // Switch to Active Sessions & Logs
       await tester.tap(find.text('Active Sessions & Logs'));
       await tester.pumpAndSettle();
-
-      // Title should be visible inside Active Sessions tab
+      expect(tester.takeException(), isNull);
       expect(find.text('Active Login Sessions'), findsOneWidget);
-      expect(find.text('Connected Applications'), findsOneWidget);
-      expect(find.text('Recent Activity Logs'), findsOneWidget);
+
+      // Switch to Security & Recovery
+      await tester.tap(find.byType(PopupMenuButton<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Security & Recovery'));
+      await tester.pumpAndSettle();
+      // Switch through all remaining sections to ensure zero overflow on mobile
+      for (final section in [
+        'General & Composing',
+        'Notifications & Quiet',
+        'Appearance & Layout',
+        'Labels & Sidebar',
+        'Invite Friends',
+        'Keyboard Shortcuts',
+      ]) {
+        await tester.tap(find.byType(PopupMenuButton<int>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(section).last);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'Overflow in $section');
+      }
+
+      debugDefaultTargetPlatformOverride = null;
     });
   });
 }

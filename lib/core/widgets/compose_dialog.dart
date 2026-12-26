@@ -882,10 +882,8 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   }
 
   void _syncToDraft() {
-    final isCasbox = _tab.index == 1;
-    ref
-        .read(appUiProvider.notifier)
-        .updateComposeDraft(to: isCasbox ? _cbToValue : _toValue);
+    if (_tab.index == 1) return;
+    ref.read(appUiProvider.notifier).updateComposeDraft(to: _toValue);
   }
 
   void _addChip(
@@ -1649,6 +1647,15 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   }
 
   Future<void> _handleCloseCompose() async {
+    if (_tab.index == 1) {
+      _cbToChips.clear();
+      _cbToCtrl.clear();
+      _cbSubCtrl.clear();
+      _cbBodyCtrl.clear();
+      _casboxFiles.clear();
+      _dismiss();
+      return;
+    }
     if (_hasDraftContent) {
       try {
         await _saveCurrentDraft(successMsg: 'Draft saved.');

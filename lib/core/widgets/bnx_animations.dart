@@ -35,46 +35,66 @@ class BNXCurves {
 
 /// Smooth fade + subtle upward slide — used for most screen pushes.
 class FadeSlidePageRoute<T> extends PageRouteBuilder<T> {
-  FadeSlidePageRoute({required Widget child, super.settings, double slideOffset = 20.0})
-      : super(
-          transitionDuration: BNXDurations.normal,
-          reverseTransitionDuration: BNXDurations.fast,
-          pageBuilder: (ctx, a1, a2) => child,
-          transitionsBuilder: (context, animation, secondaryAnim, child) {
-            if (MediaQuery.of(context).disableAnimations) return child;
-            final fade = CurvedAnimation(parent: animation, curve: BNXCurves.enter);
-            final slide = Tween<Offset>(
-              begin: Offset(0, slideOffset / 300),
-              end: Offset.zero,
-            ).animate(CurvedAnimation(parent: animation, curve: BNXCurves.enter));
-            return FadeTransition(opacity: fade, child: SlideTransition(position: slide, child: child));
-          },
-        );
+  FadeSlidePageRoute({
+    required Widget child,
+    super.settings,
+    double slideOffset = 20.0,
+  }) : super(
+         transitionDuration: BNXDurations.normal,
+         reverseTransitionDuration: BNXDurations.fast,
+         pageBuilder: (ctx, a1, a2) => child,
+         transitionsBuilder: (context, animation, secondaryAnim, child) {
+           if (MediaQuery.of(context).disableAnimations) return child;
+           final fade = CurvedAnimation(
+             parent: animation,
+             curve: BNXCurves.enter,
+           );
+           final slide =
+               Tween<Offset>(
+                 begin: Offset(0, slideOffset / 300),
+                 end: Offset.zero,
+               ).animate(
+                 CurvedAnimation(parent: animation, curve: BNXCurves.enter),
+               );
+           return FadeTransition(
+             opacity: fade,
+             child: SlideTransition(position: slide, child: child),
+           );
+         },
+       );
 }
 
 /// Horizontal slide — used for email open/close.
 class HorizontalSlidePageRoute<T> extends PageRouteBuilder<T> {
   HorizontalSlidePageRoute({required Widget child, super.settings})
-      : super(
-          transitionDuration: BNXDurations.normal,
-          reverseTransitionDuration: BNXDurations.fast,
-          pageBuilder: (ctx, a1, a2) => child,
-          transitionsBuilder: (context, animation, secondaryAnim, child) {
-            if (MediaQuery.of(context).disableAnimations) return child;
-            final slide = Tween<Offset>(begin: const Offset(0.06, 0), end: Offset.zero)
-                .animate(CurvedAnimation(parent: animation, curve: BNXCurves.enter));
-            final fade = CurvedAnimation(parent: animation, curve: BNXCurves.enter);
-            return FadeTransition(opacity: fade, child: SlideTransition(position: slide, child: child));
-          },
-        );
+    : super(
+        transitionDuration: BNXDurations.normal,
+        reverseTransitionDuration: BNXDurations.fast,
+        pageBuilder: (ctx, a1, a2) => child,
+        transitionsBuilder: (context, animation, secondaryAnim, child) {
+          if (MediaQuery.of(context).disableAnimations) return child;
+          final slide = Tween<Offset>(
+            begin: const Offset(0.06, 0),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: animation, curve: BNXCurves.enter));
+          final fade = CurvedAnimation(
+            parent: animation,
+            curve: BNXCurves.enter,
+          );
+          return FadeTransition(
+            opacity: fade,
+            child: SlideTransition(position: slide, child: child),
+          );
+        },
+      );
 }
 
 // ---------------------------------------------------------------------------
 // SECTION SWITCHER
 // ---------------------------------------------------------------------------
 
-/// Fades the last painted viewport over the newly selected mobile section.
-/// The destination lays out and accepts input immediately.
+/// Slides the last painted viewport out while sliding the newly selected
+/// mobile section in. The destination lays out immediately.
 class BNXMobileSectionTransition extends StatefulWidget {
   const BNXMobileSectionTransition({
     super.key,
@@ -94,12 +114,17 @@ class _BNXMobileSectionTransitionState extends State<BNXMobileSectionTransition>
     with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(
     vsync: this,
-    duration: BNXDurations.normal,
+    duration: BNXDurations.medium,
     value: 1,
-  )..addStatusListener(_onFadeStatusChanged);
-  late final _opacity = _controller
-      .drive(CurveTween(curve: BNXCurves.standard))
-      .drive(Tween<double>(begin: 1, end: 0));
+  )..addStatusListener(_onSlideStatusChanged);
+  late final _progress = CurvedAnimation(
+    parent: _controller,
+    curve: BNXCurves.smooth,
+  );
+  final _incomingSlide = Tween<Offset>(begin: Offset.zero, end: Offset.zero);
+  final _outgoingSlide = Tween<Offset>(begin: Offset.zero, end: Offset.zero);
+  late final _incomingPosition = _progress.drive(_incomingSlide);
+  late final _outgoingPosition = _progress.drive(_outgoingSlide);
   ui.Image? _outgoingFrame;
   Size? _outgoingSize;
 
@@ -110,48 +135,65 @@ class _BNXMobileSectionTransitionState extends State<BNXMobileSectionTransition>
     // stop for changes to the screen size, pixel density or motion preference.
     MediaQuery.sizeOf(context);
     MediaQuery.devicePixelRatioOf(context);
-    MediaQuery.disableAnimationsOf(context);
-    _clearFrame();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _clearFrame();
+      _controller.value = 1;
+    } else {
+      _clearFrame();
+    }
   }
 
   @override
   void didUpdateWidget(covariant BNXMobileSectionTransition oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.sectionIndex == widget.sectionIndex) return;
-    if (oldWidget.sectionIndex == null ||
-        widget.sectionIndex == null ||
+    final previous = oldWidget.sectionIndex;
+    final current = widget.sectionIndex;
+    if (previous == current) return;
+    if (previous == null ||
+        current == null ||
         MediaQuery.disableAnimationsOf(context)) {
       _clearFrame();
+      _controller.value = 1;
       return;
     }
 
-    // The boundary still contains the previous paint, including any fade in
-    // progress. A second tap therefore fades from what is already on screen.
+    final direction = current > previous ? 1.0 : -1.0;
+
+    // The boundary still contains the previous paint, including any slide in
+    // progress. A second tap therefore slides from what is already on screen.
     final viewport = context.findRenderObject()! as _RenderSectionViewport;
     final captured = viewport.capture(MediaQuery.devicePixelRatioOf(context));
     _clearFrame();
-    if (captured == null) return;
-    _outgoingFrame = captured;
-    _outgoingSize = viewport.size;
+    _incomingSlide.begin = Offset(direction, 0);
+    _incomingSlide.end = Offset.zero;
+    if (captured != null) {
+      _outgoingFrame = captured;
+      _outgoingSize = viewport.size;
+      _outgoingSlide.begin = Offset.zero;
+      _outgoingSlide.end = Offset(-direction, 0);
+    }
     _controller.forward(from: 0);
   }
 
   void _clearFrame() {
-    if (_outgoingFrame == null) return;
     _controller.stop();
     _outgoingFrame?.dispose();
     _outgoingFrame = null;
     _outgoingSize = null;
+    _incomingSlide.begin = Offset.zero;
+    _outgoingSlide.end = Offset.zero;
   }
 
-  void _onFadeStatusChanged(AnimationStatus status) {
-    if (status == AnimationStatus.completed && _outgoingFrame != null) {
+  void _onSlideStatusChanged(AnimationStatus status) {
+    if (status == AnimationStatus.completed &&
+        (_outgoingFrame != null || _incomingSlide.begin != Offset.zero)) {
       setState(_clearFrame);
     }
   }
 
   @override
   void dispose() {
+    _progress.dispose();
     _outgoingFrame?.dispose();
     _controller.dispose();
     super.dispose();
@@ -161,22 +203,36 @@ class _BNXMobileSectionTransitionState extends State<BNXMobileSectionTransition>
   Widget build(BuildContext context) {
     final frame = _outgoingFrame;
     final size = _outgoingSize;
+    final textDirection = Directionality.of(context);
     return _SectionViewport(
-      child: Stack(
-        fit: StackFit.passthrough,
-        children: [
-          RepaintBoundary(child: widget.child),
-          if (frame != null && size != null)
-            Positioned(
-              top: 0,
-              left: 0,
-              width: size.width,
-              height: size.height,
-              child: IgnorePointer(
-                child: RawImage(image: frame, opacity: _opacity),
-              ),
+      child: ClipRect(
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            SlideTransition(
+              position: _incomingPosition,
+              textDirection: textDirection,
+              child: RepaintBoundary(child: widget.child),
             ),
-        ],
+            if (frame != null && size != null)
+              Positioned(
+                top: 0,
+                left: 0,
+                width: size.width,
+                height: size.height,
+                child: IgnorePointer(
+                  child: SlideTransition(
+                    position: _outgoingPosition,
+                    textDirection: textDirection,
+                    child: RawImage(
+                      image: frame,
+                      opacity: const AlwaysStoppedAnimation(1.0),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -259,22 +315,22 @@ class _BNXSectionTransitionState extends State<BNXSectionTransition>
       Theme.of(context).platform,
     )) {
       (true, TargetPlatform.iOS) => (
-        Offset(0.12 * direction, 0),
+        Offset(1.0 * direction, 0),
         1.0,
-        BNXDurations.mobileWebSection,
+        BNXDurations.medium,
         BNXCurves.smooth,
       ),
       (true, TargetPlatform.android) => (
-        Offset(0.07 * direction, 0),
-        0.9,
-        BNXDurations.mobileWebSection,
+        Offset(1.0 * direction, 0),
+        0.95,
+        BNXDurations.medium,
         BNXCurves.smooth,
       ),
       _ => (
-        const Offset(0, 0.015),
-        0.76,
-        BNXDurations.normal,
-        BNXCurves.standard,
+        Offset(0.25 * direction, 0),
+        0.35,
+        BNXDurations.medium,
+        BNXCurves.smooth,
       ),
     };
     _slide.begin = offset;
@@ -292,19 +348,25 @@ class _BNXSectionTransitionState extends State<BNXSectionTransition>
   }
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: _opacity,
-    child: SlideTransition(
-      position: _position,
-      textDirection: Directionality.of(context),
-      child: widget.child,
+  Widget build(BuildContext context) => ClipRect(
+    child: FadeTransition(
+      opacity: _opacity,
+      child: SlideTransition(
+        position: _position,
+        textDirection: Directionality.of(context),
+        child: widget.child,
+      ),
     ),
   );
 }
 
 /// Fade + slight Y slide for folder/tab switching.
 class BNXSectionSwitcher extends StatelessWidget {
-  const BNXSectionSwitcher({super.key, required this.child, this.duration = BNXDurations.normal});
+  const BNXSectionSwitcher({
+    super.key,
+    required this.child,
+    this.duration = BNXDurations.normal,
+  });
   final Widget child;
   final Duration duration;
 
@@ -316,8 +378,10 @@ class BNXSectionSwitcher extends StatelessWidget {
       switchInCurve: BNXCurves.enter,
       switchOutCurve: BNXCurves.exit,
       transitionBuilder: (child, animation) {
-        final slide = Tween<Offset>(begin: const Offset(0, 0.03), end: Offset.zero)
-            .animate(CurvedAnimation(parent: animation, curve: BNXCurves.enter));
+        final slide = Tween<Offset>(
+          begin: const Offset(0, 0.03),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: animation, curve: BNXCurves.enter));
         return FadeTransition(
           opacity: CurvedAnimation(parent: animation, curve: Curves.easeIn),
           child: SlideTransition(position: slide, child: child),
@@ -333,7 +397,13 @@ class BNXSectionSwitcher extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class ShimmerBox extends StatefulWidget {
-  const ShimmerBox({super.key, this.width, this.height = 14, this.borderRadius = 6, this.isDark = false});
+  const ShimmerBox({
+    super.key,
+    this.width,
+    this.height = 14,
+    this.borderRadius = 6,
+    this.isDark = false,
+  });
   final double? width;
   final double height;
   final double borderRadius;
@@ -343,27 +413,38 @@ class ShimmerBox extends StatefulWidget {
   State<ShimmerBox> createState() => _ShimmerBoxState();
 }
 
-class _ShimmerBoxState extends State<ShimmerBox> with SingleTickerProviderStateMixin {
+class _ShimmerBoxState extends State<ShimmerBox>
+    with SingleTickerProviderStateMixin {
   late AnimationController _ctrl;
   late Animation<double> _anim;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..repeat();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    )..repeat();
     _anim = CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut);
   }
 
   @override
-  void dispose() { _ctrl.dispose(); super.dispose(); }
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _anim,
       builder: (ctx, child) {
-        final base = widget.isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
-        final highlight = widget.isDark ? const Color(0xFF334155) : Colors.white;
+        final base = widget.isDark
+            ? const Color(0xFF1E293B)
+            : const Color(0xFFF1F5F9);
+        final highlight = widget.isDark
+            ? const Color(0xFF334155)
+            : Colors.white;
         return Container(
           width: widget.width,
           height: widget.height,
@@ -390,22 +471,31 @@ class EmailSkeletonTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        ShimmerBox(width: 36, height: 36, borderRadius: 18, isDark: isDark),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              ShimmerBox(width: 110, height: 11, isDark: isDark),
-              ShimmerBox(width: 42, height: 10, isDark: isDark),
-            ]),
-            const SizedBox(height: 6),
-            ShimmerBox(width: double.infinity, height: 11, isDark: isDark),
-            const SizedBox(height: 5),
-            ShimmerBox(width: 180, height: 10, isDark: isDark),
-          ]),
-        ),
-      ]),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ShimmerBox(width: 36, height: 36, borderRadius: 18, isDark: isDark),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    ShimmerBox(width: 110, height: 11, isDark: isDark),
+                    ShimmerBox(width: 42, height: 10, isDark: isDark),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                ShimmerBox(width: double.infinity, height: 11, isDark: isDark),
+                const SizedBox(height: 5),
+                ShimmerBox(width: 180, height: 10, isDark: isDark),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -416,9 +506,12 @@ class EmailSkeletonTile extends StatelessWidget {
 
 class PressScaleEffect extends StatefulWidget {
   const PressScaleEffect({
-    super.key, required this.child,
-    this.scaleFactor = 0.96, this.duration = BNXDurations.micro,
-    this.onTap, this.onLongPress,
+    super.key,
+    required this.child,
+    this.scaleFactor = 0.96,
+    this.duration = BNXDurations.micro,
+    this.onTap,
+    this.onLongPress,
   });
   final Widget child;
   final double scaleFactor;
@@ -430,25 +523,39 @@ class PressScaleEffect extends StatefulWidget {
   State<PressScaleEffect> createState() => _PressScaleEffectState();
 }
 
-class _PressScaleEffectState extends State<PressScaleEffect> with SingleTickerProviderStateMixin {
+class _PressScaleEffectState extends State<PressScaleEffect>
+    with SingleTickerProviderStateMixin {
   late AnimationController _ctrl;
   late Animation<double> _scale;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: widget.duration, value: 1.0);
-    _scale = Tween<double>(begin: 1.0, end: widget.scaleFactor)
-        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: widget.duration,
+      value: 1.0,
+    );
+    _scale = Tween<double>(
+      begin: 1.0,
+      end: widget.scaleFactor,
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
   }
 
   @override
-  void dispose() { _ctrl.dispose(); super.dispose(); }
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.of(context).disableAnimations) {
-      return GestureDetector(onTap: widget.onTap, onLongPress: widget.onLongPress, child: widget.child);
+      return GestureDetector(
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        child: widget.child,
+      );
     }
     return GestureDetector(
       onTapDown: (_) => _ctrl.forward(),
@@ -466,7 +573,13 @@ class _PressScaleEffectState extends State<PressScaleEffect> with SingleTickerPr
 // ---------------------------------------------------------------------------
 
 class FadeInWidget extends StatefulWidget {
-  const FadeInWidget({super.key, required this.child, this.duration = BNXDurations.medium, this.delay = Duration.zero, this.slideOffset = 8.0});
+  const FadeInWidget({
+    super.key,
+    required this.child,
+    this.duration = BNXDurations.medium,
+    this.delay = Duration.zero,
+    this.slideOffset = 8.0,
+  });
   final Widget child;
   final Duration duration;
   final Duration delay;
@@ -476,7 +589,8 @@ class FadeInWidget extends StatefulWidget {
   State<FadeInWidget> createState() => _FadeInWidgetState();
 }
 
-class _FadeInWidgetState extends State<FadeInWidget> with SingleTickerProviderStateMixin {
+class _FadeInWidgetState extends State<FadeInWidget>
+    with SingleTickerProviderStateMixin {
   late AnimationController _ctrl;
   late Animation<double> _fade;
   late Animation<Offset> _slide;
@@ -486,22 +600,32 @@ class _FadeInWidgetState extends State<FadeInWidget> with SingleTickerProviderSt
     super.initState();
     _ctrl = AnimationController(vsync: this, duration: widget.duration);
     _fade = CurvedAnimation(parent: _ctrl, curve: BNXCurves.enter);
-    _slide = Tween<Offset>(begin: Offset(0, widget.slideOffset / 300), end: Offset.zero)
-        .animate(CurvedAnimation(parent: _ctrl, curve: BNXCurves.enter));
+    _slide = Tween<Offset>(
+      begin: Offset(0, widget.slideOffset / 300),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _ctrl, curve: BNXCurves.enter));
     if (widget.delay == Duration.zero) {
       _ctrl.forward();
     } else {
-      Future.delayed(widget.delay, () { if (mounted) _ctrl.forward(); });
+      Future.delayed(widget.delay, () {
+        if (mounted) _ctrl.forward();
+      });
     }
   }
 
   @override
-  void dispose() { _ctrl.dispose(); super.dispose(); }
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.of(context).disableAnimations) return widget.child;
-    return FadeTransition(opacity: _fade, child: SlideTransition(position: _slide, child: widget.child));
+    return FadeTransition(
+      opacity: _fade,
+      child: SlideTransition(position: _slide, child: widget.child),
+    );
   }
 }
 
@@ -511,8 +635,13 @@ class _FadeInWidgetState extends State<FadeInWidget> with SingleTickerProviderSt
 
 class RotatingIcon extends StatelessWidget {
   const RotatingIcon({
-    super.key, required this.isExpanded, required this.icon,
-    this.size, this.color, this.beginTurns = 0.0, this.endTurns = 0.25,
+    super.key,
+    required this.isExpanded,
+    required this.icon,
+    this.size,
+    this.color,
+    this.beginTurns = 0.0,
+    this.endTurns = 0.25,
     this.duration = BNXDurations.fast,
   });
   final bool isExpanded;
@@ -539,7 +668,11 @@ class RotatingIcon extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class AnimatedStarIcon extends StatefulWidget {
-  const AnimatedStarIcon({super.key, required this.isStarred, this.size = 20.0});
+  const AnimatedStarIcon({
+    super.key,
+    required this.isStarred,
+    this.size = 20.0,
+  });
   final bool isStarred;
   final double size;
 
@@ -547,7 +680,8 @@ class AnimatedStarIcon extends StatefulWidget {
   State<AnimatedStarIcon> createState() => _AnimatedStarIconState();
 }
 
-class _AnimatedStarIconState extends State<AnimatedStarIcon> with SingleTickerProviderStateMixin {
+class _AnimatedStarIconState extends State<AnimatedStarIcon>
+    with SingleTickerProviderStateMixin {
   late AnimationController _ctrl;
   late Animation<double> _scale;
   bool _prev = false;
@@ -556,7 +690,10 @@ class _AnimatedStarIconState extends State<AnimatedStarIcon> with SingleTickerPr
   void initState() {
     super.initState();
     _prev = widget.isStarred;
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 280));
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+    );
     _scale = TweenSequence<double>([
       TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.35), weight: 40),
       TweenSequenceItem(tween: Tween(begin: 1.35, end: 0.88), weight: 30),
@@ -567,11 +704,17 @@ class _AnimatedStarIconState extends State<AnimatedStarIcon> with SingleTickerPr
   @override
   void didUpdateWidget(AnimatedStarIcon old) {
     super.didUpdateWidget(old);
-    if (widget.isStarred != _prev) { _prev = widget.isStarred; _ctrl.forward(from: 0); }
+    if (widget.isStarred != _prev) {
+      _prev = widget.isStarred;
+      _ctrl.forward(from: 0);
+    }
   }
 
   @override
-  void dispose() { _ctrl.dispose(); super.dispose(); }
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -579,7 +722,8 @@ class _AnimatedStarIconState extends State<AnimatedStarIcon> with SingleTickerPr
       scale: _scale,
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 200),
-        transitionBuilder: (child, anim) => FadeTransition(opacity: anim, child: child),
+        transitionBuilder: (child, anim) =>
+            FadeTransition(opacity: anim, child: child),
         child: Icon(
           widget.isStarred ? Icons.star_rounded : Icons.star_border_rounded,
           key: ValueKey(widget.isStarred),
