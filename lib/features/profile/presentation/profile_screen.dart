@@ -298,12 +298,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                         }
                                         return;
                                       }
-                                      await ref
+                                      // Trigger atomic switch (sets skeleton flag
+                                      // & clears Account A state synchronously)
+                                      // and immediately jump to Primary Inbox.
+                                      final switchFuture = ref
                                           .read(accountsProvider.notifier)
                                           .switchAccount(targetId, ref);
-
                                       if (context.mounted) {
                                         context.go('/home');
+                                      }
+                                      await switchFuture;
+
+                                      if (context.mounted) {
                                         ScaffoldMessenger.of(
                                           context,
                                         ).showSnackBar(

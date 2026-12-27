@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,7 @@ import '../models/user_model.dart';
 import 'package:go_router/go_router.dart';
 import 'repositories/user_repository.dart';
 import 'repositories/auth_repository.dart';
+import 'repositories/settings_repository.dart';
 import '../features/auth/presentation/notifiers/auth_notifier.dart';
 import '../core/network/api_client.dart';
 import '../core/network/token_service.dart';
@@ -152,24 +154,49 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
 
   Future<void> switchAccount(String id, [WidgetRef? ref]) async {
     final cleanId = id.trim().toLowerCase();
-    print('[ACCOUNT SWITCH FAST] Switching active account to: $cleanId');
+    final current = activeAccount;
+    final currentEmail = current.email.trim().toLowerCase();
+    final currentId = current.id.trim().toLowerCase();
+    // Safe no-op if the user taps the already-active account.
+    if (current.id != 'loading' &&
+        (cleanId == currentEmail || cleanId == currentId)) {
+      return;
+    }
 
-    _accountRevision++;
+    print('[ACCOUNT SWITCH] Switching active account to: $cleanId');
+    final int gen = ++_accountRevision;
     _inFlightLoad = null;
 
-    // 1. Instantly update tokens locally
+    // Step 1 & 2: Immediately activate skeleton reload flag, clear UI selection/
+    // search/compose state, and cancel Account A's in-flight mail requests so
+    // Account A's emails never flash for even a single frame.
+    if (ref != null) {
+      ref.read(appUiProvider.notifier).resetForAccountSwitch();
+      ref.read(emailProvider.notifier).beginAccountSwitch(cleanId);
+    }
+
+    // Clear short-lived cross-caller TTL caches so Account A's cached profile/
+    // settings are never returned for Account B.
+    UserRepository.invalidateProfileCache();
+    SettingsRepository.invalidateSettingsCache();
+
+    // Step 3: Atomically swap active account & auth token pointer.
     await TokenService.switchActiveAccountSession(cleanId);
+    if (!mounted || gen != _accountRevision) return;
 
     final cached = await TokenService.getUserSettings(cleanId);
+    if (!mounted || gen != _accountRevision) return;
+
     final phone = (cached?['phoneNumber'] ?? cached?['phone'])?.toString();
     final recEmail = cached?['recoveryEmail']?.toString();
     DateTime? dob;
     if (cached?['dob'] != null || cached?['birthday'] != null) {
-      dob = DateTime.tryParse((cached!['dob'] ?? cached['birthday']).toString());
+      dob = DateTime.tryParse(
+        (cached!['dob'] ?? cached['birthday']).toString(),
+      );
     }
     final name = (cached?['fullName'] ?? cached?['name'])?.toString();
 
-    // 2. Update account list state immediately so activeAccount is up to date
     state = state.map((acc) {
       final accEmail = acc.email.trim().toLowerCase();
       final accId = acc.id.trim().toLowerCase();
@@ -188,23 +215,70 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
       return acc.copyWith(isActive: isTarget);
     }).toList();
 
-    // 3. Clear state caches and reset navigation folder to 'Inbox' (Mail Section)
-    if (ref != null) {
-      ref.read(emailProvider.notifier).switchAccountContext(cleanId);
-      ref.read(colabListProvider.notifier).switchAccountContext(cleanId);
-      ref.read(colabInvitationsProvider.notifier).switchAccountContext(cleanId);
-      ref.read(casboxMessagesProvider.notifier).switchAccountContext(cleanId);
-      ref.read(customLabelsProvider.notifier).switchAccountContext(cleanId);
-      ref.read(storageQuotaProvider.notifier).onAccountSwitched();
-      ref.invalidate(settingsProvider);
-      ref.read(settingsProvider.notifier).loadAllSettings(force: true);
+    // Step 5A (Critical — unlocks the skeleton): Fetch Primary Inbox (limit=30)
+    // and User Profile for Account B first, keeping Account B active on error.
+    try {
+      if (ref != null) {
+        final profileFuture = UserRepository.getProfile(
+          email: cleanId,
+        ).catchError((_) => null);
+        await ref
+            .read(emailProvider.notifier)
+            .loadPrimaryInboxForSwitch(cleanId);
+        if (!mounted || gen != _accountRevision) return;
 
-      // Reset active folder to 'Inbox' so app lands on Mail section
-      ref.read(appUiProvider.notifier).selectFolder('Inbox');
-      ref.read(appUiProvider.notifier).loadUserSettings(cleanId);
+        final profile = await profileFuture;
+        if (!mounted || gen != _accountRevision) return;
+        if (profile != null && profile.email.isNotEmpty) {
+          state = state.map((acc) {
+            final accEmail = acc.email.trim().toLowerCase();
+            final accId = acc.id.trim().toLowerCase();
+            if (accEmail == cleanId || accId == cleanId) {
+              return acc.copyWith(
+                name: profile.name.isNotEmpty ? profile.name : acc.name,
+                avatarUrl:
+                    (profile.avatarUrl != null && profile.avatarUrl!.isNotEmpty)
+                    ? profile.avatarUrl
+                    : acc.avatarUrl,
+                phone: profile.phone ?? acc.phone,
+                recoveryEmail: profile.recoveryEmail ?? acc.recoveryEmail,
+              );
+            }
+            return acc;
+          }).toList();
+        }
+      }
+    } finally {
+      if (ref != null && gen == _accountRevision) {
+        ref.read(appUiProvider.notifier).setSwitchingAccount(false);
+      }
     }
 
-    // 4. Non-blocking background call to update primary mailbox on backend
+    if (!mounted || gen != _accountRevision) return;
+
+    // Step 5B (Non-blocking background): Hydrate secondary modules only after
+    // Primary Inbox is already rendered so switching never causes a storm.
+    if (ref != null) {
+      unawaited(
+        Future.microtask(() async {
+          if (!mounted || gen != _accountRevision) return;
+          ref.read(colabListProvider.notifier).switchAccountContext(cleanId);
+          ref
+              .read(colabInvitationsProvider.notifier)
+              .switchAccountContext(cleanId);
+          ref
+              .read(casboxMessagesProvider.notifier)
+              .switchAccountContext(cleanId);
+          ref.read(customLabelsProvider.notifier).switchAccountContext(cleanId);
+          ref.read(storageQuotaProvider.notifier).onAccountSwitched();
+          ref.invalidate(settingsProvider);
+          ref.read(settingsProvider.notifier).loadAllSettings(force: true);
+          ref.read(appUiProvider.notifier).loadUserSettings(cleanId);
+        }),
+      );
+    }
+
+    // Update primary mailbox preference on backend without blocking UI.
     UserRepository.setPrimaryMailbox(id).catchError((_) {});
   }
 

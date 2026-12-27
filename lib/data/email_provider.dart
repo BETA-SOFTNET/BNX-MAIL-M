@@ -96,6 +96,100 @@ class EmailNotifier extends StateNotifier<EmailState> {
     unawaited(LocalCacheService.instance.clear());
   }
 
+  /// Immediately cancels Account A's in-flight requests and clears in-memory
+  /// email state so the UI stays in a clean skeleton shimmer with zero flash of
+  /// stale emails during an account switch.
+  void beginAccountSwitch(String accountId) {
+    final cleanId = accountId.trim().toLowerCase();
+    _accountRevision++;
+    _pollingTimer?.cancel();
+    MailRepository.serverFolderCounts.clear();
+    _folderCancelToken?.cancel('Account switched');
+    _folderCancelToken = CancelToken();
+    _inFlightInitialLoad = null;
+    _isSyncing = false;
+    _pendingFolderMutation = false;
+    _readGraceKeys.clear();
+    _knownStaleUids.clear();
+    if (_currentAccountId.isNotEmpty && _currentAccountId != 'default') {
+      _accountCaches[_currentAccountId] = state;
+    }
+    _currentAccountId = cleanId;
+    state = const EmailState(isLoading: true);
+  }
+
+  /// Step 5A of atomic account switching: fetches only Primary Inbox
+  /// (`limit=30`) first to unlock the skeleton quickly, then kicks off
+  /// secondary folder hydration and polling in the background.
+  Future<void> loadPrimaryInboxForSwitch(String accountId) async {
+    final revision = _accountRevision;
+    final cleanId = accountId.trim().toLowerCase();
+    if (_currentAccountId != cleanId) {
+      beginAccountSwitch(cleanId);
+    }
+    final cancelToken = _folderCancelToken ??= CancelToken();
+    try {
+      final fastInboxList = await MailRepository.fetchFolder(
+        'Inbox',
+        limit: 30,
+        expandPagination: false,
+        cancelToken: cancelToken,
+      );
+      if (!mounted || revision != _accountRevision) return;
+
+      await _mergeInbox(fastInboxList, revision: revision);
+      if (!mounted || revision != _accountRevision) return;
+
+      state = state.copyWith(isLoading: false, error: null);
+      _startPolling();
+
+      // Step 5B background wave hydration (small batches of 2).
+      const remainingFolders = [
+        'Unread',
+        'Important',
+        'Sent',
+        'Draft',
+        'Starred',
+        'Archive',
+        'Spam',
+        'Trash',
+        'Snoozed',
+        'Scheduled',
+      ];
+      unawaited(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        if (!mounted || revision != _accountRevision) return;
+        for (int i = 0; i < remainingFolders.length; i += 2) {
+          if (!mounted || revision != _accountRevision) return;
+          final end = (i + 2 <= remainingFolders.length)
+              ? i + 2
+              : remainingFolders.length;
+          await Future.wait(
+            remainingFolders.sublist(i, end).map((folderName) async {
+              if (!mounted || revision != _accountRevision) return;
+              try {
+                final list = await MailRepository.fetchFolder(
+                  folderName,
+                  limit: 50,
+                  expandPagination: false,
+                );
+                if (!mounted || revision != _accountRevision) return;
+                if (list.isNotEmpty) {
+                  _mergeFolderResults(folderName, list);
+                }
+              } catch (_) {}
+            }),
+          );
+          if (!mounted || revision != _accountRevision) return;
+          await Future<void>.delayed(const Duration(milliseconds: 120));
+        }
+      }());
+    } catch (e) {
+      if (!mounted || revision != _accountRevision) return;
+      state = state.copyWith(isLoading: false, error: _friendlyError(e));
+    }
+  }
+
   Future<void> switchAccountContext(String accountId) async {
     final cleanId = accountId.trim().toLowerCase();
     _accountRevision++;

@@ -785,13 +785,16 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           Expanded(
             child: isDesktopOS
                 ? () {
+                    final isSwitching = ref.watch(
+                      appUiProvider.select((s) => s.isSwitchingAccount),
+                    );
                     final isFolderLoading =
                         (effectiveFolder == 'All Inboxes' ||
                             effectiveFolder == 'All inboxes')
                         ? ref.watch(allInboxesProvider).isLoading
                         : ref.watch(emailProvider).isLoading;
 
-                    if (filtered.isEmpty && isFolderLoading) {
+                    if (isSwitching || (filtered.isEmpty && isFolderLoading)) {
                       return _buildLoadingState(isDark);
                     }
                     if (filtered.isEmpty) {
@@ -858,13 +861,16 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                     );
                   }()
                 : () {
+                    final isSwitching = ref.watch(
+                      appUiProvider.select((s) => s.isSwitchingAccount),
+                    );
                     final isFolderLoading =
                         (effectiveFolder == 'All Inboxes' ||
                             effectiveFolder == 'All inboxes')
                         ? ref.watch(allInboxesProvider).isLoading
                         : ref.watch(emailProvider).isLoading;
 
-                    if (filtered.isEmpty && isFolderLoading) {
+                    if (isSwitching || (filtered.isEmpty && isFolderLoading)) {
                       return _buildLoadingState(isDark);
                     }
 

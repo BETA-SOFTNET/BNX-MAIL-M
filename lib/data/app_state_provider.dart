@@ -16,6 +16,7 @@ class AppUiState {
   final String? selectedEmailId;
   final Set<String> selectedEmailIds;
   final bool isSelectionMode;
+  final bool isSwitchingAccount;
   final String searchQuery;
   final bool isDarkMode;
   final bool isSidebarCollapsed;
@@ -54,6 +55,7 @@ class AppUiState {
     this.selectedEmailId,
     this.selectedEmailIds = const {},
     this.isSelectionMode = false,
+    this.isSwitchingAccount = false,
     required this.searchQuery,
     required this.isDarkMode,
     required this.isSidebarCollapsed,
@@ -83,6 +85,7 @@ class AppUiState {
     Object? selectedEmailId = _absent,
     Set<String>? selectedEmailIds,
     bool? isSelectionMode,
+    bool? isSwitchingAccount,
     String? searchQuery,
     bool? isDarkMode,
     bool? isSidebarCollapsed,
@@ -108,6 +111,7 @@ class AppUiState {
           : selectedEmailId as String?,
       selectedEmailIds: selectedEmailIds ?? this.selectedEmailIds,
       isSelectionMode: isSelectionMode ?? this.isSelectionMode,
+      isSwitchingAccount: isSwitchingAccount ?? this.isSwitchingAccount,
       searchQuery: searchQuery ?? this.searchQuery,
       isDarkMode: isDarkMode ?? this.isDarkMode,
       isSidebarCollapsed: isSidebarCollapsed ?? this.isSidebarCollapsed,
@@ -231,6 +235,32 @@ class AppUiNotifier extends StateNotifier<AppUiState> {
       selectedEmailId: null,
       selectedEmailIds: {},
       isSelectionMode: false,
+    );
+  }
+
+  void setSwitchingAccount(bool value) {
+    if (state.isSwitchingAccount == value) return;
+    state = state.copyWith(isSwitchingAccount: value);
+  }
+
+  /// Atomically resets UI navigation/selection/search state and activates the
+  /// account-switch skeleton guard before switching account tokens.
+  void resetForAccountSwitch() {
+    state = state.copyWith(
+      activeFolder: 'Inbox',
+      activeLabel: null,
+      selectedEmailId: null,
+      selectedEmailIds: {},
+      isSelectionMode: false,
+      searchQuery: '',
+      composeStatus: ComposeStatus.closed,
+      composeTo: '',
+      composeCc: '',
+      composeBcc: '',
+      composeSubject: '',
+      composeBody: '',
+      composeDraftId: '',
+      isSwitchingAccount: true,
     );
   }
 
