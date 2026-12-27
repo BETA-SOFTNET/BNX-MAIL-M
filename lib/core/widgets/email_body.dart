@@ -275,8 +275,9 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
     final allInboxes = ref.watch(allInboxesProvider).emails;
     final navigation = widget.navigation;
     final reference = navigation?.messages[navigation.index];
-    final targetFolder =
-        (navigation?.folder ?? uiState.activeFolder).trim().toLowerCase();
+    final targetFolder = (navigation?.folder ?? uiState.activeFolder)
+        .trim()
+        .toLowerCase();
     final fromAllInboxes = targetFolder == 'all inboxes';
     final combined = fromAllInboxes
         ? [...allInboxes, ...emails]
@@ -290,8 +291,7 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
         'spam' || 'bulk mail' => e.isSpam || e.memberOfFolders.contains('Spam'),
         'archive' => e.isArchive || e.memberOfFolders.contains('Archive'),
         'snoozed' => e.isSnoozed || e.memberOfFolders.contains('Snoozed'),
-        'scheduled' =>
-          e.isScheduled || e.memberOfFolders.contains('Scheduled'),
+        'scheduled' => e.isScheduled || e.memberOfFolders.contains('Scheduled'),
         'starred' => e.isStarred || e.memberOfFolders.contains('Starred'),
         'inbox' || 'primary' || 'unread' =>
           e.memberOfFolders.contains('Inbox') || (!e.isSent && !e.isDraft),
