@@ -5,9 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/account_model.dart';
 import '../models/user_model.dart';
 
-import 'package:go_router/go_router.dart';
+import '../core/router/router.dart';
 import 'repositories/user_repository.dart';
-import 'repositories/auth_repository.dart';
 import 'repositories/settings_repository.dart';
 import '../features/auth/presentation/notifiers/auth_notifier.dart';
 import '../core/network/api_client.dart';
@@ -163,73 +162,84 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
       return;
     }
 
-    print('[ACCOUNT SWITCH] Switching active account to: $cleanId');
     final int gen = ++_accountRevision;
     _inFlightLoad = null;
+    print('[SWITCH] start target=$cleanId gen=$gen');
+
+    // Capture all notifiers synchronously BEFORE any await / navigation so a
+    // disposed WidgetRef (e.g. ProfileScreen unmounted by context.go('/home'))
+    // can NEVER throw StateError and leave isSwitchingAccount stuck at true.
+    final appUi = ref?.read(appUiProvider.notifier);
+    final emailNotifier = ref?.read(emailProvider.notifier);
+    final colabList = ref?.read(colabListProvider.notifier);
+    final colabInvites = ref?.read(colabInvitationsProvider.notifier);
+    final casbox = ref?.read(casboxMessagesProvider.notifier);
+    final customLabels = ref?.read(customLabelsProvider.notifier);
+    final storageQuota = ref?.read(storageQuotaProvider.notifier);
+    final settingsNotifier = ref?.read(settingsProvider.notifier);
 
     // Step 1 & 2: Immediately activate skeleton reload flag, clear UI selection/
     // search/compose state, and cancel Account A's in-flight mail requests so
     // Account A's emails never flash for even a single frame.
-    if (ref != null) {
-      ref.read(appUiProvider.notifier).resetForAccountSwitch();
-      ref.read(emailProvider.notifier).beginAccountSwitch(cleanId);
-    }
+    appUi?.resetForAccountSwitch();
+    emailNotifier?.beginAccountSwitch(cleanId);
 
     // Clear short-lived cross-caller TTL caches so Account A's cached profile/
     // settings are never returned for Account B.
     UserRepository.invalidateProfileCache();
     SettingsRepository.invalidateSettingsCache();
 
-    // Step 3: Atomically swap active account & auth token pointer.
-    await TokenService.switchActiveAccountSession(cleanId);
-    if (!mounted || gen != _accountRevision) return;
+    try {
+      // Step 3: Atomically swap active account & auth token pointer.
+      await TokenService.switchActiveAccountSession(cleanId);
+      print('[SWITCH] token updated target=$cleanId gen=$gen');
+      if (!mounted || gen != _accountRevision) return;
 
-    final cached = await TokenService.getUserSettings(cleanId);
-    if (!mounted || gen != _accountRevision) return;
+      final cached = await TokenService.getUserSettings(cleanId);
+      if (!mounted || gen != _accountRevision) return;
 
-    final phone = (cached?['phoneNumber'] ?? cached?['phone'])?.toString();
-    final recEmail = cached?['recoveryEmail']?.toString();
-    DateTime? dob;
-    if (cached?['dob'] != null || cached?['birthday'] != null) {
-      dob = DateTime.tryParse(
-        (cached!['dob'] ?? cached['birthday']).toString(),
-      );
-    }
-    final name = (cached?['fullName'] ?? cached?['name'])?.toString();
-
-    state = state.map((acc) {
-      final accEmail = acc.email.trim().toLowerCase();
-      final accId = acc.id.trim().toLowerCase();
-      final isTarget = (accEmail == cleanId || accId == cleanId);
-      if (isTarget && cached != null) {
-        return acc.copyWith(
-          isActive: true,
-          phone: (phone != null && phone.isNotEmpty) ? phone : acc.phone,
-          recoveryEmail: (recEmail != null && recEmail.isNotEmpty)
-              ? recEmail
-              : acc.recoveryEmail,
-          dob: dob ?? acc.dob,
-          name: (name != null && name.isNotEmpty) ? name : acc.name,
+      final phone = (cached?['phoneNumber'] ?? cached?['phone'])?.toString();
+      final recEmail = cached?['recoveryEmail']?.toString();
+      DateTime? dob;
+      if (cached?['dob'] != null || cached?['birthday'] != null) {
+        dob = DateTime.tryParse(
+          (cached!['dob'] ?? cached['birthday']).toString(),
         );
       }
-      return acc.copyWith(isActive: isTarget);
-    }).toList();
+      final name = (cached?['fullName'] ?? cached?['name'])?.toString();
 
-    // Step 5A (Critical — unlocks the skeleton): Fetch Primary Inbox (limit=30)
-    // and User Profile for Account B first, keeping Account B active on error.
-    try {
-      if (ref != null) {
-        final profileFuture = UserRepository.getProfile(
-          email: cleanId,
-        ).catchError((_) => null);
-        await ref
-            .read(emailProvider.notifier)
-            .loadPrimaryInboxForSwitch(cleanId);
+      state = state.map((acc) {
+        final accEmail = acc.email.trim().toLowerCase();
+        final accId = acc.id.trim().toLowerCase();
+        final isTarget = (accEmail == cleanId || accId == cleanId);
+        if (isTarget && cached != null) {
+          return acc.copyWith(
+            isActive: true,
+            phone: (phone != null && phone.isNotEmpty) ? phone : acc.phone,
+            recoveryEmail: (recEmail != null && recEmail.isNotEmpty)
+                ? recEmail
+                : acc.recoveryEmail,
+            dob: dob ?? acc.dob,
+            name: (name != null && name.isNotEmpty) ? name : acc.name,
+          );
+        }
+        return acc.copyWith(isActive: isTarget);
+      }).toList();
+
+      // Step 5A (Critical — unlocks the skeleton): Fetch Primary Inbox (limit=30)
+      // and User Profile for Account B first, keeping Account B active on error.
+      if (emailNotifier != null) {
+        final profileFuture = UserRepository.getProfile(email: cleanId)
+            .timeout(const Duration(seconds: 8))
+            .catchError((_) => null);
+        await emailNotifier.loadPrimaryInboxForSwitch(cleanId);
+        print('[SWITCH] inbox fetch done target=$cleanId gen=$gen');
         if (!mounted || gen != _accountRevision) return;
 
         final profile = await profileFuture;
         if (!mounted || gen != _accountRevision) return;
-        if (profile != null && profile.email.isNotEmpty) {
+        if (profile != null &&
+            profile.email.trim().toLowerCase() == cleanId) {
           state = state.map((acc) {
             final accEmail = acc.email.trim().toLowerCase();
             final accId = acc.id.trim().toLowerCase();
@@ -248,9 +258,12 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
           }).toList();
         }
       }
+    } catch (e) {
+      print('[SWITCH] error target=$cleanId gen=$gen: $e');
     } finally {
-      if (ref != null && gen == _accountRevision) {
-        ref.read(appUiProvider.notifier).setSwitchingAccount(false);
+      if (gen == _accountRevision) {
+        appUi?.setSwitchingAccount(false);
+        print('[SWITCH] loading cleared gen=$gen');
       }
     }
 
@@ -258,42 +271,52 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
 
     // Step 5B (Non-blocking background): Hydrate secondary modules only after
     // Primary Inbox is already rendered so switching never causes a storm.
-    if (ref != null) {
-      unawaited(
-        Future.microtask(() async {
-          if (!mounted || gen != _accountRevision) return;
-          ref.read(colabListProvider.notifier).switchAccountContext(cleanId);
-          ref
-              .read(colabInvitationsProvider.notifier)
-              .switchAccountContext(cleanId);
-          ref
-              .read(casboxMessagesProvider.notifier)
-              .switchAccountContext(cleanId);
-          ref.read(customLabelsProvider.notifier).switchAccountContext(cleanId);
-          ref.read(storageQuotaProvider.notifier).onAccountSwitched();
-          ref.invalidate(settingsProvider);
-          ref.read(settingsProvider.notifier).loadAllSettings(force: true);
-          ref.read(appUiProvider.notifier).loadUserSettings(cleanId);
-        }),
-      );
-    }
+    unawaited(
+      Future.microtask(() async {
+        if (!mounted || gen != _accountRevision) return;
+        colabList?.switchAccountContext(cleanId);
+        colabInvites?.switchAccountContext(cleanId);
+        casbox?.switchAccountContext(cleanId);
+        customLabels?.switchAccountContext(cleanId);
+        storageQuota?.onAccountSwitched();
+        settingsNotifier?.loadAllSettings(force: true);
+        appUi?.loadUserSettings(cleanId);
+      }),
+    );
 
     // Update primary mailbox preference on backend without blocking UI.
     UserRepository.setPrimaryMailbox(id).catchError((_) {});
   }
 
   /// Signs out of a single specific account.
-  /// If other accounts exist in the account list, automatically switches to the next account.
-  /// If no other account exists, clears state and navigates to the login screen.
+  /// If other saved accounts exist, immediately resets state with a skeleton
+  /// reload, navigates to Primary Inbox (`/home`), switches the active session
+  /// to the next valid account, and hydrates its data (Step A then Step B).
+  /// If no other account exists, clears state and navigates to `/login`.
   Future<void> signOutSingleAccount({
     required String targetEmail,
     required WidgetRef ref,
     required BuildContext context,
   }) async {
     final cleanTarget = targetEmail.trim().toLowerCase();
-    print('[ACCOUNT SIGN OUT] Signing out of single account: $cleanTarget');
+    final int gen = ++_accountRevision;
+    _inFlightLoad = null;
+    print('[SWITCH] signOutSingle start target=$cleanTarget gen=$gen');
 
-    // 1. Identify remaining accounts in state (excluding targetEmail)
+    // Capture all notifiers synchronously BEFORE any await / navigation so a
+    // disposed WidgetRef (e.g. ProfileScreen unmounted by goRouter.go('/home'))
+    // can NEVER throw StateError and leave isSwitchingAccount stuck at true.
+    final appUi = ref.read(appUiProvider.notifier);
+    final emailNotifier = ref.read(emailProvider.notifier);
+    final authNotifier = ref.read(authProvider.notifier);
+    final colabList = ref.read(colabListProvider.notifier);
+    final colabInvites = ref.read(colabInvitationsProvider.notifier);
+    final casbox = ref.read(casboxMessagesProvider.notifier);
+    final customLabels = ref.read(customLabelsProvider.notifier);
+    final storageQuota = ref.read(storageQuotaProvider.notifier);
+    final settingsNotifier = ref.read(settingsProvider.notifier);
+
+    // 1. Identify remaining saved accounts (excluding targetEmail)
     final remainingAccounts = state.where((acc) {
       final accEmail = acc.email.trim().toLowerCase();
       final accId = acc.id.trim().toLowerCase();
@@ -302,21 +325,151 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
           acc.id != 'loading';
     }).toList();
 
-    // 2. Perform backend/local logout for the target account
-    await AuthRepository.logoutSpecificAccount(cleanTarget);
+    // Also resolve whether a valid fallback account exists in the registry.
+    AccountModel? nextAccount;
+    for (final acc in remainingAccounts) {
+      final key = (acc.email.isNotEmpty ? acc.email : acc.id)
+          .trim()
+          .toLowerCase();
+      if (await TokenService.hasSavedSession(key)) {
+        nextAccount = acc;
+        break;
+      }
+    }
+    if (!mounted || gen != _accountRevision) return;
 
-    if (remainingAccounts.isNotEmpty) {
-      // 3A. Another account exists! Update state and switch to the next account automatically
-      final nextAccount = remainingAccounts.first;
-      print(
-        '[ACCOUNT SIGN OUT] Switching automatically to next account: ${nextAccount.email}',
+    // 2. Immediately lock UI into skeleton state (if switching) and cancel
+    //    Account A's in-flight mail requests so late responses cannot bleed.
+    final nextKey = nextAccount != null
+        ? (nextAccount.email.isNotEmpty ? nextAccount.email : nextAccount.id)
+              .trim()
+              .toLowerCase()
+        : null;
+    if (nextKey != null) {
+      appUi.resetForAccountSwitch();
+      emailNotifier.beginAccountSwitch(nextKey);
+      UserRepository.invalidateProfileCache();
+      SettingsRepository.invalidateSettingsCache();
+      print('[SWITCH] navigating to /home next=$nextKey gen=$gen');
+      goRouter.go('/home');
+    }
+
+    // 3. Best-effort backend logout with short timeout (never block local sign-out).
+    try {
+      final refreshToken = await TokenService.getRefreshToken();
+      await ApiClient.post(
+        '/api/auth/logout',
+        body: {
+          if (refreshToken != null && refreshToken.isNotEmpty)
+            'refreshToken': refreshToken,
+        },
+      ).timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // Offline, expired token, or server error — proceed with local sign-out.
+    }
+
+    // Remove ONLY the signed-out account's tokens/metadata from the registry.
+    await TokenService.removeAccountFromRegistry(cleanTarget);
+    if (nextKey == null) {
+      await TokenService.clearTokens();
+    }
+    if (!mounted || gen != _accountRevision) return;
+
+    if (nextAccount != null && nextKey != null) {
+      // 4A. Activate the fallback account atomically (do NOT call switchAccount
+      //     after mutating `state`, because switchAccount's no-op guard would
+      //     see `activeAccount == nextAccount` and return early!).
+      try {
+        await TokenService.switchActiveAccountSession(nextKey);
+        print('[SWITCH] token updated next=$nextKey gen=$gen');
+        if (!mounted || gen != _accountRevision) return;
+
+        final cached = await TokenService.getUserSettings(nextKey);
+        if (!mounted || gen != _accountRevision) return;
+
+        final phone = (cached?['phoneNumber'] ?? cached?['phone'])?.toString();
+        final recEmail = cached?['recoveryEmail']?.toString();
+        DateTime? dob;
+        if (cached?['dob'] != null || cached?['birthday'] != null) {
+          dob = DateTime.tryParse(
+            (cached!['dob'] ?? cached['birthday']).toString(),
+          );
+        }
+        final name = (cached?['fullName'] ?? cached?['name'])?.toString();
+
+        state = remainingAccounts.map((acc) {
+          final accEmail = acc.email.trim().toLowerCase();
+          final accId = acc.id.trim().toLowerCase();
+          final isTarget = (accEmail == nextKey || accId == nextKey);
+          if (isTarget && cached != null) {
+            return acc.copyWith(
+              isActive: true,
+              phone: (phone != null && phone.isNotEmpty) ? phone : acc.phone,
+              recoveryEmail: (recEmail != null && recEmail.isNotEmpty)
+                  ? recEmail
+                  : acc.recoveryEmail,
+              dob: dob ?? acc.dob,
+              name: (name != null && name.isNotEmpty) ? name : acc.name,
+            );
+          }
+          return acc.copyWith(isActive: isTarget);
+        }).toList();
+
+        // Step 5A (Critical — unlocks skeleton): fetch Primary Inbox + Profile.
+        final profileFuture = UserRepository.getProfile(email: nextKey)
+            .timeout(const Duration(seconds: 8))
+            .catchError((_) => null);
+        await emailNotifier.loadPrimaryInboxForSwitch(nextKey);
+        print('[SWITCH] inbox fetch done next=$nextKey gen=$gen');
+        if (!mounted || gen != _accountRevision) return;
+
+        final profile = await profileFuture;
+        if (!mounted || gen != _accountRevision) return;
+        if (profile != null &&
+            profile.email.trim().toLowerCase() == nextKey) {
+          state = state.map((acc) {
+            final accEmail = acc.email.trim().toLowerCase();
+            final accId = acc.id.trim().toLowerCase();
+            if (accEmail == nextKey || accId == nextKey) {
+              return acc.copyWith(
+                name: profile.name.isNotEmpty ? profile.name : acc.name,
+                avatarUrl:
+                    (profile.avatarUrl != null && profile.avatarUrl!.isNotEmpty)
+                    ? profile.avatarUrl
+                    : acc.avatarUrl,
+                phone: profile.phone ?? acc.phone,
+                recoveryEmail: profile.recoveryEmail ?? acc.recoveryEmail,
+              );
+            }
+            return acc;
+          }).toList();
+        }
+      } catch (e) {
+        print('[SWITCH] signOutSingle error next=$nextKey gen=$gen: $e');
+      } finally {
+        if (gen == _accountRevision) {
+          appUi.setSwitchingAccount(false);
+          print('[SWITCH] loading cleared gen=$gen');
+        }
+      }
+
+      if (!mounted || gen != _accountRevision) return;
+
+      // Step 5B (Non-blocking background hydration for secondary modules).
+      unawaited(
+        Future.microtask(() async {
+          if (!mounted || gen != _accountRevision) return;
+          colabList.switchAccountContext(nextKey);
+          colabInvites.switchAccountContext(nextKey);
+          casbox.switchAccountContext(nextKey);
+          customLabels.switchAccountContext(nextKey);
+          storageQuota.onAccountSwitched();
+          settingsNotifier.loadAllSettings(force: true);
+          appUi.loadUserSettings(nextKey);
+        }),
       );
 
-      // Remove target from account state list
-      state = remainingAccounts;
-
-      // Switch session tokens to next account
-      await switchAccount(nextAccount.id, ref);
+      UserRepository.setPrimaryMailbox(nextKey).catchError((_) {});
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -330,17 +483,15 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
         );
       }
     } else {
-      // 3B. No other accounts exist! Clear all providers and navigate to login screen
-      print(
-        '[ACCOUNT SIGN OUT] No remaining accounts. Redirecting to login screen.',
-      );
-      ref.read(emailProvider.notifier).clear();
-      ref.read(accountsProvider.notifier).clear();
-      ref.read(authProvider.notifier).logout();
+      // 4B. No other valid accounts remain: reset state and route to Login.
+      print('[SWITCH] no remaining accounts, navigating to /login');
+      appUi.setSwitchingAccount(false);
+      emailNotifier.clear();
+      clear();
+      authNotifier.logout();
+      goRouter.go('/login');
 
       if (context.mounted) {
-        // We are already past an await so this is safe — no addPostFrameCallback needed
-        context.go('/login');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Signed out of $cleanTarget'),

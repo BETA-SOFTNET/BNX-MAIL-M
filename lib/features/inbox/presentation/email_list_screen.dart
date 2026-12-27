@@ -632,6 +632,23 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     }
 
     void openEmailDetails(EmailModel email) {
+      // On mobile, the Sent/Unread/Draft sub-tabs live under effectiveFolder='Inbox'.
+      // Pass the actual sub-tab folder into EmailDetailNavigation so EmailBody
+      // resolves and fetches the exact message (never colliding with an Inbox
+      // message that shares the same numeric IMAP UID).
+      final String detailFolder;
+      if (!isDesktopOS &&
+          (effectiveFolder == 'Inbox' || effectiveFolder == 'Primary') &&
+          uiState.activeLabel == null) {
+        detailFolder = switch (currentTabIndex) {
+          1 => 'Unread',
+          2 => 'Sent',
+          3 => 'Draft',
+          _ => effectiveFolder,
+        };
+      } else {
+        detailFolder = effectiveFolder;
+      }
       final detailMessages = [
         for (final candidate in filtered)
           if (!candidate.isDraft &&
@@ -647,7 +664,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         extra: index < 0
             ? null
             : EmailDetailNavigation(
-                folder: effectiveFolder,
+                folder: detailFolder,
                 messages: detailMessages,
                 index: index,
               ).toExtra(),

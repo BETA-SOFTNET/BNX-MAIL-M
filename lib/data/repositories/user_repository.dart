@@ -18,8 +18,11 @@ class UserRepository {
   static void invalidateProfileCache([String? sessionEmail]) {
     if (sessionEmail == null) {
       _profileCache.clear();
+      _profileRequests.clear();
     } else {
-      _profileCache.remove(sessionEmail.trim().toLowerCase());
+      final clean = sessionEmail.trim().toLowerCase();
+      _profileCache.remove(clean);
+      _profileRequests.removeWhere((k, _) => k.$1 == clean);
     }
   }
 
@@ -77,13 +80,24 @@ class UserRepository {
       final data = await _getRemoteProfile(sessionEmail, tempToken);
       if (data.isEmpty) return null;
       final user = UserModel.fromJson(data);
+      final profileEmail = user.email.trim().toLowerCase();
       final cleanEmail = (email != null && email.isNotEmpty)
           ? email.trim().toLowerCase()
-          : user.email.trim().toLowerCase();
+          : profileEmail;
       final activeEmail = (await TokenService.getUserEmail() ?? '')
           .trim()
           .toLowerCase();
       if (sessionEmail != activeEmail && tempToken == null) return null;
+      // Strict cross-account isolation: if the returned profile belongs to a
+      // different account than requested (e.g. from a stale/interleaved token),
+      // drop it immediately so it can NEVER overwrite another account's row,
+      // name, settings, or avatar.
+      if (tempToken == null &&
+          cleanEmail.isNotEmpty &&
+          profileEmail.isNotEmpty &&
+          profileEmail != cleanEmail) {
+        return null;
+      }
       if (cleanEmail.isNotEmpty) {
         await TokenService.saveUserSettings(cleanEmail, data);
         if (data['businessOnboarded'] == true ||
@@ -103,7 +117,6 @@ class UserRepository {
           );
         }
       }
-      final profileEmail = user.email.trim().toLowerCase();
       final savedAvatar = await TokenService.getUserAvatar(profileEmail);
       final effectiveSavedAvatar =
           savedAvatar ??
@@ -129,9 +142,8 @@ class UserRepository {
         avatarToUse = null;
       }
 
-      await TokenService.saveUserAvatar(profileEmail, avatarToUse ?? '');
-      if (sessionEmail.isNotEmpty && sessionEmail != profileEmail) {
-        await TokenService.saveUserAvatar(sessionEmail, avatarToUse ?? '');
+      if (profileEmail.isNotEmpty) {
+        await TokenService.saveUserAvatar(profileEmail, avatarToUse ?? '');
       }
       return user.copyWith(avatarUrl: avatarToUse);
     } catch (_) {

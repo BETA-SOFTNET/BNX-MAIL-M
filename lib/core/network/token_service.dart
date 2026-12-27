@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -307,8 +308,31 @@ class TokenService {
     return [];
   }
 
-  /// Set selected account as active session
+  static Future<void>? _switchSessionLock;
+
+  /// Set selected account as active session. Serialized with a queue lock so
+  /// rapid back-and-forth account switches can never interleave secure-storage
+  /// writes out of order.
   static Future<void> switchActiveAccountSession(String email) async {
+    final prev = _switchSessionLock;
+    final completer = Completer<void>();
+    _switchSessionLock = completer.future;
+    if (prev != null) {
+      try {
+        await prev;
+      } catch (_) {}
+    }
+    try {
+      await _switchActiveAccountSessionImpl(email);
+    } finally {
+      completer.complete();
+      if (identical(_switchSessionLock, completer.future)) {
+        _switchSessionLock = null;
+      }
+    }
+  }
+
+  static Future<void> _switchActiveAccountSessionImpl(String email) async {
     final cleanEmail = email.trim().toLowerCase();
     if (cleanEmail.isEmpty) return;
 

@@ -5,9 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../auth/presentation/notifiers/auth_notifier.dart';
 
-import '../../../../core/router/router.dart';
 import '../../../../core/network/token_service.dart';
-import '../../../../data/repositories/user_repository.dart';
 import '../../../../data/email_provider.dart';
 import '../../../../data/account_provider.dart';
 import '../../../../data/colab_provider.dart';
@@ -79,10 +77,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       unawaited(casboxNotifier.fetchMessages());
       _loadSecondaryDataInBackground(email);
 
-      if (email.isNotEmpty) {
-        unawaited(_checkBusinessOnboardingInBackground(email));
-      }
-
       if (mounted) {
         context.go('/home');
       }
@@ -92,33 +86,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         context.go('/login');
       }
     }
-  }
-
-  Future<void> _checkBusinessOnboardingInBackground(String email) async {
-    final isLocallyOnboarded =
-        await TokenService.isBusinessOnboardingCompleted(email);
-    if (isLocallyOnboarded) return;
-    try {
-      final profile = await UserRepository.getProfile(email: email)
-          .timeout(const Duration(milliseconds: 1500));
-      final effectiveEmail = (profile?.email.isNotEmpty == true)
-          ? profile!.email.trim().toLowerCase()
-          : email.trim().toLowerCase();
-      final isBiz = (profile?.accountType?.toUpperCase() == 'BUSINESS');
-
-      if (isBiz) {
-        final alreadyOnboarded =
-            await UserRepository.isBusinessAccountOnboarded(effectiveEmail)
-                .timeout(const Duration(milliseconds: 800));
-
-        if (!alreadyOnboarded && await TokenService.hasToken()) {
-          goRouter.go(
-            '/signup/business-onboarding',
-            extra: {'email': effectiveEmail},
-          );
-        }
-      }
-    } catch (_) {}
   }
 
   void _loadSecondaryDataInBackground(String email) {

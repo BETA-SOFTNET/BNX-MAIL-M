@@ -110,24 +110,29 @@ class ApiClient {
 
   // ── Token refresh ───────────────────────────────────────────────────────
 
-  static Future<bool>? _inFlightRefresh;
+  static final Map<String, Future<bool>> _inFlightRefreshes = {};
 
   /// True only when the backend explicitly rejected our refresh token (401/403).
   static bool lastRefreshTokenRejected = false;
 
-  /// Silently refreshes the access token using `/api/auth/refresh`.
-  static Future<bool> refreshSessionSilently() {
-    final active = _inFlightRefresh;
+  /// Silently refreshes the access token using `/api/auth/refresh`, isolated
+  /// per account so rapid account switching can NEVER cross-contaminate tokens
+  /// between Account A and Account B.
+  static Future<bool> refreshSessionSilently() async {
+    final accountKey = (await TokenService.getUserEmail() ?? '')
+        .trim()
+        .toLowerCase();
+    final active = _inFlightRefreshes[accountKey];
     if (active != null) return active;
 
-    final future = _performSilentRefresh().whenComplete(() {
-      _inFlightRefresh = null;
+    final future = _performSilentRefresh(accountKey).whenComplete(() {
+      _inFlightRefreshes.remove(accountKey);
     });
-    _inFlightRefresh = future;
+    _inFlightRefreshes[accountKey] = future;
     return future;
   }
 
-  static Future<bool> _performSilentRefresh() async {
+  static Future<bool> _performSilentRefresh(String startEmail) async {
     lastRefreshTokenRejected = false;
     final refresh = await TokenService.getRefreshToken();
     if (refresh == null || refresh.isEmpty) return false;
@@ -146,19 +151,31 @@ class ApiClient {
         final newAccess = data['accessToken']?.toString() ?? '';
         final newRefresh = data['refreshToken']?.toString() ?? refresh;
         if (newAccess.isNotEmpty) {
-          await TokenService.saveTokens(
-            accessToken: newAccess,
-            refreshToken: newRefresh,
-          );
-          final email = await TokenService.getUserEmail();
-          if (email != null && email.trim().isNotEmpty) {
-            final name = await TokenService.getUserName() ?? '';
+          final currentEmail = (await TokenService.getUserEmail() ?? '')
+              .trim()
+              .toLowerCase();
+          // Always persist the refreshed tokens under the ORIGINAL account
+          // that initiated the refresh — never under a newly switched account.
+          if (startEmail.isNotEmpty) {
+            final savedName = currentEmail == startEmail
+                ? (await TokenService.getUserName() ?? '')
+                : '';
             await TokenService.saveAccountToRegistry(
-              email: email,
-              name: name,
+              email: startEmail,
+              name: savedName,
               accessToken: newAccess,
               refreshToken: newRefresh,
             );
+          }
+          // Only overwrite the active session tokens if the active account
+          // has NOT changed while the refresh request was in flight.
+          if (startEmail.isEmpty || currentEmail == startEmail) {
+            await TokenService.saveTokens(
+              accessToken: newAccess,
+              refreshToken: newRefresh,
+            );
+          } else {
+            return false;
           }
           return true;
         }
@@ -179,7 +196,7 @@ class ApiClient {
 
   static void resetRefreshState() {
     lastRefreshTokenRejected = false;
-    _inFlightRefresh = null;
+    _inFlightRefreshes.clear();
   }
 
   static Map<String, dynamic> _redactBody(Map<String, dynamic>? body) {

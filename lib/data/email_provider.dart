@@ -59,6 +59,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
   final Map<String, DateTime> _snoozeGraceKeys = {};
   final Map<String, DateTime> _unsnoozeGraceKeys = {};
   final Map<String, ({bool isRead, DateTime expiresAt})> _readGraceKeys = {};
+  final Map<String, ({bool isStarred, DateTime expiresAt})> _starGraceKeys = {};
   static final Set<String> _knownStaleUids = {};
   Future<void>? _inFlightInitialLoad;
   CancelToken? _folderCancelToken;
@@ -79,6 +80,13 @@ class EmailNotifier extends StateNotifier<EmailState> {
     return grace != null ? grace.isRead : serverIsRead;
   }
 
+  bool _effectiveIsStarred(EmailModel e, bool fallbackIsStarred) {
+    final now = DateTime.now();
+    _starGraceKeys.removeWhere((_, entry) => !entry.expiresAt.isAfter(now));
+    final grace = _starGraceKeys[e.canonicalKey] ?? _starGraceKeys[e.id];
+    return grace != null ? grace.isStarred : fallbackIsStarred;
+  }
+
   void clear() {
     _accountRevision++;
     _pollingTimer?.cancel();
@@ -88,6 +96,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     _isSyncing = false;
     _pendingFolderMutation = false;
     _readGraceKeys.clear();
+    _starGraceKeys.clear();
     _knownStaleUids.clear();
     _currentAccountId = 'default';
     state = const EmailState();
@@ -110,6 +119,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     _isSyncing = false;
     _pendingFolderMutation = false;
     _readGraceKeys.clear();
+    _starGraceKeys.clear();
     _knownStaleUids.clear();
     if (_currentAccountId.isNotEmpty && _currentAccountId != 'default') {
       _accountCaches[_currentAccountId] = state;
@@ -134,7 +144,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
         limit: 30,
         expandPagination: false,
         cancelToken: cancelToken,
-      );
+      ).timeout(const Duration(seconds: 12));
       if (!mounted || revision != _accountRevision) return;
 
       await _mergeInbox(fastInboxList, revision: revision);
@@ -200,6 +210,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     _isSyncing = false;
     _pendingFolderMutation = false;
     _readGraceKeys.clear();
+    _starGraceKeys.clear();
     _knownStaleUids.clear();
     if (_currentAccountId.isNotEmpty && _currentAccountId != 'default') {
       _accountCaches[_currentAccountId] = state;
@@ -415,10 +426,14 @@ class EmailNotifier extends StateNotifier<EmailState> {
           updatedFolders.remove('Inbox');
         }
 
-        final bool isNowStarred =
-            existing.isStarred || e.isStarred || folderName == 'Starred';
+        final bool isNowStarred = _effectiveIsStarred(
+          existing,
+          existing.isStarred || e.isStarred || folderName == 'Starred',
+        );
         if (isNowStarred) {
           updatedFolders.add('Starred');
+        } else {
+          updatedFolders.remove('Starred');
         }
 
         final bool isSnoozedNow =
@@ -545,7 +560,11 @@ class EmailNotifier extends StateNotifier<EmailState> {
           final bool dateChanged = effectiveDate != existing.date;
           final bool readChanged = effectiveRead != existing.isRead;
           final bool starredChanged =
-              (existing.isStarred || e.isStarred) != existing.isStarred;
+              _effectiveIsStarred(
+                existing,
+                existing.isStarred || e.isStarred,
+              ) !=
+              existing.isStarred;
 
           final bool inSnoozeGrace = _hasActiveGrace(_snoozeGraceKeys, existing);
           final bool inUnsnoozeGrace =
@@ -606,7 +625,10 @@ class EmailNotifier extends StateNotifier<EmailState> {
             }
             merged[key] = existing.copyWith(
               id: uidChanged ? e.id : existing.id,
-              isStarred: existing.isStarred || e.isStarred,
+              isStarred: _effectiveIsStarred(
+                existing,
+                existing.isStarred || e.isStarred,
+              ),
               isRead: effectiveRead,
               isSnoozed: isNowSnoozed,
               snoozeUntil: isNowSnoozed ? (existing.snoozeUntil ?? e.snoozeUntil) : null,
@@ -767,13 +789,20 @@ class EmailNotifier extends StateNotifier<EmailState> {
 
       if (folder == 'Starred') {
         // Authoritative Starred list: clear stale isStarred for emails not returned by server
+        // (respecting active optimistic star/unstar grace windows).
         final fetchedKeys = fetched.map((e) => e.canonicalKey).toSet();
         for (final entry in merged.entries) {
           if (!fetchedKeys.contains(entry.key)) {
             final e = entry.value;
-            if (e.isStarred || e.memberOfFolders.contains('Starred')) {
-              final newFolders = Set<String>.from(e.memberOfFolders)..remove('Starred');
-              merged[entry.key] = e.copyWith(isStarred: false, memberOfFolders: newFolders);
+            final desired = _effectiveIsStarred(e, false);
+            if (!desired &&
+                (e.isStarred || e.memberOfFolders.contains('Starred'))) {
+              final newFolders = Set<String>.from(e.memberOfFolders)
+                ..remove('Starred');
+              merged[entry.key] = e.copyWith(
+                isStarred: false,
+                memberOfFolders: newFolders,
+              );
             }
           }
         }
@@ -799,8 +828,10 @@ class EmailNotifier extends StateNotifier<EmailState> {
           final updatedFolders = existing.memberOfFolders.union(
             e.memberOfFolders.isEmpty ? {folder} : e.memberOfFolders,
           );
-          final bool isNowStarred =
-              folder == 'Starred' ? true : (existing.isStarred || e.isStarred);
+          final bool isNowStarred = _effectiveIsStarred(
+            existing,
+            folder == 'Starred' ? true : (existing.isStarred || e.isStarred),
+          );
           if (isNowStarred) {
             updatedFolders.add('Starred');
           } else {
@@ -878,13 +909,20 @@ class EmailNotifier extends StateNotifier<EmailState> {
 
       if (folder == 'Starred') {
         // Authoritative Starred list: clear stale isStarred for emails not returned by server
+        // (respecting active optimistic star/unstar grace windows).
         final fetchedKeys = fetched.map((e) => e.canonicalKey).toSet();
         for (final entry in merged.entries) {
           if (!fetchedKeys.contains(entry.key)) {
             final e = entry.value;
-            if (e.isStarred || e.memberOfFolders.contains('Starred')) {
-              final newFolders = Set<String>.from(e.memberOfFolders)..remove('Starred');
-              merged[entry.key] = e.copyWith(isStarred: false, memberOfFolders: newFolders);
+            final desired = _effectiveIsStarred(e, false);
+            if (!desired &&
+                (e.isStarred || e.memberOfFolders.contains('Starred'))) {
+              final newFolders = Set<String>.from(e.memberOfFolders)
+                ..remove('Starred');
+              merged[entry.key] = e.copyWith(
+                isStarred: false,
+                memberOfFolders: newFolders,
+              );
             }
           }
         }
@@ -912,8 +950,10 @@ class EmailNotifier extends StateNotifier<EmailState> {
           final updatedFolders = existing.memberOfFolders.union(
             e.memberOfFolders.isEmpty ? {folder} : e.memberOfFolders,
           );
-          final bool isNowStarred =
-              folder == 'Starred' ? true : (existing.isStarred || e.isStarred);
+          final bool isNowStarred = _effectiveIsStarred(
+            existing,
+            folder == 'Starred' ? true : (existing.isStarred || e.isStarred),
+          );
           if (isNowStarred) {
             updatedFolders.add('Starred');
           } else {
@@ -1084,7 +1124,10 @@ class EmailNotifier extends StateNotifier<EmailState> {
             }
 
             merged[key] = existing.copyWith(
-              isStarred: existing.isStarred || e.isStarred,
+              isStarred: _effectiveIsStarred(
+                existing,
+                existing.isStarred || e.isStarred,
+              ),
               isSnoozed: existing.isSnoozed || e.isSnoozed,
               labels: (existing.labels.toSet()..addAll(e.labels)).toList(),
               isSent: existing.isSent || e.isSent,
@@ -1283,15 +1326,49 @@ class EmailNotifier extends StateNotifier<EmailState> {
       }
     }
     final bool nextStarred = !(target?.isStarred ?? false);
-    final cleanTargetId = MailRepository.cleanUid(emailId);
+
+    // Resolve virtual tabs/views (Primary, Unread, Starred, Important, All Mail)
+    // to the email's real IMAP/backend mailbox folder so star/unstar hits the
+    // correct message instead of failing with 400/404.
+    const virtualFolders = {
+      'primary',
+      'unread',
+      'starred',
+      'important',
+      'all mail',
+      'all inboxes',
+      'notifications',
+      'bulk mail',
+      'labels',
+    };
+    String apiFolder = folder;
+    if (target != null &&
+        virtualFolders.contains(folder.trim().toLowerCase())) {
+      if (target.isSent) {
+        apiFolder = 'Sent';
+      } else if (target.isDraft) {
+        apiFolder = 'Drafts';
+      } else if (target.isArchive) {
+        apiFolder = 'Archive';
+      } else if (target.isTrash) {
+        apiFolder = 'Trash';
+      } else if (target.isSpam) {
+        apiFolder = 'Spam';
+      } else {
+        apiFolder = 'Inbox';
+      }
+    }
+
+    final graceExp = DateTime.now().add(const Duration(seconds: 10));
+    final graceKey = target?.canonicalKey ?? emailId;
+    _starGraceKeys[graceKey] = (isStarred: nextStarred, expiresAt: graceExp);
+    _starGraceKeys[emailId] = (isStarred: nextStarred, expiresAt: graceExp);
 
     void applyStarState(bool starred) {
       state = state.copyWith(
         emails: state.emails.map((e) {
           final matches =
               e.id == emailId ||
-              (cleanTargetId.isNotEmpty &&
-                  MailRepository.cleanUid(e.id) == cleanTargetId) ||
               (target != null && e.canonicalKey == target.canonicalKey);
           if (!matches) return e;
           final newFolders = Set<String>.from(e.memberOfFolders);
@@ -1307,14 +1384,17 @@ class EmailNotifier extends StateNotifier<EmailState> {
 
     applyStarState(nextStarred);
     final callRevision = _accountRevision;
-    MailRepository.toggleStar(emailId, folder, nextStarred)
+    MailRepository.toggleStar(emailId, apiFolder, nextStarred)
         .then((_) {
           if (mounted && callRevision == _accountRevision) {
             unawaited(forceRefreshFolder('Starred'));
           }
         })
         .catchError((_) {
-          // Rollback on failure
+          // Rollback only if still mounted on the same account.
+          if (!mounted || callRevision != _accountRevision) return;
+          _starGraceKeys.remove(graceKey);
+          _starGraceKeys.remove(emailId);
           applyStarState(!nextStarred);
         });
   }
@@ -1532,6 +1612,22 @@ class EmailNotifier extends StateNotifier<EmailState> {
       if (fullEmail != null) {
         _updateLocal(emailId, (existing) {
           if (messageKey != null && existing.canonicalKey != messageKey) {
+            return existing;
+          }
+          // Safety guard: never overwrite an email with a mismatched detail
+          // response (e.g. backend returning an Inbox Bit Tool Reminder that
+          // shares the same numeric IMAP UID as a Sent email).
+          final existingSubj = existing.subject.trim().toLowerCase();
+          final incomingSubj = fullEmail.subject.trim().toLowerCase();
+          if (existingSubj.isNotEmpty &&
+              incomingSubj.isNotEmpty &&
+              existingSubj != '(no subject)' &&
+              incomingSubj != '(no subject)' &&
+              existingSubj != incomingSubj) {
+            print(
+              '[DETAIL MISMATCH GUARD] Dropped detail for UID $cleanId ($folder): '
+              'expected "$existingSubj", got "$incomingSubj"',
+            );
             return existing;
           }
           final mergedAttachments = (existing.attachments.isNotEmpty)
@@ -2158,16 +2254,10 @@ class EmailNotifier extends StateNotifier<EmailState> {
   }
 
   void _updateLocal(String id, EmailModel Function(EmailModel) updater) {
-    final clean = MailRepository.cleanUid(id);
     state = state.copyWith(
       emails: state.emails
           .map(
-            (e) =>
-                (e.id == id ||
-                    MailRepository.cleanUid(e.id) == clean ||
-                    e.canonicalKey == id)
-                ? updater(e)
-                : e,
+            (e) => (e.id == id || e.canonicalKey == id) ? updater(e) : e,
           )
           .toList(),
     );

@@ -114,7 +114,10 @@ class MailRepository {
     }
     final accountEmail = await TokenService.getUserEmail() ?? '';
     final key = '$accountEmail:$folder-$limit-$expandPagination';
-    if (_inFlightFetches.containsKey(key)) {
+    // Never reuse an in-flight Future when the caller supplies a CancelToken
+    // (e.g. account switch / folder switch), otherwise switching back to the
+    // same account can inherit an already-cancelled request and error out.
+    if (cancelToken == null && _inFlightFetches.containsKey(key)) {
       print('[STAGE 1: DEDUP] Reusing in-flight request for $key');
       return _inFlightFetches[key]!;
     }
@@ -125,11 +128,15 @@ class MailRepository {
       accountEmail: accountEmail,
       cancelToken: cancelToken,
     );
-    _inFlightFetches[key] = future;
+    if (cancelToken == null) {
+      _inFlightFetches[key] = future;
+    }
     try {
       return await future;
     } finally {
-      _inFlightFetches.remove(key);
+      if (cancelToken == null) {
+        _inFlightFetches.remove(key);
+      }
     }
   }
 
@@ -513,8 +520,11 @@ class MailRepository {
           );
           if (draftFallback != null) return draftFallback;
         }
-        // If the email is specifically not found on the server, do NOT perform a redundant retry without folder
-        if (e.isNotFound) {
+        // If the email is specifically not found OR belongs to a non-Inbox
+        // folder (e.g. Sent/Draft/Trash), NEVER retry without `folder` — a
+        // folder-less lookup defaults to INBOX on the backend and returns the
+        // wrong message (e.g. a Bit Tool Reminder sharing the same numeric UID).
+        if (e.isNotFound || folder.trim().toLowerCase() != 'inbox') {
           rethrow;
         }
         res = await ApiClient.get(
@@ -776,30 +786,29 @@ class MailRepository {
 
   // ── Star / Unstar ─────────────────────────────────────────────────────────
 
-  /// API 3.5: Star / Unstar Email
-  /// Star Email: POST /api/mail/star/{uid}?folder={folder}
-  /// Unstar Email: POST /api/mail/unstar/{uid}?folder={folder}
+  /// API 3.5: Star / Unstar Email (Toggle endpoint)
+  /// Both starring and unstarring call: POST /api/mail/star/{uid}?folder={FOLDER}
   static Future<void> toggleStar(
     String uid,
     String folder, [
     bool? isStarred,
   ]) async {
     final cleanId = cleanUid(uid);
-    final shouldUnstar = isStarred == false;
-    final endpoint = shouldUnstar ? 'unstar' : 'star';
-    final isDraftFolder =
-        folder.toLowerCase() == 'draft' || folder.toLowerCase() == 'drafts';
-    final primaryFolder = isDraftFolder ? 'Drafts' : folder;
+    final lowerFolder = folder.trim().toLowerCase();
+    final isDraftFolder = lowerFolder == 'draft' || lowerFolder == 'drafts';
+    final primaryFolder = isDraftFolder
+        ? 'Drafts'
+        : (lowerFolder == 'inbox' ? 'INBOX' : folder.trim());
 
     try {
       await ApiClient.post(
-        '/api/mail/$endpoint/$cleanId',
+        '/api/mail/star/$cleanId',
         queryParams: {'folder': primaryFolder},
       );
     } catch (_) {
       if (isDraftFolder) {
         await ApiClient.post(
-          '/api/mail/$endpoint/$cleanId',
+          '/api/mail/star/$cleanId',
           queryParams: {'folder': 'Draft'},
         );
       } else {

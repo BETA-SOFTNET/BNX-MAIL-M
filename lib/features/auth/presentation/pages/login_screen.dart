@@ -13,8 +13,6 @@ import '../../../../data/colab_provider.dart';
 import '../../../../data/app_state_provider.dart';
 import '../../../../data/settings_provider.dart';
 import '../../../../data/storage_provider.dart';
-import '../../../../core/network/token_service.dart';
-import '../../../../data/repositories/user_repository.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   final String? initialEmail;
@@ -113,57 +111,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       ref.read(accountsProvider.notifier).loadMailboxes();
       ref.invalidate(settingsProvider);
       ref.read(settingsProvider.notifier).loadAllSettings(force: true);
-
-      // FAST PATH: Determine if onboarding is required.
-      // Onboarding applies ONLY to BUSINESS accounts, and ONLY ONCE!
-      final rawAccountType = user?.accountType?.toUpperCase();
-      bool isBusiness = false;
-
-      if (rawAccountType != null && rawAccountType.isNotEmpty) {
-        isBusiness = (rawAccountType == 'BUSINESS');
-      } else {
-        // Check local cached settings first before making any network calls
-        final localSettings = await TokenService.getUserSettings(newEmail);
-        final cachedType = localSettings?['accountType']?.toString().toUpperCase() ??
-            localSettings?['mode']?.toString().toUpperCase();
-        if (cachedType != null && cachedType.isNotEmpty) {
-          isBusiness = (cachedType == 'BUSINESS');
-        } else {
-          // Fallback with a short timeout so login never hangs
-          try {
-            final profile = await UserRepository.getProfile(email: newEmail).timeout(
-              const Duration(milliseconds: 1200),
-            );
-            isBusiness = (profile?.accountType?.toUpperCase() == 'BUSINESS');
-          } catch (_) {}
-        }
-      }
-
-      if (isBusiness) {
-        // Check local store first (instantaneous)
-        bool alreadyOnboarded = await TokenService.isBusinessOnboardingCompleted(newEmail);
-        if (!alreadyOnboarded && newEmail.contains('@')) {
-          alreadyOnboarded = await TokenService.isBusinessOnboardingCompleted(
-            newEmail.split('@').first,
-          );
-        }
-
-        if (!alreadyOnboarded) {
-          // Quick remote fallback with timeout so login never hangs
-          try {
-            alreadyOnboarded = await UserRepository.isBusinessAccountOnboarded(newEmail)
-                .timeout(const Duration(milliseconds: 1500));
-          } catch (_) {}
-        }
-
-        if (!alreadyOnboarded && mounted) {
-          context.go(
-            '/signup/business-onboarding',
-            extra: {'email': newEmail},
-          );
-          return;
-        }
-      }
 
       if (mounted) {
         ref.read(appUiProvider.notifier).selectFolder('Inbox');

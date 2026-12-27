@@ -66,7 +66,9 @@ class EmailDetailNavigation {
       messages.add((id: entry[0] as String, ownerEmail: entry[1] as String?));
     }
     final index = extra['index'] as int;
-    if (index < 0 || index >= messages.length || messages[index].id != emailId) {
+    if (index < 0 ||
+        index >= messages.length ||
+        messages[index].id != emailId) {
       return null;
     }
     return EmailDetailNavigation(
@@ -273,25 +275,50 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
     final allInboxes = ref.watch(allInboxesProvider).emails;
     final navigation = widget.navigation;
     final reference = navigation?.messages[navigation.index];
-    final fromAllInboxes =
-        (navigation?.folder ?? uiState.activeFolder).toLowerCase() ==
-        'all inboxes';
+    final targetFolder =
+        (navigation?.folder ?? uiState.activeFolder).trim().toLowerCase();
+    final fromAllInboxes = targetFolder == 'all inboxes';
     final combined = fromAllInboxes
         ? [...allInboxes, ...emails]
         : [...emails, ...allInboxes];
+
+    bool matchesFolder(EmailModel e) {
+      return switch (targetFolder) {
+        'sent' => e.isSent || e.memberOfFolders.contains('Sent'),
+        'draft' || 'drafts' => e.isDraft || e.memberOfFolders.contains('Draft'),
+        'trash' => e.isTrash || e.memberOfFolders.contains('Trash'),
+        'spam' || 'bulk mail' => e.isSpam || e.memberOfFolders.contains('Spam'),
+        'archive' => e.isArchive || e.memberOfFolders.contains('Archive'),
+        'snoozed' => e.isSnoozed || e.memberOfFolders.contains('Snoozed'),
+        'scheduled' =>
+          e.isScheduled || e.memberOfFolders.contains('Scheduled'),
+        'starred' => e.isStarred || e.memberOfFolders.contains('Starred'),
+        'inbox' || 'primary' || 'unread' =>
+          e.memberOfFolders.contains('Inbox') || (!e.isSent && !e.isDraft),
+        _ => true,
+      };
+    }
+
+    bool matchesIdAndOwner(EmailModel e) =>
+        e.id == widget.emailId &&
+        (reference?.ownerEmail == null ||
+            e.ownerEmail == reference!.ownerEmail);
+
+    // Prefer an exact match within the active folder first so an Inbox mail
+    // and a Sent mail sharing the same numeric IMAP UID never collide.
     final email = combined.firstWhere(
-      (email) =>
-          email.id == widget.emailId &&
-          (reference?.ownerEmail == null ||
-              email.ownerEmail == reference!.ownerEmail),
-      orElse: () => EmailModel(
-        id: 'error',
-        senderName: 'System',
-        senderEmail: 'system@bnxmail.com',
-        recipient: 'user@bnxmail.com',
-        subject: 'Email Not Found',
-        body: 'The requested email was not found or was permanently deleted.',
-        date: DateTime.now(),
+      (e) => matchesIdAndOwner(e) && matchesFolder(e),
+      orElse: () => combined.firstWhere(
+        matchesIdAndOwner,
+        orElse: () => EmailModel(
+          id: 'error',
+          senderName: 'System',
+          senderEmail: 'system@bnxmail.com',
+          recipient: 'user@bnxmail.com',
+          subject: 'Email Not Found',
+          body: 'The requested email was not found or was permanently deleted.',
+          date: DateTime.now(),
+        ),
       ),
     );
 
@@ -926,7 +953,8 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
     );
 
     Widget buildPlaceholderPreview(AttachmentModel att, bool isDark) {
-      final isPdf = att.fileType == 'PDF' || att.fileName.toLowerCase().endsWith('.pdf');
+      final isPdf =
+          att.fileType == 'PDF' || att.fileName.toLowerCase().endsWith('.pdf');
       return Container(
         height: 180,
         width: double.infinity,
@@ -938,7 +966,9 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              isPdf ? Icons.picture_as_pdf_rounded : Icons.insert_drive_file_rounded,
+              isPdf
+                  ? Icons.picture_as_pdf_rounded
+                  : Icons.insert_drive_file_rounded,
               size: 48,
               color: isPdf ? Colors.red : const Color(0xFF195BAC),
             ),
@@ -966,14 +996,17 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
     final attachmentFolder = email.isSent
         ? 'Sent'
         : email.isTrash
-            ? 'Trash'
-            : email.isArchive
-                ? 'Archive'
-                : email.isDraft
-                    ? 'Drafts'
-                    : 'INBOX';
+        ? 'Trash'
+        : email.isArchive
+        ? 'Archive'
+        : email.isDraft
+        ? 'Drafts'
+        : 'INBOX';
 
-    Future<void> triggerAttachmentDownload(BuildContext context, AttachmentModel att) async {
+    Future<void> triggerAttachmentDownload(
+      BuildContext context,
+      AttachmentModel att,
+    ) async {
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -982,7 +1015,10 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
               const SizedBox(
                 width: 16,
                 height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(child: Text('Downloading "${att.fileName}"...')),
@@ -1001,7 +1037,9 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       if (savedPath != null) {
-        final displayName = savedPath.split(kIsWeb ? '/' : Platform.pathSeparator).last;
+        final displayName = savedPath
+            .split(kIsWeb ? '/' : Platform.pathSeparator)
+            .last;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFF16A34A),
@@ -1009,9 +1047,17 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('✓ Downloaded $displayName', style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text(
+                  '✓ Downloaded $displayName',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(height: 2),
-                Text(savedPath, style: const TextStyle(fontSize: 11, color: Colors.white70), maxLines: 2, overflow: TextOverflow.ellipsis),
+                Text(
+                  savedPath,
+                  style: const TextStyle(fontSize: 11, color: Colors.white70),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ],
             ),
             duration: const Duration(seconds: 5),
@@ -1026,26 +1072,36 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: Colors.red,
-            content: Text('Failed to download ${att.fileName}. Please check connection.'),
+            content: Text(
+              'Failed to download ${att.fileName}. Please check connection.',
+            ),
           ),
         );
       }
     }
 
-    void showAttachmentPreviewDialog(BuildContext context, AttachmentModel att, bool isDark) {
-      final isImage = att.fileType == 'IMG' ||
+    void showAttachmentPreviewDialog(
+      BuildContext context,
+      AttachmentModel att,
+      bool isDark,
+    ) {
+      final isImage =
+          att.fileType == 'IMG' ||
           att.fileName.toLowerCase().endsWith('.png') ||
           att.fileName.toLowerCase().endsWith('.jpg') ||
           att.fileName.toLowerCase().endsWith('.jpeg') ||
           att.fileName.toLowerCase().endsWith('.webp') ||
           att.fileName.toLowerCase().endsWith('.gif');
-      final isPdf = att.fileType == 'PDF' || att.fileName.toLowerCase().endsWith('.pdf');
+      final isPdf =
+          att.fileType == 'PDF' || att.fileName.toLowerCase().endsWith('.pdf');
 
       showDialog(
         context: context,
         builder: (ctx) => Dialog(
           backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           child: Container(
             constraints: const BoxConstraints(maxWidth: 550),
             padding: const EdgeInsets.all(20),
@@ -1058,8 +1114,12 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                     Icon(
                       isImage
                           ? Icons.image_rounded
-                          : (isPdf ? Icons.picture_as_pdf_rounded : Icons.insert_drive_file_rounded),
-                      color: isImage ? Colors.blue : (isPdf ? Colors.red : Colors.amber.shade700),
+                          : (isPdf
+                                ? Icons.picture_as_pdf_rounded
+                                : Icons.insert_drive_file_rounded),
+                      color: isImage
+                          ? Colors.blue
+                          : (isPdf ? Colors.red : Colors.amber.shade700),
                       size: 24,
                     ),
                     const SizedBox(width: 10),
@@ -1118,7 +1178,9 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF195BAC),
                         foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
                     ),
                   ],
@@ -1149,7 +1211,9 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                 fontWeight: FontWeight.bold,
                 fontSize: 12,
                 letterSpacing: 0.5,
-                color: isDark ? BNXColors.darkTextSecondary : BNXColors.lightTextSecondary,
+                color: isDark
+                    ? BNXColors.darkTextSecondary
+                    : BNXColors.lightTextSecondary,
               ),
             ),
             const SizedBox(height: 12),
@@ -1157,7 +1221,8 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
               spacing: 12,
               runSpacing: 12,
               children: email.attachments.map((att) {
-                final isImage = att.fileType == 'IMG' ||
+                final isImage =
+                    att.fileType == 'IMG' ||
                     att.fileName.toLowerCase().endsWith('.png') ||
                     att.fileName.toLowerCase().endsWith('.jpg') ||
                     att.fileName.toLowerCase().endsWith('.jpeg') ||
@@ -1172,12 +1237,16 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                     color: isDark ? const Color(0xFF1E293B) : Colors.white,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                      color: isDark
+                          ? const Color(0xFF334155)
+                          : const Color(0xFFE2E8F0),
                       width: 1,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.2 : 0.03,
+                        ),
                         blurRadius: 4,
                         offset: const Offset(0, 2),
                       ),
@@ -1189,10 +1258,13 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                       // Top Half: Preview Area (Thumbnail or File Icon with Badge)
                       Expanded(
                         child: GestureDetector(
-                          onTap: () => showAttachmentPreviewDialog(context, att, isDark),
+                          onTap: () =>
+                              showAttachmentPreviewDialog(context, att, isDark),
                           child: Container(
                             width: double.infinity,
-                            color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+                            color: isDark
+                                ? const Color(0xFF0F172A)
+                                : const Color(0xFFF1F5F9),
                             child: isImage
                                 ? SmartImageWidget(
                                     attachment: att,
@@ -1204,7 +1276,8 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                                   )
                                 : Center(
                                     child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
                                       children: [
                                         Transform.rotate(
                                           angle: -0.5,
@@ -1219,12 +1292,16 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                                         const SizedBox(height: 6),
                                         Container(
                                           padding: const EdgeInsets.symmetric(
-                                              horizontal: 8, vertical: 2),
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
                                           decoration: BoxDecoration(
                                             color: isDark
                                                 ? const Color(0xFF334155)
                                                 : const Color(0xFFE2E8F0),
-                                            borderRadius: BorderRadius.circular(8),
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
                                           ),
                                           child: Text(
                                             att.fileType.isNotEmpty
@@ -1249,9 +1326,14 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                       // Bottom Half: File Name, Subtitle and Action Icons
                       Container(
                         height: 56,
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                          color: isDark
+                              ? const Color(0xFF1E293B)
+                              : Colors.white,
                           border: Border(
                             top: BorderSide(
                               color: isDark
@@ -1273,7 +1355,9 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
-                                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                      color: isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A),
                                     ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -1282,9 +1366,10 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                                   Text(
                                     isImage
                                         ? 'Image File'
-                                        : (att.fileType.isNotEmpty && att.fileType != 'FILE'
-                                            ? '${att.fileType} File'
-                                            : 'File File'),
+                                        : (att.fileType.isNotEmpty &&
+                                                  att.fileType != 'FILE'
+                                              ? '${att.fileType} File'
+                                              : 'File File'),
                                     style: TextStyle(
                                       fontSize: 10,
                                       color: isDark
@@ -1302,7 +1387,11 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                             Material(
                               color: Colors.transparent,
                               child: InkWell(
-                                onTap: () => showAttachmentPreviewDialog(context, att, isDark),
+                                onTap: () => showAttachmentPreviewDialog(
+                                  context,
+                                  att,
+                                  isDark,
+                                ),
                                 borderRadius: BorderRadius.circular(16),
                                 child: Padding(
                                   padding: const EdgeInsets.all(5),
@@ -1320,7 +1409,8 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                             Material(
                               color: Colors.transparent,
                               child: InkWell(
-                                onTap: () => triggerAttachmentDownload(context, att),
+                                onTap: () =>
+                                    triggerAttachmentDownload(context, att),
                                 borderRadius: BorderRadius.circular(16),
                                 child: Padding(
                                   padding: const EdgeInsets.all(5),
@@ -1556,8 +1646,8 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
     final bgColor = isUnsubscribed
         ? (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9))
         : (isDark
-            ? const Color(0xFF451A1A).withValues(alpha: 0.6)
-            : const Color(0xFFFDE8E8));
+              ? const Color(0xFF451A1A).withValues(alpha: 0.6)
+              : const Color(0xFFFDE8E8));
     final textColor = isUnsubscribed
         ? (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B))
         : (isDark ? const Color(0xFFF87171) : const Color(0xFFE53935));
@@ -1574,11 +1664,11 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
           onTap: isPending
               ? null
               : () => _handleSubscriptionAction(
-                    context,
-                    ref,
-                    email: email,
-                    isUnsubscribed: isUnsubscribed,
-                  ),
+                  context,
+                  ref,
+                  email: email,
+                  isUnsubscribed: isUnsubscribed,
+                ),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -1636,7 +1726,9 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
       final confirm = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           title: Text(
             'Unsubscribe from $displayName?',
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -1684,9 +1776,7 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
               label: 'Undo',
               textColor: Colors.amberAccent,
               onPressed: () {
-                ref
-                    .read(subscriptionProvider.notifier)
-                    .subscribe(senderEmail);
+                ref.read(subscriptionProvider.notifier).subscribe(senderEmail);
               },
             ),
           ),
@@ -1713,7 +1803,9 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
       final confirm = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           title: Text(
             'Resubscribe to $displayName?',
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -1853,9 +1945,16 @@ class _SmartImageWidgetState extends State<SmartImageWidget> {
       child: const Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.photo_size_select_actual_outlined, size: 44, color: Colors.grey),
+          Icon(
+            Icons.photo_size_select_actual_outlined,
+            size: 44,
+            color: Colors.grey,
+          ),
           SizedBox(height: 8),
-          Text('Image Attachment', style: TextStyle(fontSize: 12, color: Colors.grey)),
+          Text(
+            'Image Attachment',
+            style: TextStyle(fontSize: 12, color: Colors.grey),
+          ),
         ],
       ),
     );
@@ -1869,7 +1968,10 @@ class _SmartImageWidgetState extends State<SmartImageWidget> {
         width: widget.width ?? double.infinity,
         color: const Color(0xFFF1F5F9),
         child: const Center(
-          child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF195BAC)),
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: Color(0xFF195BAC),
+          ),
         ),
       );
     }
@@ -1907,8 +2009,12 @@ class AttachmentDownloader {
     // 1. Base64
     if (rawPath.startsWith('data:image/') || _looksLikeBase64(rawPath)) {
       try {
-        final cleanBase64 = rawPath.contains(',') ? rawPath.split(',').last : rawPath;
-        final decoded = base64Decode(cleanBase64.replaceAll(RegExp(r'\s+'), ''));
+        final cleanBase64 = rawPath.contains(',')
+            ? rawPath.split(',').last
+            : rawPath;
+        final decoded = base64Decode(
+          cleanBase64.replaceAll(RegExp(r'\s+'), ''),
+        );
         if (decoded.isNotEmpty) {
           bytes = decoded;
         }
@@ -1948,7 +2054,8 @@ class AttachmentDownloader {
 
       final candidateUrls = <String>[
         // Direct raw path if provided
-        if (rawPath.startsWith('http://') || rawPath.startsWith('https://')) rawPath,
+        if (rawPath.startsWith('http://') || rawPath.startsWith('https://'))
+          rawPath,
         if (rawPath.isNotEmpty && !rawPath.startsWith('http'))
           '${ApiClient.baseUrl}/${rawPath.startsWith('/') ? rawPath.substring(1) : rawPath}',
 
@@ -1996,12 +2103,17 @@ class AttachmentDownloader {
     if (!kIsWeb) {
       if (Platform.isAndroid) {
         // 1. Try public Download folder
-        for (final p in const ['/storage/emulated/0/Download', '/sdcard/Download']) {
+        for (final p in const [
+          '/storage/emulated/0/Download',
+          '/sdcard/Download',
+        ]) {
           dirs.add(Directory(p));
         }
         // 2. Try app-specific external Downloads folder (always accessible on Android without storage permissions)
         try {
-          final appExtDownloads = await getExternalStorageDirectories(type: StorageDirectory.downloads);
+          final appExtDownloads = await getExternalStorageDirectories(
+            type: StorageDirectory.downloads,
+          );
           if (appExtDownloads != null && appExtDownloads.isNotEmpty) {
             dirs.addAll(appExtDownloads);
           }
@@ -2019,7 +2131,8 @@ class AttachmentDownloader {
           final d = await getDownloadsDirectory();
           if (d != null) dirs.add(d);
         } catch (_) {}
-        final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+        final home =
+            Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
         if (home != null) {
           dirs.add(Directory('$home${Platform.pathSeparator}Downloads'));
         }
@@ -2047,9 +2160,15 @@ class AttachmentDownloader {
     String? folder,
   }) async {
     try {
-      final bytes = await getAttachmentBytes(att, emailId: emailId, folder: folder);
+      final bytes = await getAttachmentBytes(
+        att,
+        emailId: emailId,
+        folder: folder,
+      );
       if (bytes == null || bytes.isEmpty) {
-        debugPrint('[DOWNLOAD ATTACHMENT ERROR] No bytes retrieved for ${att.fileName}');
+        debugPrint(
+          '[DOWNLOAD ATTACHMENT ERROR] No bytes retrieved for ${att.fileName}',
+        );
         return null;
       }
 
@@ -2080,7 +2199,8 @@ class AttachmentDownloader {
           var savePath = '${downloadDir.path}${Platform.pathSeparator}$name';
           var n = 1;
           while (await File(savePath).exists()) {
-            savePath = '${downloadDir.path}${Platform.pathSeparator}$stem ($n)$ext';
+            savePath =
+                '${downloadDir.path}${Platform.pathSeparator}$stem ($n)$ext';
             n++;
           }
 
@@ -2089,7 +2209,9 @@ class AttachmentDownloader {
           debugPrint('[DOWNLOAD ATTACHMENT SUCCESS] Saved to $savePath');
           return savePath;
         } catch (e) {
-          debugPrint('[DOWNLOAD CANDIDATE ATTEMPT FAILED] ${downloadDir.path}: $e');
+          debugPrint(
+            '[DOWNLOAD CANDIDATE ATTEMPT FAILED] ${downloadDir.path}: $e',
+          );
           // Proceed to next directory candidate
         }
       }
@@ -2397,9 +2519,9 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
     _bodyCtrl = TextEditingController(
       text: widget.isForward
           ? '\n\n---------- Forwarded message ---------\n'
-              'From: ${widget.email.senderName} <${widget.email.senderEmail}>\n'
-              'Date: ${widget.formattedDate}\n'
-              'Subject: ${widget.email.subject}\n\n${widget.email.body}'
+                'From: ${widget.email.senderName} <${widget.email.senderEmail}>\n'
+                'Date: ${widget.formattedDate}\n'
+                'Subject: ${widget.email.subject}\n\n${widget.email.body}'
           : '',
     );
   }
@@ -2462,7 +2584,9 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
     if (_isUnderline) htmlBody = '<u>$htmlBody</u>';
 
     try {
-      await ref.read(emailProvider.notifier).composeEmail(
+      await ref
+          .read(emailProvider.notifier)
+          .composeEmail(
             to: to,
             subject: _normalizedSubject(),
             body: htmlBody,
@@ -2472,7 +2596,9 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
       widget.onClose();
       messenger?.showSnackBar(
         SnackBar(
-          content: Text(widget.isForward ? 'Message forwarded.' : 'Reply sent.'),
+          content: Text(
+            widget.isForward ? 'Message forwarded.' : 'Reply sent.',
+          ),
         ),
       );
     } catch (_) {
@@ -2634,8 +2760,9 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
               fontSize: 14,
               fontWeight: _isBold ? FontWeight.bold : FontWeight.normal,
               fontStyle: _isItalic ? FontStyle.italic : FontStyle.normal,
-              decoration:
-                  _isUnderline ? TextDecoration.underline : TextDecoration.none,
+              decoration: _isUnderline
+                  ? TextDecoration.underline
+                  : TextDecoration.none,
               color: isDark ? Colors.white : const Color(0xFF0F172A),
             ),
             decoration: InputDecoration(

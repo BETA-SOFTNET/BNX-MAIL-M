@@ -3652,16 +3652,7 @@ class _RegisterAccountTypeScreenState
         } catch (_) {}
 
         if (!mounted) return;
-        context.go('/signup/business-onboarding', extra: {
-          'email': businessEmail,
-          'businessName': bName,
-          'businessType': _businessPrimaryType == 'organization'
-              ? 'Private Limited Company'
-              : 'Sole Proprietorship',
-          'companySize': '1-10',
-          'industry': 'Retail & Trade',
-          'tempToken': token,
-        });
+        context.go('/home');
         return;
       }
 
