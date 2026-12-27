@@ -1,4 +1,5 @@
 import '../../core/network/api_client.dart';
+import '../../core/network/token_service.dart';
 import '../../core/widgets/wallpaper_image.dart';
 import '../../models/signature_model.dart';
 import '../../models/two_factor_model.dart';
@@ -7,14 +8,62 @@ import '../../models/user_settings_model.dart';
 /// Repository for BNXmail Settings backend integration.
 /// Implements all documented endpoints from Section 4 of API specifications.
 class SettingsRepository {
+  // Account-scoped in-flight dedupe & short TTL cache to prevent duplicate
+  // GET /api/users/settings calls during cold start and tab transitions.
+  static String? _settingsCacheAccount;
+  static UserSettings? _settingsCacheValue;
+  static DateTime? _settingsCacheAt;
+  static Future<UserSettings>? _settingsInFlight;
+  static const Duration _settingsTtl = Duration(seconds: 15);
+
+  static void invalidateSettingsCache() {
+    _settingsCacheValue = null;
+    _settingsCacheAt = null;
+    _settingsInFlight = null;
+  }
+
   // ── 1. Full Settings ────────────────────────────────────────────────────────
 
   /// GET /api/users/settings
-  static Future<UserSettings> getSettings() async {
-    print('[SETTINGS] GET /api/users/settings');
-    final res = await ApiClient.get('/api/users/settings');
-    final data = res['data'] as Map<String, dynamic>? ?? res;
-    return UserSettings.fromJson(data);
+  static Future<UserSettings> getSettings({bool forceRefresh = false}) async {
+    final account = (await TokenService.getUserEmail() ?? '')
+        .trim()
+        .toLowerCase();
+    if (_settingsCacheAccount != account) {
+      _settingsCacheAccount = account;
+      invalidateSettingsCache();
+    }
+    if (!forceRefresh) {
+      final cached = _settingsCacheValue;
+      final at = _settingsCacheAt;
+      if (cached != null &&
+          at != null &&
+          DateTime.now().difference(at) < _settingsTtl) {
+        return cached;
+      }
+      final inFlight = _settingsInFlight;
+      if (inFlight != null) return inFlight;
+    }
+
+    final future = () async {
+      print('[SETTINGS] GET /api/users/settings');
+      final res = await ApiClient.get('/api/users/settings');
+      final data = res['data'] as Map<String, dynamic>? ?? res;
+      final settings = UserSettings.fromJson(data);
+      if (_settingsCacheAccount == account) {
+        _settingsCacheValue = settings;
+        _settingsCacheAt = DateTime.now();
+      }
+      return settings;
+    }();
+    _settingsInFlight = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_settingsInFlight, future)) {
+        _settingsInFlight = null;
+      }
+    }
   }
 
   /// PATCH /api/users/settings
@@ -28,7 +77,14 @@ class SettingsRepository {
       body: partialUpdates,
     );
     final data = res['data'] as Map<String, dynamic>? ?? res;
-    return UserSettings.fromJson(data);
+    final settings = UserSettings.fromJson(data);
+    final account = (await TokenService.getUserEmail() ?? '')
+        .trim()
+        .toLowerCase();
+    _settingsCacheAccount = account;
+    _settingsCacheValue = settings;
+    _settingsCacheAt = DateTime.now();
+    return settings;
   }
 
   // ── 2. Language ─────────────────────────────────────────────────────────────

@@ -11,14 +11,41 @@ class UserRepository {
 
   static final _profileRequests =
       <(String, String?), Future<Map<String, dynamic>>>{};
+  static final _profileCache =
+      <String, ({Map<String, dynamic> data, DateTime fetchedAt})>{};
+  static const Duration _profileTtl = Duration(seconds: 15);
+
+  static void invalidateProfileCache([String? sessionEmail]) {
+    if (sessionEmail == null) {
+      _profileCache.clear();
+    } else {
+      _profileCache.remove(sessionEmail.trim().toLowerCase());
+    }
+  }
 
   static Future<Map<String, dynamic>> _getRemoteProfile(
     String sessionEmail,
     String? tempToken,
   ) {
-    final key = (sessionEmail, tempToken);
+    final normalizedEmail = sessionEmail.trim().toLowerCase();
+    if (tempToken == null && normalizedEmail.isNotEmpty) {
+      final cached = _profileCache[normalizedEmail];
+      if (cached != null &&
+          DateTime.now().difference(cached.fetchedAt) < _profileTtl) {
+        return Future<Map<String, dynamic>>.value(cached.data);
+      }
+    }
+    final key = (normalizedEmail, tempToken);
     return _profileRequests.putIfAbsent(key, () {
-      return _fetchRemoteProfile(tempToken).whenComplete(() {
+      return _fetchRemoteProfile(tempToken).then((data) {
+        if (tempToken == null && normalizedEmail.isNotEmpty && data.isNotEmpty) {
+          _profileCache[normalizedEmail] = (
+            data: data,
+            fetchedAt: DateTime.now(),
+          );
+        }
+        return data;
+      }).whenComplete(() {
         _profileRequests.remove(key);
       });
     });

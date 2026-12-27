@@ -39,13 +39,14 @@ class AllInboxesNotifier extends StateNotifier<AllInboxesState> {
   bool _isFetching = false;
 
   AllInboxesNotifier() : super(const AllInboxesState()) {
-    // Start background auto-refresh timer every 15 seconds for instant background sync
+    // Start background auto-refresh timer every 45 seconds to reduce network
+    // and battery overhead while keeping multi-account inboxes fresh.
     _startAutoRefresh();
   }
 
   void _startAutoRefresh() {
     _autoRefreshTimer?.cancel();
-    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 45), (_) {
       if (mounted && state.emails.isNotEmpty) {
         loadAllInboxes(silent: true);
       }
@@ -119,7 +120,7 @@ class AllInboxesNotifier extends StateNotifier<AllInboxesState> {
             final list = await MailRepository.fetchFolderWithToken(
               entry.value,
               'Inbox',
-              limit: 1000,
+              limit: silent ? 50 : 100,
               ownerEmail: entry.key,
             );
             return MapEntry(entry.key, list);

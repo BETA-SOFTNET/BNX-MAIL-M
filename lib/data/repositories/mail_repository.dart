@@ -102,10 +102,10 @@ class MailRepository {
     return null;
   }
 
-  /// Fetches emails for a given [folder]. Defaults to 1000 items to ensure all emails are fetched.
+  /// Fetches emails for a given [folder]. Defaults to 100 items to keep payloads lightweight.
   static Future<List<EmailModel>> fetchFolder(
     String folder, {
-    int limit = 1000,
+    int limit = 100,
     bool expandPagination = true,
     CancelToken? cancelToken,
   }) async {
@@ -135,7 +135,7 @@ class MailRepository {
 
   static Future<List<EmailModel>> _fetchFolderInternal(
     String folder, {
-    int limit = 1000,
+    int limit = 100,
     bool expandPagination = true,
     required String accountEmail,
     CancelToken? cancelToken,

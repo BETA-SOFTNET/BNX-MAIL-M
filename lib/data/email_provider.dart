@@ -214,7 +214,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
             try {
               final list = await MailRepository.fetchFolder(
                 folderName,
-                limit: 1000,
+                limit: 50,
+                expandPagination: false,
               );
               if (!mounted || revision != _accountRevision) return;
               if (list.isNotEmpty) {
@@ -411,7 +412,11 @@ class EmailNotifier extends StateNotifier<EmailState> {
     final revision = _accountRevision;
     _isSyncing = true;
     try {
-      final fetched = await MailRepository.fetchFolder('Inbox', limit: 1000);
+      final fetched = await MailRepository.fetchFolder(
+        'Inbox',
+        limit: 50,
+        expandPagination: false,
+      );
       if (!mounted || revision != _accountRevision) return;
       if (fetched.isEmpty) {
         return;
@@ -654,7 +659,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
     try {
       final fetched = await MailRepository.fetchFolder(
         folder,
-        limit: 1000,
+        limit: 100,
+        expandPagination: false,
         cancelToken: background ? null : _folderCancelToken,
       );
       if (!mounted || revision != _accountRevision) return;
@@ -758,7 +764,14 @@ class EmailNotifier extends StateNotifier<EmailState> {
     if (folder == 'Storage') return;
     final revision = _accountRevision;
     try {
-      final fetched = await MailRepository.fetchFolder(folder, limit: 1000);
+      _folderCancelToken?.cancel('Refreshing folder $folder');
+      _folderCancelToken = CancelToken();
+      final fetched = await MailRepository.fetchFolder(
+        folder,
+        limit: 100,
+        expandPagination: false,
+        cancelToken: _folderCancelToken,
+      );
       if (!mounted || revision != _accountRevision) return;
       final merged = <String, EmailModel>{};
 
@@ -928,7 +941,13 @@ class EmailNotifier extends StateNotifier<EmailState> {
       };
 
       final results = await Future.wait(
-        foldersToRefresh.map((f) => MailRepository.fetchFolder(f, limit: 1000)),
+        foldersToRefresh.map(
+          (f) => MailRepository.fetchFolder(
+            f,
+            limit: f == currentFolder || f == 'Inbox' ? 100 : 50,
+            expandPagination: false,
+          ),
+        ),
       );
 
       final merged = <String, EmailModel>{};
