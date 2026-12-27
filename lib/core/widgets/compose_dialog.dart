@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../data/account_provider.dart';
 import '../../data/app_state_provider.dart';
 import '../../data/colab_provider.dart';
@@ -18,12 +19,13 @@ import '../theme/colors.dart';
 import '../utils/recipient_suggestions.dart';
 import 'package:file_picker/file_picker.dart';
 
-/// Stores one formatting range (e.g. characters 5-12 are bold).
+/// Stores one formatting range (e.g. characters 5-12 are bold or a hyperlink).
 class FmtRange {
   int start;
   int end;
-  final String type; // 'bold' | 'italic' | 'underline' | 'strike'
-  FmtRange(this.start, this.end, this.type);
+  final String type; // 'bold' | 'italic' | 'underline' | 'strike' | 'link' | ...
+  final String? url;
+  FmtRange(this.start, this.end, this.type, {this.url});
 }
 
 /// A TextEditingController that keeps text CLEAN (no tags) and stores
@@ -77,16 +79,20 @@ class RichTextEditingController extends TextEditingController {
 
   void _normalizeFormats() {
     if (formats.length <= 1) return;
-    final types = formats.map((f) => f.type).toSet();
+    final keys = formats.map((f) => (f.type, f.url)).toSet();
     final merged = <FmtRange>[];
-    for (final t in types) {
-      final list = formats.where((f) => f.type == t && f.start < f.end).toList()
-        ..sort((a, b) => a.start.compareTo(b.start));
+    for (final k in keys) {
+      final list =
+          formats
+              .where((f) => f.type == k.$1 && f.url == k.$2 && f.start < f.end)
+              .toList()
+            ..sort((a, b) => a.start.compareTo(b.start));
       for (final r in list) {
         if (merged.isEmpty ||
-            merged.last.type != t ||
+            merged.last.type != k.$1 ||
+            merged.last.url != k.$2 ||
             merged.last.end < r.start) {
-          merged.add(FmtRange(r.start, r.end, t));
+          merged.add(FmtRange(r.start, r.end, k.$1, url: k.$2));
         } else {
           if (r.end > merged.last.end) {
             merged.last.end = r.end;
@@ -160,8 +166,8 @@ class RichTextEditingController extends TextEditingController {
         toRemove.add(f);
       } else if (f.start < start && f.end > end) {
         toRemove.add(f);
-        toAdd.add(FmtRange(f.start, start, type));
-        toAdd.add(FmtRange(end, f.end, type));
+        toAdd.add(FmtRange(f.start, start, type, url: f.url));
+        toAdd.add(FmtRange(end, f.end, type, url: f.url));
       } else if (f.start < start) {
         f.end = start;
       } else {
@@ -179,6 +185,59 @@ class RichTextEditingController extends TextEditingController {
       if (f.type == type && f.start <= start && f.end >= end) return true;
     }
     return false;
+  }
+
+  /// Normalizes a user-entered hyperlink URL by adding `https://` when no
+  /// URI scheme is present. Returns an empty string if [rawUrl] is blank.
+  static String normalizeLinkUrl(String rawUrl) {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return '';
+    final lower = trimmed.toLowerCase();
+    if (lower.startsWith('http://') ||
+        lower.startsWith('https://') ||
+        lower.startsWith('mailto:') ||
+        lower.startsWith('tel:')) {
+      return trimmed;
+    }
+    return 'https://$trimmed';
+  }
+
+  /// Returns the link range and URL covering or overlapping `[start, end]`,
+  /// or `null` if no link is present.
+  ({int start, int end, String url})? linkAt(int start, int end) {
+    if (start < 0 || end < 0) return null;
+    for (final f in formats) {
+      if (f.type != 'link' || f.url == null || f.url!.isEmpty) continue;
+      if (start == end) {
+        if (f.start <= start && start < f.end) {
+          return (start: f.start, end: f.end, url: f.url!);
+        }
+      } else if (f.start < end && f.end > start) {
+        return (start: f.start, end: f.end, url: f.url!);
+      }
+    }
+    return null;
+  }
+
+  /// Returns the URL of the link covering or overlapping `[start, end]`, or
+  /// `null` if no link is present.
+  String? linkUrlAt(int start, int end) => linkAt(start, end)?.url;
+
+  /// Applies or updates a hyperlink on `[start, end]` without altering the
+  /// underlying display text. Pass an empty/null [rawUrl] to remove the link.
+  void setLink(int start, int end, String? rawUrl) {
+    if (start >= end) return;
+    final clampedStart = start.clamp(0, text.length);
+    final clampedEnd = end.clamp(clampedStart, text.length);
+    if (clampedStart >= clampedEnd) return;
+
+    removeFormat(clampedStart, clampedEnd, 'link');
+    final normalized = normalizeLinkUrl(rawUrl ?? '');
+    if (normalized.isNotEmpty) {
+      formats.add(FmtRange(clampedStart, clampedEnd, 'link', url: normalized));
+      _normalizeFormats();
+      notifyListeners();
+    }
   }
 
   FmtRange? quoteRangeAt(int pos) {
@@ -202,21 +261,35 @@ class RichTextEditingController extends TextEditingController {
     }
     final plain = StringBuffer();
     final parsedFormats = <FmtRange>[];
-    final openStarts = <String, List<int>>{};
+    final openStarts = <String, List<({int offset, String? url})>>{};
     int i = 0;
 
-    void openTag(String type, int offset) {
-      openStarts.putIfAbsent(type, () => []).add(offset);
+    void openTag(String type, int offset, {String? url}) {
+      openStarts.putIfAbsent(type, () => []).add((offset: offset, url: url));
     }
 
     void closeTag(String type, int offset) {
       final list = openStarts[type];
       if (list != null && list.isNotEmpty) {
-        final s = list.removeLast();
-        if (offset > s) {
-          parsedFormats.add(FmtRange(s, offset, type));
+        final opened = list.removeLast();
+        if (offset > opened.offset) {
+          parsedFormats.add(FmtRange(opened.offset, offset, type, url: opened.url));
         }
       }
+    }
+
+    String? extractHref(String tag) {
+      final match = RegExp(
+        r'''href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))''',
+        caseSensitive: false,
+      ).firstMatch(tag);
+      final raw = match?.group(1) ?? match?.group(2) ?? match?.group(3);
+      if (raw == null || raw.trim().isEmpty) return null;
+      return raw
+          .trim()
+          .replaceAll('&amp;', '&')
+          .replaceAll('&quot;', '"')
+          .replaceAll('&#39;', "'");
     }
 
     while (i < input.length) {
@@ -261,6 +334,13 @@ class RichTextEditingController extends TextEditingController {
           } else if (lower == '/span') {
             closeTag('size_small', plain.length);
             closeTag('size_big', plain.length);
+          } else if (lower == 'a' || lower.startsWith('a ')) {
+            final href = extractHref(rawTag);
+            if (href != null) {
+              openTag('link', plain.length, url: href);
+            }
+          } else if (lower == '/a') {
+            closeTag('link', plain.length);
           }
           i = gt + 1;
           continue;
@@ -344,6 +424,7 @@ class RichTextEditingController extends TextEditingController {
           st = false,
           isSmall = false,
           isBig = false;
+      String? linkUrl;
       for (final f in formats) {
         if (f.start <= segS && f.end >= segE) {
           switch (f.type) {
@@ -359,14 +440,22 @@ class RichTextEditingController extends TextEditingController {
               isSmall = true;
             case 'size_big':
               isBig = true;
+            case 'link':
+              if (f.url != null && f.url!.isNotEmpty) {
+                linkUrl = f.url;
+              }
           }
         }
       }
 
+      final isDarkMode = Theme.of(context).brightness == Brightness.dark;
       TextStyle seg = GoogleFonts.inter(
         textStyle: base,
         fontWeight: b ? FontWeight.w700 : FontWeight.w400,
         fontStyle: it ? FontStyle.italic : FontStyle.normal,
+        color: linkUrl != null
+            ? (isDarkMode ? const Color(0xFF60A5FA) : const Color(0xFF2563EB))
+            : base.color,
       );
       if (isSmall) {
         seg = seg.copyWith(fontSize: 12.0);
@@ -374,10 +463,15 @@ class RichTextEditingController extends TextEditingController {
         seg = seg.copyWith(fontSize: 18.0);
       }
       final decs = <TextDecoration>[];
-      if (u) decs.add(TextDecoration.underline);
+      if (u || linkUrl != null) decs.add(TextDecoration.underline);
       if (st) decs.add(TextDecoration.lineThrough);
       if (decs.isNotEmpty) {
-        seg = seg.copyWith(decoration: TextDecoration.combine(decs));
+        seg = seg.copyWith(
+          decoration: TextDecoration.combine(decs),
+          decorationColor: linkUrl != null
+              ? (isDarkMode ? const Color(0xFF60A5FA) : const Color(0xFF2563EB))
+              : null,
+        );
       }
 
       spans.add(TextSpan(text: text.substring(segS, segE), style: seg));
@@ -433,6 +527,7 @@ class RichTextEditingController extends TextEditingController {
           qt = false,
           isSmall = false,
           isBig = false;
+      String? linkUrl;
       for (final f in formats) {
         if (f.start <= segS && f.end >= segE) {
           switch (f.type) {
@@ -450,6 +545,10 @@ class RichTextEditingController extends TextEditingController {
               isSmall = true;
             case 'size_big':
               isBig = true;
+            case 'link':
+              if (f.url != null && f.url!.isNotEmpty) {
+                linkUrl = f.url;
+              }
           }
         }
       }
@@ -481,6 +580,15 @@ class RichTextEditingController extends TextEditingController {
       } else if (isBig) {
         seg = '<span style="font-size:18px;">$seg</span>';
       }
+      if (linkUrl != null) {
+        final safeHref = linkUrl
+            .replaceAll('&', '&amp;')
+            .replaceAll('"', '&quot;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;');
+        seg =
+            '<a href="$safeHref" target="_blank" rel="noopener noreferrer" style="color:#2563EB;text-decoration:underline;">$seg</a>';
+      }
       buf.write(seg);
     }
     closeBlock();
@@ -509,12 +617,16 @@ class RichTextEditingController extends TextEditingController {
 
     final buf = StringBuffer();
     final activeCounts = <String, int>{};
+    final activeLinkUrls = <String>[];
     final tagStack = <String?>[];
 
-    void pushFmt(String? type) {
+    void pushFmt(String? type, {String? linkUrl}) {
       tagStack.add(type);
       if (type != null) {
         activeCounts[type] = (activeCounts[type] ?? 0) + 1;
+        if (type == 'link' && linkUrl != null) {
+          activeLinkUrls.add(linkUrl);
+        }
       }
     }
 
@@ -529,6 +641,9 @@ class RichTextEditingController extends TextEditingController {
             } else {
               activeCounts[popped] = c;
             }
+            if (popped == 'link' && activeLinkUrls.isNotEmpty) {
+              activeLinkUrls.removeLast();
+            }
           }
         }
         return;
@@ -539,10 +654,27 @@ class RichTextEditingController extends TextEditingController {
       } else {
         activeCounts[type] = c;
       }
+      if (type == 'link' && activeLinkUrls.isNotEmpty) {
+        activeLinkUrls.removeLast();
+      }
       final idx = tagStack.lastIndexOf(type);
       if (idx != -1) {
         tagStack.removeAt(idx);
       }
+    }
+
+    String? extractHref(String tag) {
+      final match = RegExp(
+        r'''href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))''',
+        caseSensitive: false,
+      ).firstMatch(tag);
+      final raw = match?.group(1) ?? match?.group(2) ?? match?.group(3);
+      if (raw == null || raw.trim().isEmpty) return null;
+      return raw
+          .trim()
+          .replaceAll('&amp;', '&')
+          .replaceAll('&quot;', '"')
+          .replaceAll('&#39;', "'");
     }
 
     void appendText(String raw) {
@@ -560,7 +692,16 @@ class RichTextEditingController extends TextEditingController {
       final end = buf.length;
       for (final entry in activeCounts.entries) {
         if (entry.value > 0) {
-          formats.add(FmtRange(start, end, entry.key));
+          formats.add(
+            FmtRange(
+              start,
+              end,
+              entry.key,
+              url: entry.key == 'link' && activeLinkUrls.isNotEmpty
+                  ? activeLinkUrls.last
+                  : null,
+            ),
+          );
         }
       }
     }
@@ -634,6 +775,13 @@ class RichTextEditingController extends TextEditingController {
         }
       } else if (lower == '</span>') {
         popFmt(null);
+      } else if (lower == '<a' || lower.startsWith('<a ')) {
+        final href = extractHref(tag);
+        if (href != null) {
+          pushFmt('link', linkUrl: href);
+        }
+      } else if (lower == '</a>') {
+        popFmt('link');
       }
     }
     if (cursor < html.length) {
@@ -651,7 +799,7 @@ class RichTextEditingController extends TextEditingController {
     });
     _normalizeFormats();
 
-    value = TextEditingValue(
+    super.value = TextEditingValue(
       text: plain,
       selection: TextSelection.collapsed(offset: plain.length),
     );
@@ -716,6 +864,8 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
 
   final _linkUrlCtrl = TextEditingController();
   final _linkFocus = FocusNode();
+  TextSelection? _savedLinkSelection;
+  TextSelection? _suppressedLinkSelection;
   List<BNXTemplate> _customTemplates = [];
   bool _loadingTemplates = false;
   bool _loadingSignatures = false;
@@ -2491,6 +2641,17 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                     (useDesktopWebCompose ? 50 : 64) +
                     (useDesktopWebCompose ? 48 : 50) +
                     6,
+              )
+            else if (_activeToolPopover == null &&
+                _activeLinkAtCursor() != null)
+              _buildLinkPreviewPopover(
+                isDark: isDark,
+                maxW: constraints.maxWidth,
+                link: _activeLinkAtCursor()!,
+                bottomOffset:
+                    (useDesktopWebCompose ? 50 : 64) +
+                    (useDesktopWebCompose ? 48 : 50) +
+                    6,
               ),
           ],
         );
@@ -2621,6 +2782,17 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
               _buildLinkPopover(
                 isDark: isDark,
                 maxW: constraints.maxWidth,
+                bottomOffset:
+                    (useDesktopWebCompose ? 50 : 64) +
+                    (useDesktopWebCompose ? 48 : 50) +
+                    6,
+              )
+            else if (_activeToolPopover == null &&
+                _activeLinkAtCursor() != null)
+              _buildLinkPreviewPopover(
+                isDark: isDark,
+                maxW: constraints.maxWidth,
+                link: _activeLinkAtCursor()!,
                 bottomOffset:
                     (useDesktopWebCompose ? 50 : 64) +
                     (useDesktopWebCompose ? 48 : 50) +
@@ -2972,7 +3144,14 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                 groupId: _toolPopoverTapGroupId,
                 child: _fmtBtn(
                   Icons.link_rounded,
-                  _activeToolPopover == 'link',
+                  _activeToolPopover == 'link' ||
+                      (() {
+                        final c = _activeBodyCtrl as RichTextEditingController;
+                        final s = c.selection;
+                        return s.isValid &&
+                            s.start >= 0 &&
+                            c.linkUrlAt(s.start, s.end) != null;
+                      })(),
                   _toggleLinkPopover,
                   'Link',
                   isDark,
@@ -3777,9 +3956,19 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     setState(() {
       if (_activeToolPopover == 'link') {
         _activeToolPopover = null;
+        _savedLinkSelection = null;
       } else {
+        final ctrl = _activeBodyCtrl as RichTextEditingController;
+        final sel = ctrl.selection;
+        _savedLinkSelection = (sel.isValid && sel.start >= 0) ? sel : null;
+        final existingUrl = (sel.isValid && sel.start >= 0)
+            ? ctrl.linkUrlAt(sel.start, sel.end)
+            : null;
+        _linkUrlCtrl.text = existingUrl ?? '';
+        _linkUrlCtrl.selection = TextSelection.collapsed(
+          offset: _linkUrlCtrl.text.length,
+        );
         _activeToolPopover = 'link';
-        _linkUrlCtrl.clear();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _linkFocus.requestFocus();
         });
@@ -3788,29 +3977,52 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   }
 
   void _commitLink() {
-    final url = _linkUrlCtrl.text.trim();
-    if (url.isNotEmpty) {
-      final ctrl = _activeBodyCtrl;
-      final sel = ctrl.selection;
-      final insertion = ' [$url]';
-      if (sel.isValid && sel.start >= 0 && sel.end <= ctrl.text.length) {
-        final newText = ctrl.text.replaceRange(sel.start, sel.end, insertion);
-        final offset = sel.start + insertion.length;
+    final rawUrl = _linkUrlCtrl.text.trim();
+    final ctrl = _activeBodyCtrl as RichTextEditingController;
+    final sel = _savedLinkSelection ?? ctrl.selection;
+    final hasSelection =
+        sel.isValid &&
+        sel.start >= 0 &&
+        sel.end <= ctrl.text.length &&
+        sel.start < sel.end;
+
+    if (hasSelection) {
+      // Turn the selected characters themselves into a hyperlink (or remove
+      // the link if the input was cleared). Never print the URL separately.
+      ctrl.setLink(sel.start, sel.end, rawUrl);
+      final collapsed = TextSelection.collapsed(offset: sel.end);
+      ctrl.selection = collapsed;
+      _suppressedLinkSelection = collapsed;
+    } else if (rawUrl.isNotEmpty) {
+      final normalized = RichTextEditingController.normalizeLinkUrl(rawUrl);
+      if (normalized.isNotEmpty) {
+        final pos = (sel.isValid && sel.start >= 0 && sel.start <= ctrl.text.length)
+            ? sel.start
+            : ctrl.text.length;
+        final newText = ctrl.text.replaceRange(pos, pos, normalized);
+        final collapsed = TextSelection.collapsed(
+          offset: pos + normalized.length,
+        );
         ctrl.value = TextEditingValue(
           text: newText,
-          selection: TextSelection.collapsed(offset: offset),
+          selection: collapsed,
         );
-      } else {
-        ctrl.text = '${ctrl.text}$insertion';
+        ctrl.setLink(pos, pos + normalized.length, normalized);
+        _suppressedLinkSelection = collapsed;
       }
-      if (_tab.index == 0) {
-        ref.read(appUiProvider.notifier).updateComposeDraft(body: ctrl.text);
-      }
+    }
+
+    if (_tab.index == 0) {
+      ref.read(appUiProvider.notifier).updateComposeDraft(
+        body: ctrl.formats.isNotEmpty ? ctrl.toHtml() : ctrl.text,
+      );
     }
     setState(() {
       _activeToolPopover = null;
+      _savedLinkSelection = null;
       _linkUrlCtrl.clear();
     });
+    _activeBodyFocusNode.requestFocus();
   }
 
   Future<void> _toggleTemplatesPopover() async {
@@ -4271,6 +4483,84 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                     ),
                   ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  ({int start, int end, String url})? _activeLinkAtCursor() {
+    final ctrl = _activeBodyCtrl as RichTextEditingController;
+    final sel = ctrl.selection;
+    if (!sel.isValid || sel.start < 0) return null;
+    if (_suppressedLinkSelection != null) {
+      if (sel == _suppressedLinkSelection) return null;
+      _suppressedLinkSelection = null;
+    }
+    return ctrl.linkAt(sel.start, sel.end);
+  }
+
+  void _editExistingLink(({int start, int end, String url}) link) {
+    setState(() {
+      _savedLinkSelection = TextSelection(
+        baseOffset: link.start,
+        extentOffset: link.end,
+      );
+      _linkUrlCtrl.text = link.url;
+      _linkUrlCtrl.selection = TextSelection.collapsed(
+        offset: _linkUrlCtrl.text.length,
+      );
+      _activeToolPopover = 'link';
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _linkFocus.requestFocus();
+    });
+  }
+
+  void _removeExistingLink(({int start, int end, String url}) link) {
+    final ctrl = _activeBodyCtrl as RichTextEditingController;
+    ctrl.setLink(link.start, link.end, '');
+    if (_tab.index == 0) {
+      ref.read(appUiProvider.notifier).updateComposeDraft(
+        body: ctrl.formats.isNotEmpty ? ctrl.toHtml() : ctrl.text,
+      );
+    }
+    setState(() {});
+  }
+
+  Widget _buildLinkPreviewPopover({
+    required bool isDark,
+    required double maxW,
+    required ({int start, int end, String url}) link,
+    required double bottomOffset,
+  }) {
+    final cardWidth = (maxW - 24).clamp(240.0, 360.0);
+    return Positioned(
+      right: 12,
+      bottom: bottomOffset,
+      child: TapRegion(
+        groupId: _toolPopoverTapGroupId,
+        child: Material(
+          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          elevation: 10,
+          shadowColor: Colors.black.withValues(alpha: isDark ? 0.45 : 0.16),
+          borderRadius: BorderRadius.circular(10),
+          clipBehavior: Clip.antiAlias,
+          child: Container(
+            width: cardWidth,
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+              ),
+            ),
+            child: _LinkPreviewBar(
+              isDark: isDark,
+              url: link.url,
+              onEdit: () => _editExistingLink(link),
+              onRemove: () => _removeExistingLink(link),
             ),
           ),
         ),
@@ -5555,6 +5845,11 @@ class ComposeRichTextToolbar extends StatefulWidget {
 class _ComposeRichTextToolbarState extends State<ComposeRichTextToolbar> {
   String _style = 'Normal';
   TextSelection? _savedSelection;
+  bool _showLinkPopover = false;
+  TextSelection? _savedLinkSelection;
+  TextSelection? _suppressedLinkSelection;
+  final TextEditingController _linkUrlCtrl = TextEditingController();
+  final FocusNode _linkFocus = FocusNode();
 
   @override
   void initState() {
@@ -5576,6 +5871,8 @@ class _ComposeRichTextToolbarState extends State<ComposeRichTextToolbar> {
   @override
   void dispose() {
     widget.controller.removeListener(_onControllerChanged);
+    _linkUrlCtrl.dispose();
+    _linkFocus.dispose();
     super.dispose();
   }
 
@@ -5792,24 +6089,73 @@ class _ComposeRichTextToolbarState extends State<ComposeRichTextToolbar> {
     });
   }
 
-  Future<void> _insertLink() async {
-    final result = await showDialog<String>(
-      context: context,
-      builder: (_) => const _InsertLinkDialog(),
-    );
-    if (result == null || result.isEmpty || !mounted) return;
+  void _toggleLinkPopover() {
+    setState(() {
+      if (_showLinkPopover) {
+        _showLinkPopover = false;
+        _savedLinkSelection = null;
+      } else {
+        final ctrl = widget.controller;
+        final sel = (ctrl.selection.isValid && !ctrl.selection.isCollapsed)
+            ? ctrl.selection
+            : (_savedSelection ?? ctrl.selection);
+        _savedLinkSelection = (sel.isValid && sel.start >= 0) ? sel : null;
+        final existingUrl = (sel.isValid && sel.start >= 0)
+            ? ctrl.linkUrlAt(sel.start, sel.end)
+            : null;
+        _linkUrlCtrl.text = existingUrl ?? '';
+        _linkUrlCtrl.selection = TextSelection.collapsed(
+          offset: _linkUrlCtrl.text.length,
+        );
+        _showLinkPopover = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _linkFocus.requestFocus();
+        });
+      }
+    });
+  }
 
+  void _commitLink() {
+    final rawUrl = _linkUrlCtrl.text.trim();
     final ctrl = widget.controller;
-    final sel = ctrl.selection;
-    final pos = sel.isValid
-        ? sel.start.clamp(0, ctrl.text.length)
-        : ctrl.text.length;
-    final end = sel.isValid ? sel.end.clamp(pos, ctrl.text.length) : pos;
-    final newText = ctrl.text.replaceRange(pos, end, result);
-    ctrl.value = ctrl.value.copyWith(
-      text: newText,
-      selection: TextSelection.collapsed(offset: pos + result.length),
-    );
+    final sel = _savedLinkSelection ?? _savedSelection ?? ctrl.selection;
+    final hasSelection =
+        sel.isValid &&
+        sel.start >= 0 &&
+        sel.end <= ctrl.text.length &&
+        sel.start < sel.end;
+
+    if (hasSelection) {
+      // Apply/update/remove hyperlink directly on the selected text without
+      // printing the URL separately.
+      ctrl.setLink(sel.start, sel.end, rawUrl);
+      final collapsed = TextSelection.collapsed(offset: sel.end);
+      ctrl.selection = collapsed;
+      _suppressedLinkSelection = collapsed;
+    } else if (rawUrl.isNotEmpty) {
+      final normalized = RichTextEditingController.normalizeLinkUrl(rawUrl);
+      if (normalized.isNotEmpty) {
+        final pos = (sel.isValid && sel.start >= 0 && sel.start <= ctrl.text.length)
+            ? sel.start
+            : ctrl.text.length;
+        final newText = ctrl.text.replaceRange(pos, pos, normalized);
+        final collapsed = TextSelection.collapsed(
+          offset: pos + normalized.length,
+        );
+        ctrl.value = TextEditingValue(
+          text: newText,
+          selection: collapsed,
+        );
+        ctrl.setLink(pos, pos + normalized.length, normalized);
+        _suppressedLinkSelection = collapsed;
+      }
+    }
+
+    setState(() {
+      _showLinkPopover = false;
+      _savedLinkSelection = null;
+      _linkUrlCtrl.clear();
+    });
     widget.focusNode.requestFocus();
   }
 
@@ -5854,10 +6200,18 @@ class _ComposeRichTextToolbarState extends State<ComposeRichTextToolbar> {
 
   @override
   Widget build(BuildContext context) {
-    final bg = widget.isDark
+    final isDark = widget.isDark;
+    final bg = isDark
         ? const Color(0xFF1A2435)
         : const Color(0xFFF8FAFC);
-    return Container(
+    final sel = widget.controller.selection;
+    final isLinkActive =
+        _showLinkPopover ||
+        (sel.isValid &&
+            sel.start >= 0 &&
+            widget.controller.linkUrlAt(sel.start, sel.end) != null);
+
+    final toolbar = Container(
       height: 44,
       decoration: BoxDecoration(
         color: bg,
@@ -5985,7 +6339,7 @@ class _ComposeRichTextToolbarState extends State<ComposeRichTextToolbar> {
               'Indent -',
             ),
             _vDiv(),
-            _fmtBtn(Icons.link_rounded, false, _insertLink, 'Link'),
+            _fmtBtn(Icons.link_rounded, isLinkActive, _toggleLinkPopover, 'Link'),
             _fmtBtn(
               Icons.format_clear_rounded,
               false,
@@ -5999,46 +6353,270 @@ class _ComposeRichTextToolbarState extends State<ComposeRichTextToolbar> {
         ),
       ),
     );
+
+    if (!_showLinkPopover) {
+      final isSuppressed =
+          _suppressedLinkSelection != null && sel == _suppressedLinkSelection;
+      if (_suppressedLinkSelection != null && !isSuppressed) {
+        _suppressedLinkSelection = null;
+      }
+      final activeLink = (!isSuppressed && sel.isValid && sel.start >= 0)
+          ? widget.controller.linkAt(sel.start, sel.end)
+          : null;
+      if (activeLink == null) return toolbar;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              border: Border(
+                top: BorderSide(
+                  color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+                ),
+                bottom: BorderSide(
+                  color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+                ),
+              ),
+            ),
+            child: _LinkPreviewBar(
+              isDark: isDark,
+              url: activeLink.url,
+              onEdit: () {
+                setState(() {
+                  _savedLinkSelection = TextSelection(
+                    baseOffset: activeLink.start,
+                    extentOffset: activeLink.end,
+                  );
+                  _linkUrlCtrl.text = activeLink.url;
+                  _linkUrlCtrl.selection = TextSelection.collapsed(
+                    offset: _linkUrlCtrl.text.length,
+                  );
+                  _showLinkPopover = true;
+                });
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _linkFocus.requestFocus();
+                });
+              },
+              onRemove: () {
+                widget.controller.setLink(
+                  activeLink.start,
+                  activeLink.end,
+                  '',
+                );
+                setState(() {});
+              },
+            ),
+          ),
+          toolbar,
+        ],
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            border: Border(
+              top: BorderSide(
+                color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+              ),
+              bottom: BorderSide(
+                color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+              ),
+            ),
+          ),
+          child: Row(
+            children: [
+              Text(
+                'Enter link:',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: isDark ? Colors.white70 : const Color(0xFF334155),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _linkUrlCtrl,
+                  focusNode: _linkFocus,
+                  onSubmitted: (_) => _commitLink(),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'https://...',
+                    hintStyle: TextStyle(
+                      fontSize: 12,
+                      color: isDark
+                          ? Colors.white38
+                          : const Color(0xFF94A3B8),
+                    ),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide: BorderSide(
+                        color: isDark
+                            ? Colors.white24
+                            : const Color(0xFFCBD5E1),
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide: BorderSide(
+                        color: isDark
+                            ? Colors.white24
+                            : const Color(0xFFCBD5E1),
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide: const BorderSide(
+                        color: Color(0xFF3B82F6),
+                        width: 1.4,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: _commitLink,
+                borderRadius: BorderRadius.circular(6),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Text(
+                    'Save',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF2563EB),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        toolbar,
+      ],
+    );
   }
 }
 
-class _InsertLinkDialog extends StatefulWidget {
-  const _InsertLinkDialog();
+/// Compact inline link bar shown when the cursor is inside a hyperlink:
+/// `Visit URL: <clickable url>   Edit | Remove`
+class _LinkPreviewBar extends StatelessWidget {
+  final bool isDark;
+  final String url;
+  final VoidCallback onEdit;
+  final VoidCallback onRemove;
 
-  @override
-  State<_InsertLinkDialog> createState() => _InsertLinkDialogState();
-}
+  const _LinkPreviewBar({
+    required this.isDark,
+    required this.url,
+    required this.onEdit,
+    required this.onRemove,
+  });
 
-class _InsertLinkDialogState extends State<_InsertLinkDialog> {
-  late final TextEditingController _urlCtrl = TextEditingController(
-    text: 'https://',
-  );
-
-  @override
-  void dispose() {
-    _urlCtrl.dispose();
-    super.dispose();
+  Future<void> _openUrl() async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Insert Link', style: TextStyle(fontSize: 16)),
-      content: TextField(
-        controller: _urlCtrl,
-        autofocus: true,
-        decoration: const InputDecoration(hintText: 'https://example.com'),
+    final linkColor = isDark
+        ? const Color(0xFF60A5FA)
+        : const Color(0xFF2563EB);
+    final labelColor = isDark ? Colors.white70 : const Color(0xFF334155);
+    final dividerColor = isDark ? Colors.white24 : const Color(0xFFCBD5E1);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(
+        children: [
+          Text(
+            'Visit URL:',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: labelColor,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: InkWell(
+              onTap: _openUrl,
+              borderRadius: BorderRadius.circular(4),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Text(
+                  url,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: linkColor,
+                    decoration: TextDecoration.underline,
+                    decorationColor: linkColor,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          InkWell(
+            onTap: onEdit,
+            borderRadius: BorderRadius.circular(4),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Text(
+                'Edit',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: labelColor,
+                ),
+              ),
+            ),
+          ),
+          Container(
+            width: 1,
+            height: 14,
+            margin: const EdgeInsets.symmetric(horizontal: 6),
+            color: dividerColor,
+          ),
+          InkWell(
+            onTap: onRemove,
+            borderRadius: BorderRadius.circular(4),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Text(
+                'Remove',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white60 : const Color(0xFF475569),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, _urlCtrl.text.trim()),
-          child: const Text('Insert'),
-        ),
-      ],
     );
   }
 }

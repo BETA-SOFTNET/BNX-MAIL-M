@@ -221,7 +221,10 @@ class EmailModel {
       return '${cleanSender}_${cleanRecipient}_${cleanSubject}_$dateSec';
     }
     final cleanId = id.replaceAll(RegExp(r'^[a-zA-Z_]+'), '');
-    return cleanId.isNotEmpty ? cleanId : id;
+    final baseId = cleanId.isNotEmpty ? cleanId : id;
+    if (isSent) return 'sent_$baseId';
+    if (isDraft) return 'draft_$baseId';
+    return baseId;
   }
 
   /// Parses an email from the API JSON response.

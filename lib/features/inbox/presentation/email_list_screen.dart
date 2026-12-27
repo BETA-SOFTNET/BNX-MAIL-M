@@ -844,6 +844,15 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                               openEmailDetails(email);
                             }
                           },
+                          onOpen: () {
+                            if (email.isDraft ||
+                                email.memberOfFolders.contains('Draft') ||
+                                effectiveFolder == 'Draft') {
+                              _openDraftInCompose(email, isDesktopOS);
+                            } else {
+                              openEmailDetails(email);
+                            }
+                          },
                         );
                       },
                     );
@@ -992,6 +1001,20 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                                               .read(appUiProvider.notifier)
                                               .toggleEmailSelection(email.id);
                                         } else if (email.isDraft ||
+                                            email.memberOfFolders.contains(
+                                              'Draft',
+                                            ) ||
+                                            effectiveFolder == 'Draft') {
+                                          _openDraftInCompose(
+                                            email,
+                                            isDesktopOS,
+                                          );
+                                        } else {
+                                          openEmailDetails(email);
+                                        }
+                                      },
+                                      onOpen: () {
+                                        if (email.isDraft ||
                                             email.memberOfFolders.contains(
                                               'Draft',
                                             ) ||

@@ -339,6 +339,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
         }
 
         merged[key] = existing.copyWith(
+          body: e.body.isNotEmpty ? e.body : existing.body,
+          htmlBody: e.htmlBody.isNotEmpty ? e.htmlBody : existing.htmlBody,
           isStarred: isNowStarred,
           isSnoozed: isSnoozedNow,
           snoozeUntil: isSnoozedNow ? (e.snoozeUntil ?? existing.snoozeUntil) : null,

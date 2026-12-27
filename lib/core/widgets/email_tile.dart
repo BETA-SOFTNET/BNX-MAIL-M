@@ -18,12 +18,14 @@ class EmailTile extends ConsumerStatefulWidget {
   final EmailModel email;
   final bool isSelected;
   final VoidCallback onTap;
+  final VoidCallback? onOpen;
 
   const EmailTile({
     super.key,
     required this.email,
     this.isSelected = false,
     required this.onTap,
+    this.onOpen,
   });
 
   @override
@@ -350,7 +352,9 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  email.body,
+                                  emailBodyPlainText(email.body)
+                                      .replaceAll(RegExp(r'\s+'), ' ')
+                                      .trim(),
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: isDark
@@ -448,7 +452,8 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                           // Open Button (Only visible if selected for bulk / selection mode active)
                           if (isSelectedForBulk) ...[
                             GestureDetector(
-                              onTap: widget.onTap,
+                              behavior: HitTestBehavior.opaque,
+                              onTap: widget.onOpen ?? widget.onTap,
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,
@@ -693,7 +698,8 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                               style: TextStyle(fontWeight: textWeight),
                             ),
                             TextSpan(
-                              text: ' — ${email.body}',
+                              text:
+                                  ' — ${emailBodyPlainText(email.body).replaceAll(RegExp(r'\s+'), ' ').trim()}',
                               style: TextStyle(
                                 color: isDark
                                     ? BNXColors.darkTextSecondary
@@ -720,7 +726,8 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                     if (isSelectedForBulk) ...[
                       const SizedBox(width: 8),
                       GestureDetector(
-                        onTap: widget.onTap,
+                        behavior: HitTestBehavior.opaque,
+                        onTap: widget.onOpen ?? widget.onTap,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
@@ -1069,7 +1076,8 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                                   ),
                                 ),
                                 TextSpan(
-                                  text: ' — ${email.body}',
+                                  text:
+                                      ' — ${emailBodyPlainText(email.body).replaceAll(RegExp(r'\s+'), ' ').trim()}',
                                   style: TextStyle(
                                     fontWeight: FontWeight.normal,
                                     color: isDark
@@ -1271,7 +1279,8 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                         ),
                       ),
                       TextSpan(
-                        text: ' — ${email.body}',
+                        text:
+                            ' — ${emailBodyPlainText(email.body).replaceAll(RegExp(r'\s+'), ' ').trim()}',
                         style: TextStyle(
                           fontWeight: FontWeight.normal,
                           color: isDark
