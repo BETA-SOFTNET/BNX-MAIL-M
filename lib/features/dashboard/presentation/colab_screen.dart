@@ -4961,6 +4961,20 @@ class _CasboxInteractiveWidgetState
         final senderKey = m.sender.trim().toLowerCase();
         return seenSenders.add(senderKey);
       });
+    } else if (_activeTab == 'Combine' || _activeTab == 'Combined Chat') {
+      // Group Combine messages by conversation partner (normalized handle/email),
+      // keeping only the latest message per person (list is sorted newest-first).
+      final seenContacts = <String>{};
+      messages.retainWhere((m) {
+        final rawContact = (isSentByMe(m) ? m.to : m.sender)
+            .trim()
+            .toLowerCase();
+        final contactKey = rawContact.contains('@')
+            ? rawContact.split('@').first
+            : rawContact;
+        if (contactKey.isEmpty) return true;
+        return seenContacts.add(contactKey);
+      });
     }
 
     final selectedThreadId = ref.watch(selectedCasboxThreadProvider);
