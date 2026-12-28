@@ -9,6 +9,7 @@ import '../core/router/router.dart';
 import 'repositories/user_repository.dart';
 import 'repositories/settings_repository.dart';
 import '../features/auth/presentation/notifiers/auth_notifier.dart';
+import '../core/network/account_switch_coordinator.dart';
 import '../core/network/api_client.dart';
 import '../core/network/token_service.dart';
 import '../core/widgets/avatar_widget.dart';
@@ -152,19 +153,23 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
       state.firstWhere((a) => a.isActive, orElse: () => state.first);
 
   Future<void> switchAccount(String id, [WidgetRef? ref]) async {
-    final cleanId = id.trim().toLowerCase();
+    final cleanId = AccountSwitchCoordinator.normalizeKey(id);
+    final coordinator = AccountSwitchCoordinator.instance;
     final current = activeAccount;
     final currentEmail = current.email.trim().toLowerCase();
     final currentId = current.id.trim().toLowerCase();
-    // Safe no-op if the user taps the already-active account.
+    // Safe no-op only if already on this account and no switch is in flight.
     if (current.id != 'loading' &&
+        !coordinator.isSwitching &&
         (cleanId == currentEmail || cleanId == currentId)) {
       return;
     }
 
+    final switchCtx = coordinator.beginSwitch(cleanId);
+    final int epoch = switchCtx.epoch;
     final int gen = ++_accountRevision;
     _inFlightLoad = null;
-    print('[SWITCH] start target=$cleanId gen=$gen');
+    print('[SWITCH] start target=$cleanId gen=$gen epoch=$epoch');
 
     // Capture all notifiers synchronously BEFORE any await / navigation so a
     // disposed WidgetRef (e.g. ProfileScreen unmounted by context.go('/home'))
@@ -178,11 +183,17 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
     final storageQuota = ref?.read(storageQuotaProvider.notifier);
     final settingsNotifier = ref?.read(settingsProvider.notifier);
 
+    bool isCurrent() =>
+        mounted && gen == _accountRevision && coordinator.isCurrent(epoch, cleanId);
+
     // Step 1 & 2: Immediately activate skeleton reload flag, clear UI selection/
-    // search/compose state, and cancel Account A's in-flight mail requests so
-    // Account A's emails never flash for even a single frame.
+    // search/compose state, and cancel previous in-flight mail requests so
+    // stale emails never flash for even a single frame.
     appUi?.resetForAccountSwitch();
-    emailNotifier?.beginAccountSwitch(cleanId);
+    emailNotifier?.beginAccountSwitch(
+      cleanId,
+      cancelToken: switchCtx.cancelToken,
+    );
 
     // Clear short-lived cross-caller TTL caches so Account A's cached profile/
     // settings are never returned for Account B.
@@ -190,13 +201,26 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
     SettingsRepository.invalidateSettingsCache();
 
     try {
-      // Step 3: Atomically swap active account & auth token pointer.
+      // Pin the target account's bearer token directly from the registry so
+      // even rapid A -> B -> C -> D taps send the exact intended token.
+      final registry = await TokenService.getSavedAccountsFromRegistry();
+      if (!isCurrent()) return;
+      final targetEntry = registry.firstWhere(
+        (a) =>
+            (a['email']?.toString().trim().toLowerCase() ?? '') == cleanId,
+        orElse: () => const <String, dynamic>{},
+      );
+      final pinnedToken = targetEntry['accessToken']?.toString();
+      final effectiveToken =
+          (pinnedToken != null && pinnedToken.isNotEmpty) ? pinnedToken : null;
+
+      // Step 3: Atomically swap active account & auth token pointer (serialized).
       await TokenService.switchActiveAccountSession(cleanId);
-      print('[SWITCH] token updated target=$cleanId gen=$gen');
-      if (!mounted || gen != _accountRevision) return;
+      print('[SWITCH] token updated target=$cleanId gen=$gen epoch=$epoch');
+      if (!isCurrent()) return;
 
       final cached = await TokenService.getUserSettings(cleanId);
-      if (!mounted || gen != _accountRevision) return;
+      if (!isCurrent()) return;
 
       final phone = (cached?['phoneNumber'] ?? cached?['phone'])?.toString();
       final recEmail = cached?['recoveryEmail']?.toString();
@@ -227,17 +251,23 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
       }).toList();
 
       // Step 5A (Critical — unlocks the skeleton): Fetch Primary Inbox (limit=30)
-      // and User Profile for Account B first, keeping Account B active on error.
+      // and User Profile for Account B first with pinned token + epoch.
       if (emailNotifier != null) {
-        final profileFuture = UserRepository.getProfile(email: cleanId)
-            .timeout(const Duration(seconds: 8))
-            .catchError((_) => null);
-        await emailNotifier.loadPrimaryInboxForSwitch(cleanId);
-        print('[SWITCH] inbox fetch done target=$cleanId gen=$gen');
-        if (!mounted || gen != _accountRevision) return;
+        final profileFuture = UserRepository.getProfile(
+          email: cleanId,
+          tempToken: effectiveToken,
+        ).timeout(const Duration(seconds: 8)).catchError((_) => null);
+        await emailNotifier.loadPrimaryInboxForSwitch(
+          cleanId,
+          switchEpoch: epoch,
+          cancelToken: switchCtx.cancelToken,
+          tempToken: effectiveToken,
+        );
+        print('[SWITCH] inbox fetch done target=$cleanId gen=$gen epoch=$epoch');
+        if (!isCurrent()) return;
 
         final profile = await profileFuture;
-        if (!mounted || gen != _accountRevision) return;
+        if (!isCurrent()) return;
         if (profile != null &&
             profile.email.trim().toLowerCase() == cleanId) {
           state = state.map((acc) {
@@ -259,21 +289,22 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
         }
       }
     } catch (e) {
-      print('[SWITCH] error target=$cleanId gen=$gen: $e');
+      print('[SWITCH] error target=$cleanId gen=$gen epoch=$epoch: $e');
     } finally {
-      if (gen == _accountRevision) {
+      coordinator.finishSwitch(epoch);
+      if (gen == _accountRevision && coordinator.isCurrent(epoch, cleanId)) {
         appUi?.setSwitchingAccount(false);
-        print('[SWITCH] loading cleared gen=$gen');
+        print('[SWITCH] loading cleared gen=$gen epoch=$epoch');
       }
     }
 
-    if (!mounted || gen != _accountRevision) return;
+    if (!isCurrent()) return;
 
     // Step 5B (Non-blocking background): Hydrate secondary modules only after
-    // Primary Inbox is already rendered so switching never causes a storm.
+    // Primary Inbox is already rendered AND only if this epoch is still current.
     unawaited(
       Future.microtask(() async {
-        if (!mounted || gen != _accountRevision) return;
+        if (!isCurrent()) return;
         colabList?.switchAccountContext(cleanId);
         colabInvites?.switchAccountContext(cleanId);
         casbox?.switchAccountContext(cleanId);

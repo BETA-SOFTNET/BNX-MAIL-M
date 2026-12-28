@@ -262,10 +262,12 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
   ) {
     final emails = ref.watch(emailListProvider);
 
-    // Determine which emails are currently "visible" to select them all
-    // Logic should match EmailListScreen's filtering logic for consistency
-    final visibleEmailIds = emails
-        .where((e) {
+    final publishedIds = ref.watch(visibleFolderEmailIdsProvider);
+    // Use the exact visible email IDs published by EmailListScreen so Select
+    // All counts always match every folder and mobile sub-tab.
+    final visibleEmailIds = publishedIds ??
+        emails
+            .where((e) {
           if (uiState.activeLabel != null) {
             if (e.isTrash) return false;
             final labelQuery = uiState.activeLabel!.trim().toLowerCase();

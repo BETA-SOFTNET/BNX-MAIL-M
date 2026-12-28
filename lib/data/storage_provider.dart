@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/account_switch_coordinator.dart';
 import '../../core/network/token_service.dart';
 import 'repositories/storage_repository.dart';
 import 'account_provider.dart';
@@ -12,6 +13,7 @@ class StorageQuotaNotifier extends StateNotifier<AsyncValue<StorageQuota>> {
   // — coalesce into a single HTTP request.
   bool _isFetching = false;
   bool _pendingRefresh = false;
+  int _fetchGeneration = 0;
   String? _loadedEmail;
 
   StorageQuotaNotifier() : super(const AsyncValue.loading()) {
@@ -31,10 +33,15 @@ class StorageQuotaNotifier extends StateNotifier<AsyncValue<StorageQuota>> {
   /// Resolves the active account and fetches its quota once per account.
   Future<void> fetchQuota({bool force = false}) async {
     if (_isFetching) {
-      if (force) _pendingRefresh = true;
+      if (force) {
+        _fetchGeneration++;
+        _pendingRefresh = true;
+      }
       return;
     }
     _isFetching = true;
+    final gen = ++_fetchGeneration;
+    final switchEpoch = AccountSwitchCoordinator.instance.epoch;
     try {
       // Cold-start guard: never hit the protected quota endpoint before login.
       if (!await TokenService.hasActiveSession()) return;
@@ -42,6 +49,11 @@ class StorageQuotaNotifier extends StateNotifier<AsyncValue<StorageQuota>> {
           .trim()
           .toLowerCase();
       if (email.isEmpty) return;
+      if (!mounted ||
+          gen != _fetchGeneration ||
+          !AccountSwitchCoordinator.instance.isCurrent(switchEpoch, email)) {
+        return;
+      }
 
       // Already displaying this account's data — skip the duplicate request.
       if (!force && _loadedEmail == email && state.hasValue) return;
@@ -53,12 +65,21 @@ class StorageQuotaNotifier extends StateNotifier<AsyncValue<StorageQuota>> {
       }
 
       final quota = await StorageRepository.fetchStorageQuota();
-      if (mounted) {
-        state = AsyncValue.data(quota);
-        _loadedEmail = email;
+      final activeEmail = (await TokenService.getUserEmail() ?? '')
+          .trim()
+          .toLowerCase();
+      if (!mounted ||
+          gen != _fetchGeneration ||
+          activeEmail != email ||
+          !AccountSwitchCoordinator.instance.isCurrent(switchEpoch, email)) {
+        return;
       }
+      state = AsyncValue.data(quota);
+      _loadedEmail = email;
     } catch (e, st) {
-      if (mounted) {
+      if (mounted &&
+          gen == _fetchGeneration &&
+          AccountSwitchCoordinator.instance.isCurrent(switchEpoch)) {
         state = AsyncValue.error(e, st);
       }
     } finally {

@@ -581,3 +581,10 @@ class EmailDateFilterState {
 
 final emailDateFilterProvider =
     StateProvider<EmailDateFilterState>((ref) => const EmailDateFilterState());
+
+/// Holds the exact IDs of emails currently visible in EmailListScreen so
+/// TopSearchBar's "Select All" count always matches the rendered list on every
+/// folder and mobile sub-tab (Primary, Unread, Sent, Draft, Important, etc.).
+final visibleFolderEmailIdsProvider = StateProvider<List<String>?>(
+  (ref) => null,
+);

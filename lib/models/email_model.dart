@@ -92,13 +92,10 @@ class EmailModel {
     final sender = senderEmail.trim().toLowerCase();
     if (account.isEmpty) return false;
     if (sender.contains('@')) return sender == account;
-    // Some Sent payloads omit the sender. Keep folder provenance, unless the
-    // inbox also returned the row or it was addressed to the active mailbox.
-    return !memberOfFolders.contains('Inbox') &&
-        !recipient
-            .toLowerCase()
-            .split(RegExp(r'[,;]'))
-            .any((address) => address.trim() == account);
+    // Some Sent payloads omit the sender (or use "me" / display name).
+    // If the server explicitly returned this row in the Sent folder, keep it
+    // listed in Sent (including self-sent emails).
+    return memberOfFolders.contains('Sent') || isSent;
   }
 
   static String? categoryName(String value) {

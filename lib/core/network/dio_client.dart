@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'account_switch_coordinator.dart';
 import 'api_client.dart';
 import 'connectivity_service.dart';
 import 'token_service.dart';
@@ -51,6 +52,19 @@ class DioClient {
 
           final bool useAuth = options.extra['auth'] != false;
           final String? tempToken = options.extra['tempToken'] as String?;
+          // Stamp each authenticated request with the switch epoch and account
+          // that originated it so a late 401 never triggers refresh/logout for
+          // a newly switched account.
+          if (useAuth && tempToken == null) {
+            options.extra.putIfAbsent(
+              '_switchEpoch',
+              () => AccountSwitchCoordinator.instance.epoch,
+            );
+            options.extra.putIfAbsent(
+              '_requestAccount',
+              () => AccountSwitchCoordinator.instance.activeAccountKey,
+            );
+          }
           if (useAuth &&
               !options.headers.containsKey('Authorization')) {
             final token = tempToken ?? await TokenService.getAccessToken();
@@ -74,12 +88,33 @@ class DioClient {
           final bool useAuth = req.extra['auth'] != false;
           final bool alreadyRetried = req.extra['_retried'] == true;
           final bool isFormData = req.data is FormData;
+          final bool isTempToken = req.extra['tempToken'] != null;
+          final int? reqEpoch = req.extra['_switchEpoch'] as int?;
+          final String? reqAccount = req.extra['_requestAccount'] as String?;
+          final bool staleRequest =
+              !isTempToken &&
+              reqEpoch != null &&
+              !AccountSwitchCoordinator.instance.isCurrent(
+                reqEpoch,
+                reqAccount,
+              );
 
           if (err.response?.statusCode == 401 &&
               useAuth &&
               !alreadyRetried &&
-              !isFormData) {
+              !isFormData &&
+              !staleRequest) {
             final refreshed = await ApiClient.refreshSessionSilently();
+            // Re-check epoch after async refresh so a superseded account's
+            // request NEVER retries using the newly active account's token.
+            if (reqEpoch != null &&
+                !isTempToken &&
+                !AccountSwitchCoordinator.instance.isCurrent(
+                  reqEpoch,
+                  reqAccount,
+                )) {
+              return handler.next(err);
+            }
             if (refreshed) {
               final newToken = await TokenService.getAccessToken();
               if (newToken != null && newToken.isNotEmpty) {
@@ -94,7 +129,12 @@ class DioClient {
               } on DioException catch (retryErr) {
                 return handler.next(retryErr);
               }
-            } else {
+            } else if (isTempToken ||
+                reqEpoch == null ||
+                AccountSwitchCoordinator.instance.isCurrent(
+                  reqEpoch,
+                  reqAccount,
+                )) {
               await ApiClient.handleAuthFailure();
             }
           }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:isolate';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import '../../core/network/account_switch_coordinator.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/network/local_cache_service.dart';
@@ -108,16 +109,24 @@ class MailRepository {
     int limit = 100,
     bool expandPagination = true,
     CancelToken? cancelToken,
+    String? expectedAccountEmail,
+    int? switchEpoch,
+    String? tempToken,
   }) async {
     if (nonMailFolders.contains(folder)) {
       return [];
     }
-    final accountEmail = await TokenService.getUserEmail() ?? '';
+    final accountEmail = (expectedAccountEmail != null &&
+            expectedAccountEmail.trim().isNotEmpty)
+        ? expectedAccountEmail.trim().toLowerCase()
+        : (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
     final key = '$accountEmail:$folder-$limit-$expandPagination';
-    // Never reuse an in-flight Future when the caller supplies a CancelToken
-    // (e.g. account switch / folder switch), otherwise switching back to the
-    // same account can inherit an already-cancelled request and error out.
-    if (cancelToken == null && _inFlightFetches.containsKey(key)) {
+    // Never reuse an in-flight Future when the caller supplies a CancelToken,
+    // tempToken, or switchEpoch (e.g. account switch / folder switch),
+    // otherwise rapid switching can inherit an already-cancelled request.
+    final bool canDedupe =
+        cancelToken == null && switchEpoch == null && tempToken == null;
+    if (canDedupe && _inFlightFetches.containsKey(key)) {
       print('[STAGE 1: DEDUP] Reusing in-flight request for $key');
       return _inFlightFetches[key]!;
     }
@@ -127,14 +136,16 @@ class MailRepository {
       expandPagination: expandPagination,
       accountEmail: accountEmail,
       cancelToken: cancelToken,
+      switchEpoch: switchEpoch,
+      tempToken: tempToken,
     );
-    if (cancelToken == null) {
+    if (canDedupe) {
       _inFlightFetches[key] = future;
     }
     try {
       return await future;
     } finally {
-      if (cancelToken == null) {
+      if (canDedupe) {
         _inFlightFetches.remove(key);
       }
     }
@@ -146,7 +157,16 @@ class MailRepository {
     bool expandPagination = true,
     required String accountEmail,
     CancelToken? cancelToken,
+    int? switchEpoch,
+    String? tempToken,
   }) async {
+    bool isStillCurrent() {
+      if (switchEpoch == null) return true;
+      return AccountSwitchCoordinator.instance.isCurrent(
+        switchEpoch,
+        accountEmail,
+      );
+    }
     final path = _folderPaths[folder] ?? '/api/mail/inbox';
     dynamic res;
 
@@ -205,6 +225,7 @@ class MailRepository {
           candPath,
           queryParams: candParams,
           cancelToken: cancelToken,
+          tempToken: tempToken,
         );
         final list = _extractList(res);
         if (list != null) {
@@ -220,7 +241,7 @@ class MailRepository {
       }
     }
 
-    if (res == null) {
+    if (res == null || !isStillCurrent()) {
       return [];
     }
 
@@ -230,13 +251,17 @@ class MailRepository {
       if (dataObj is Map && dataObj['totalCount'] != null) {
         final tc = int.tryParse(dataObj['totalCount'].toString());
         if (tc != null) {
-          serverFolderCounts[folder] = tc;
+          if (isStillCurrent()) {
+            serverFolderCounts[folder] = tc;
+          }
           reportedTotal = tc;
         }
       } else if (res['totalCount'] != null) {
         final tc = int.tryParse(res['totalCount'].toString());
         if (tc != null) {
-          serverFolderCounts[folder] = tc;
+          if (isStillCurrent()) {
+            serverFolderCounts[folder] = tc;
+          }
           reportedTotal = tc;
         }
       }
@@ -288,8 +313,9 @@ class MailRepository {
     );
 
     // Keep the latest Inbox payload on disk for instant cold-start hydration.
-    // Fire-and-forget: cache writes must never delay or break the API flow.
-    if (folder == 'Inbox' && rawList.isNotEmpty) {
+    // Only write if the originating switch epoch is still current so a late
+    // response from an earlier account never poisons disk cache.
+    if (folder == 'Inbox' && rawList.isNotEmpty && isStillCurrent()) {
       unawaited(
         LocalCacheService.instance.writeRawFolder(
           accountEmail,

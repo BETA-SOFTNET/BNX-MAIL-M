@@ -36,8 +36,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
   static const List<String> _tabs = ['Primary', 'Unread', 'Sent', 'Draft'];
   late TabController _tabController;
   final ScrollController _desktopScrollController = ScrollController();
+  final ScrollController _mobileScrollController = ScrollController();
   final ScrollController _headerTabsScrollController = ScrollController();
   int _desktopCurrentPage = 1;
+  List<String> _lastPublishedVisibleIds = const [];
   String? _lastTrackedFolder;
   String? _lastTrackedLabel;
   String? _lastTrackedSearch;
@@ -164,6 +166,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
   @override
   void dispose() {
     _desktopScrollController.dispose();
+    _mobileScrollController.dispose();
     _headerTabsScrollController.dispose();
     _fromFilterController.dispose();
     _toFilterController.dispose();
@@ -593,7 +596,8 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             _allMailHasAttachmentOnly ||
             _allMailStarredOnly);
     final bool hasActiveInboxSubTab =
-        isInboxView && isDesktopOS && _selectedDesktopTab != 'All';
+        (isInboxView && isDesktopOS && _selectedDesktopTab != 'All') ||
+        (isInboxView && !isDesktopOS);
     final int totalEmailCount =
         (serverReported > filtered.length &&
             uiState.searchQuery.isEmpty &&
@@ -619,11 +623,22 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     final int startItem = filtered.isEmpty ? 0 : (safeSliceStart + 1);
     final int endItem = safeSliceEnd;
 
-    final List<EmailModel> desktopPagedList = isDesktopOS
-        ? (filtered.isEmpty
-              ? <EmailModel>[]
-              : filtered.sublist(safeSliceStart, safeSliceEnd))
-        : filtered;
+    final List<EmailModel> pagedList = filtered.isEmpty
+        ? <EmailModel>[]
+        : filtered.sublist(safeSliceStart, safeSliceEnd);
+    final List<EmailModel> desktopPagedList = pagedList;
+
+    // Publish exact visible IDs so mobile Select All matches the displayed list.
+    final visibleIdsNow = filtered.map((e) => e.id).toList(growable: false);
+    if (!listEquals(visibleIdsNow, _lastPublishedVisibleIds)) {
+      _lastPublishedVisibleIds = visibleIdsNow;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(visibleFolderEmailIdsProvider.notifier).state =
+              visibleIdsNow;
+        }
+      });
+    }
 
     if (kDebugMode) {
       print(
@@ -949,21 +964,22 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                                 return true;
                               },
                               child: ListView.builder(
+                                controller: _mobileScrollController,
                                 physics: const AlwaysScrollableScrollPhysics(),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 6,
                                   vertical: 8,
                                 ),
-                                itemCount: filtered.length + 1,
+                                itemCount: pagedList.length + 1,
                                 itemBuilder: (context, idx) {
-                                  if (idx == filtered.length) {
+                                  if (idx == pagedList.length) {
                                     return const SizedBox(
-                                      height: 80,
-                                    ); // Space for FAB
+                                      height: 16,
+                                    ); // Bottom breathing room above pinned pagination
                                   }
-                                  final email = filtered[idx];
+                                  final email = pagedList[idx];
                                   final isFirst = idx == 0;
-                                  final isLast = idx == filtered.length - 1;
+                                  final isLast = idx == pagedList.length - 1;
 
                             final borderColor = isDark
                                 ? Colors.white.withValues(alpha: 0.1)
@@ -1081,6 +1097,26 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
               totalCount: totalEmailCount,
               currentPage: safePage,
               totalPages: totalPages,
+            )
+          else if (totalEmailCount > 0)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                6,
+                4,
+                6,
+                MediaQuery.paddingOf(context).bottom + 80,
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: _buildDesktopPaginationBar(
+                  isDark: isDark,
+                  startItem: startItem,
+                  endItem: endItem,
+                  totalCount: totalEmailCount,
+                  currentPage: safePage,
+                  totalPages: totalPages,
+                ),
+              ),
             ),
         ],
       );
@@ -2057,7 +2093,16 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
   ) {
     switch (folderKey) {
       case 'Important':
-        return emails.where((e) => e.isImportant).toList();
+        return emails
+            .where(
+              (e) =>
+                  (e.isImportant || e.memberOfFolders.contains('Important')) &&
+                  !e.isTrash &&
+                  !e.memberOfFolders.contains('Trash') &&
+                  !e.isSpam &&
+                  !e.memberOfFolders.contains('Spam'),
+            )
+            .toList();
       case 'Job':
       case 'Job Mails':
         final jobKeywords = activeAccount.getKeywords();
@@ -2099,7 +2144,20 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             )
             .toList();
       case 'Sent':
-        return emails.where((e) => e.isSentFrom(activeAccount.email)).toList();
+        return emails
+            .where(
+              (e) =>
+                  ((e.isSent || e.memberOfFolders.contains('Sent')) &&
+                      !e.isTrash &&
+                      !e.memberOfFolders.contains('Trash') &&
+                      !e.isSpam &&
+                      !e.memberOfFolders.contains('Spam') &&
+                      !e.isDraft &&
+                      !e.isScheduled &&
+                      !e.memberOfFolders.contains('Scheduled')) ||
+                  e.isSentFrom(activeAccount.email),
+            )
+            .toList();
       case 'Draft':
       case 'Drafts':
         return emails
@@ -3066,7 +3124,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
 
     return Container(
       height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: EdgeInsets.symmetric(
+        horizontal: MediaQuery.sizeOf(context).width < 600 ? 12 : 20,
+      ),
       decoration: BoxDecoration(
         color:
             WallpaperImage.isValidSource(
@@ -3112,6 +3172,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                         if (_desktopScrollController.hasClients) {
                           _desktopScrollController.jumpTo(0);
                         }
+                        if (_mobileScrollController.hasClients) {
+                          _mobileScrollController.jumpTo(0);
+                        }
                       }
                     : null,
                 padding: EdgeInsets.zero,
@@ -3140,6 +3203,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                         });
                         if (_desktopScrollController.hasClients) {
                           _desktopScrollController.jumpTo(0);
+                        }
+                        if (_mobileScrollController.hasClients) {
+                          _mobileScrollController.jumpTo(0);
                         }
                       }
                     : null,

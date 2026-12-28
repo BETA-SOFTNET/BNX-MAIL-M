@@ -58,7 +58,15 @@ class _SidebarState extends ConsumerState<Sidebar> {
           (e) =>
               !e.isRead &&
               !e.isSnoozed &&
+              !e.isDraft &&
+              !e.isScheduled &&
+              !e.isArchive &&
+              !e.isSpam &&
               !e.memberOfFolders.contains('Snoozed') &&
+              !e.memberOfFolders.contains('Draft') &&
+              !e.memberOfFolders.contains('Scheduled') &&
+              !e.memberOfFolders.contains('Archive') &&
+              !e.memberOfFolders.contains('Spam') &&
               isNotTrashed(e) &&
               !isCasboxMsg(e),
         )
