@@ -39,7 +39,6 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     debugLabel: 'CalculatorKeyboardFocus',
   );
   bool _showHistoryList = false;
-  int _mobileTab = 0; // 0: Calculator, 1: Cross-App History
   CalculatorSubMode _subMode = CalculatorSubMode.standard;
   String _subModeDisplay = '0';
 
@@ -76,14 +75,13 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   void initState() {
     super.initState();
     if (widget.mobileTabNotifier != null) {
-      _mobileTab = widget.mobileTabNotifier!.value;
       widget.mobileTabNotifier!.addListener(_onExternalMobileTabChanged);
     }
   }
 
   void _onExternalMobileTabChanged() {
     if (mounted && widget.mobileTabNotifier != null) {
-      setState(() => _mobileTab = widget.mobileTabNotifier!.value);
+      setState(() {});
     }
   }
 

@@ -25,7 +25,10 @@ class TestEmailNotifier extends EmailNotifier {
   }
 
   @override
-  Future<void> forceRefreshFolder(String folder) async {
+  Future<void> forceRefreshFolder(
+    String folder, {
+    bool throwOnError = false,
+  }) async {
     onRefresh?.call();
     state = EmailState(emails: _initial, isLoading: false);
   }
