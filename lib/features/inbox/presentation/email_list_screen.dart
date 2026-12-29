@@ -1104,7 +1104,11 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                 6,
                 4,
                 6,
-                MediaQuery.paddingOf(context).bottom + 80,
+                // Scaffold(extendBody: true) already includes the floating
+                // bottom navigation bar + SafeArea in MediaQuery.padding.bottom.
+                // Adding only 10px keeps the pagination bar neatly above the
+                // bottom main tab and completely clear of the Compose FAB.
+                MediaQuery.paddingOf(context).bottom + 10,
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(14),
