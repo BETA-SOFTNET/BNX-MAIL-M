@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,10 +12,13 @@ import 'avatar_widget.dart';
 import 'label_chip.dart';
 import '../../models/email_model.dart';
 import '../../models/attachment_model.dart';
+import '../../models/signature_model.dart';
 import '../../data/email_provider.dart';
 import '../../data/all_inboxes_provider.dart';
 import '../../data/app_state_provider.dart';
+import '../../data/settings_provider.dart';
 import '../../data/repositories/mail_repository.dart';
+import '../../data/repositories/settings_repository.dart';
 import '../network/api_client.dart';
 import '../network/api_exception.dart';
 import '../network/session_coordinator.dart';
@@ -2745,8 +2749,15 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
   late final RichTextEditingController _bodyCtrl;
   late final FocusNode _bodyFocus;
   final Object _forwardTapGroupId = Object();
+  final Object _sigTapGroupId = Object();
   bool _showForwardSuggestions = false;
   int _highlightedSuggestionIndex = 0;
+  final List<AttachmentModel> _attachments = [];
+  (String, String)? _signature;
+  List<SignatureModel> _fetchedSignatures = [];
+  String? _signatureAccount;
+  bool _loadingSignatures = false;
+  bool _showSignaturePopover = false;
   bool _isSending = false;
 
   String get _replyRecipient {
@@ -3010,7 +3021,12 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
     }
 
     setState(() => _isSending = true);
-    final htmlBody = _bodyCtrl.toHtml();
+    final rawHtml = _bodyCtrl.toHtml();
+    final sigText = _signature?.$1;
+    final sigHtml = _signature?.$2;
+    final htmlBody = (sigText == null || sigText.trim().isEmpty)
+        ? rawHtml
+        : '$rawHtml<br><br>--<br>${(sigHtml == null || sigHtml.isEmpty) ? sigText.replaceAll('\n', '<br>') : sigHtml}';
 
     try {
       final message = widget.email;
@@ -3026,6 +3042,7 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
                 subject: _normalizedSubject(),
                 content: htmlBody,
                 isHtml: true,
+                attachments: _attachments,
               ),
             );
       } else {
@@ -3036,6 +3053,7 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
               subject: _normalizedSubject(),
               body: htmlBody,
               isHtml: true,
+              attachments: _attachments,
             );
       }
       if (!mounted) return;
@@ -3055,6 +3073,303 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
     }
   }
 
+  Future<void> _pickAttachments() async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final r = await FilePicker.platform.pickFiles(allowMultiple: true);
+      if (r != null && r.files.isNotEmpty && mounted) {
+        setState(() {
+          for (final f in r.files) {
+            if (f.path == null) continue;
+            _attachments.add(
+              AttachmentModel(
+                fileName: f.name,
+                fileType: f.extension ?? 'bin',
+                fileSize: f.size >= 1 << 20
+                    ? '${(f.size / (1 << 20)).toStringAsFixed(1)} MB'
+                    : f.size >= 1 << 10
+                    ? '${(f.size / (1 << 10)).toStringAsFixed(0)} KB'
+                    : '${f.size} B',
+                filePath: f.path,
+              ),
+            );
+          }
+        });
+      }
+    } catch (e) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text('Failed to pick file: $e')),
+      );
+    }
+  }
+
+  String _cleanHtml(String html) {
+    if (html.isEmpty) return '';
+    return html
+        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'</p>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'<[^>]*>'), '')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .trim();
+  }
+
+  Future<void> _toggleSignaturePopover() async {
+    final opening = !_showSignaturePopover;
+    setState(() {
+      _showSignaturePopover = opening;
+    });
+    if (opening &&
+        ref.read(settingsProvider).signatures.isEmpty &&
+        !_loadingSignatures) {
+      setState(() => _loadingSignatures = true);
+      try {
+        final account = ref.read(activeAccountProvider).email;
+        final sigs = await SettingsRepository.getSignatures();
+        if (mounted && ref.read(activeAccountProvider).email == account) {
+          setState(() {
+            _fetchedSignatures = sigs;
+            _signatureAccount = account;
+          });
+        }
+      } catch (_) {
+      } finally {
+        if (mounted) setState(() => _loadingSignatures = false);
+      }
+    }
+  }
+
+  void _selectSignature(SignatureModel sig) {
+    var cleaned = _cleanHtml(sig.content);
+    if (cleaned.isEmpty && sig.name.isNotEmpty) {
+      cleaned = sig.name;
+    }
+    setState(() {
+      _signature = (cleaned, sig.content);
+      _showSignaturePopover = false;
+    });
+  }
+
+  Widget _buildSignaturePopover({
+    required bool isDark,
+    required List<SignatureModel> signatures,
+  }) {
+    final activeSigText = _signature?.$1;
+    return Positioned(
+      right: 0,
+      bottom: 44,
+      child: TapRegion(
+        groupId: _sigTapGroupId,
+        onTapOutside: (_) {
+          if (_showSignaturePopover) {
+            setState(() => _showSignaturePopover = false);
+          }
+        },
+        child: Material(
+          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          elevation: 10,
+          shadowColor: Colors.black.withValues(alpha: isDark ? 0.45 : 0.16),
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: Container(
+            width: 248,
+            constraints: const BoxConstraints(maxHeight: 220),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                  child: Text(
+                    'SIGNATURES',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                      color: isDark
+                          ? Colors.white54
+                          : const Color(0xFF64748B),
+                    ),
+                  ),
+                ),
+                Divider(
+                  height: 1,
+                  color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
+                ),
+                if (_loadingSignatures)
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Center(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  )
+                else if (signatures.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(
+                      'No signatures configured',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: isDark
+                            ? Colors.white54
+                            : const Color(0xFF64748B),
+                      ),
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      shrinkWrap: true,
+                      children: [
+                        for (final sig in signatures)
+                          InkWell(
+                            onTap: () => _selectSignature(sig),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                sig.name.isNotEmpty
+                                                    ? sig.name
+                                                    : 'Signature',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: isDark
+                                                      ? Colors.white
+                                                      : const Color(0xFF0F172A),
+                                                ),
+                                              ),
+                                            ),
+                                            if (sig.isDefault) ...[
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 6,
+                                                  vertical: 1.5,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(
+                                                    0xFF2563EB,
+                                                  ).withValues(alpha: 0.12),
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
+                                                ),
+                                                child: const Text(
+                                                  'Default',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Color(0xFF2563EB),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        if (_cleanHtml(sig.content).isNotEmpty)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 2,
+                                            ),
+                                            child: Text(
+                                              _cleanHtml(
+                                                sig.content,
+                                              ).replaceAll('\n', ' '),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: isDark
+                                                    ? Colors.white54
+                                                    : const Color(0xFF64748B),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (activeSigText == _cleanHtml(sig.content))
+                                    const Icon(
+                                      Icons.check_rounded,
+                                      size: 15,
+                                      color: Color(0xFF2563EB),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        if (activeSigText != null &&
+                            activeSigText.trim().isNotEmpty) ...[
+                          Divider(
+                            height: 8,
+                            color: isDark
+                                ? Colors.white10
+                                : const Color(0xFFF1F5F9),
+                          ),
+                          InkWell(
+                            onTap: () => setState(() {
+                              _signature = null;
+                              _showSignaturePopover = false;
+                            }),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 7,
+                              ),
+                              child: Text(
+                                'Remove signature',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFFEF4444),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = widget.isDark;
@@ -3062,6 +3377,13 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
         ? Colors.white.withValues(alpha: 0.10)
         : const Color(0xFFE2E8F0);
     final forwardSuggestions = _getForwardSuggestions();
+    final settingsSigs = ref.watch(settingsProvider).signatures;
+    final activeAcc = ref.watch(activeAccountProvider).email;
+    final signatures = settingsSigs.isNotEmpty
+        ? settingsSigs
+        : (_signatureAccount == activeAcc
+              ? _fetchedSignatures
+              : const <SignatureModel>[]);
     return Container(
       padding: EdgeInsets.all(widget.isMobile ? 12 : 18),
       decoration: BoxDecoration(
@@ -3243,7 +3565,126 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
             ),
           ),
           const SizedBox(height: 10),
-          // Bottom bar: Send pill + discard
+          if (_signature != null && _signature!.$1.trim().isNotEmpty) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.04)
+                    : const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: borderClr),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      '--\n${_signature!.$1}',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark
+                            ? Colors.white60
+                            : const Color(0xFF475569),
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => setState(() => _signature = null),
+                    borderRadius: BorderRadius.circular(4),
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 15,
+                        color: isDark
+                            ? Colors.white54
+                            : const Color(0xFF64748B),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (_attachments.isNotEmpty) ...[
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (var i = 0; i < _attachments.length; i++)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.06)
+                          : const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: borderClr),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.attach_file_rounded,
+                          size: 14,
+                          color: isDark
+                              ? Colors.white70
+                              : const Color(0xFF475569),
+                        ),
+                        const SizedBox(width: 4),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 150),
+                          child: Text(
+                            _attachments[i].fileName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF1E293B),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '(${_attachments[i].fileSize})',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: isDark
+                                ? Colors.white54
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        InkWell(
+                          onTap: () =>
+                              setState(() => _attachments.removeAt(i)),
+                          borderRadius: BorderRadius.circular(4),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 14,
+                            color: isDark
+                                ? Colors.white54
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
+          // Bottom bar: Send pill + attach + insert signature + discard
           Row(
             children: [
               Material(
@@ -3270,6 +3711,38 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
               ),
               const Spacer(),
               IconButton(
+                icon: Icon(
+                  Icons.attach_file_rounded,
+                  size: 19,
+                  color: _attachments.isNotEmpty
+                      ? const Color(0xFF2563EB)
+                      : (isDark ? Colors.white60 : const Color(0xFF475569)),
+                ),
+                tooltip: 'Attach files',
+                onPressed: _isSending ? null : _pickAttachments,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+              ),
+              TapRegion(
+                groupId: _sigTapGroupId,
+                child: IconButton(
+                  icon: Icon(
+                    Icons.border_color_outlined,
+                    size: 18,
+                    color: (_signature != null || _showSignaturePopover)
+                        ? const Color(0xFF2563EB)
+                        : (isDark ? Colors.white60 : const Color(0xFF475569)),
+                  ),
+                  tooltip: 'Insert signature',
+                  onPressed: _isSending ? null : _toggleSignaturePopover,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 34,
+                    minHeight: 34,
+                  ),
+                ),
+              ),
+              IconButton(
                 icon: const Icon(
                   Icons.delete_outline_rounded,
                   size: 19,
@@ -3278,12 +3751,14 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
                 tooltip: 'Discard draft',
                 onPressed: widget.onClose,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
               ),
             ],
           ),
             ],
           ),
+          if (_showSignaturePopover)
+            _buildSignaturePopover(isDark: isDark, signatures: signatures),
           if (widget.isForward &&
               _showForwardSuggestions &&
               forwardSuggestions.isNotEmpty)
