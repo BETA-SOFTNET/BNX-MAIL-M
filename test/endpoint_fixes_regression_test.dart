@@ -48,14 +48,15 @@ void main() {
     expect(recorded[1].uri.queryParameters['folder'], 'Archive');
   });
 
-  test('snoozeEmail sends snoozeUntil (documented parameter)', () async {
+  test('snoozeEmail sends wakeUpAt and folder query params', () async {
     final until = DateTime.utc(2026, 12, 9, 2, 30);
     await record(() => MailRepository.snoozeEmail('Inbox_301', until, 'Inbox'));
 
     expect(recorded[0].method, 'POST');
     expect(recorded[0].uri.path, '/api/mail/snooze/301');
+    expect(recorded[0].uri.queryParameters['folder'], 'INBOX');
     expect(
-      recorded[0].uri.queryParameters['snoozeUntil'],
+      recorded[0].uri.queryParameters['wakeUpAt'],
       '2026-12-09T02:30:00.000Z',
     );
   });

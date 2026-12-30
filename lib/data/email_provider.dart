@@ -1887,7 +1887,15 @@ class EmailNotifier extends StateNotifier<EmailState> {
       await MailRepository.snoozeEmail(emailId, until, folder);
       print('[PROVIDER SNOOZE SUCCESS] Server confirmed snooze for id=$emailId');
       _markFolderMutationPending();
-      await _reconcileFoldersAfterMove({'Snoozed', 'Inbox'});
+      final foldersToRefresh = <String>{'Snoozed', 'Inbox'};
+      if (folder == 'Sent' ||
+          folder == 'Archive' ||
+          folder == 'Draft' ||
+          folder == 'Spam' ||
+          folder == 'Trash') {
+        foldersToRefresh.add(folder);
+      }
+      await _reconcileFoldersAfterMove(foldersToRefresh);
       return true;
     } catch (err) {
       print('[PROVIDER SNOOZE ERROR] Failed to snooze id=$emailId: $err — rolling back');

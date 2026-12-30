@@ -973,6 +973,7 @@ class MailRepository {
       case 'important':
       case 'starred':
       case 'snoozed':
+      case 'labels':
         return 'INBOX';
       case 'drafts':
         return 'Draft';
@@ -981,6 +982,8 @@ class MailRepository {
     }
   }
 
+  /// Snoozes an email using the live backend contract:
+  /// `POST /api/mail/snooze/{uid}?wakeUpAt={ISO_UTC}&folder={FOLDER}`
   static Future<void> snoozeEmail(
     String uid,
     DateTime wakeUpAt,
@@ -991,33 +994,23 @@ class MailRepository {
     final utcIso = wakeUpAt.toUtc().toIso8601String();
     print(
       '[SNOOZE REQUEST] POST /api/mail/snooze/$cleanId '
-      'snoozeUntil=$utcIso folder=$normalizedFolder (rawFolder="$folder")',
+      'wakeUpAt=$utcIso folder=$normalizedFolder (rawFolder="$folder")',
     );
     try {
-      await ApiClient.post(
+      final res = await ApiClient.post(
         '/api/mail/snooze/$cleanId',
-        queryParams: {'snoozeUntil': utcIso, 'folder': normalizedFolder},
-        body: {'snoozeUntil': utcIso},
+        queryParams: {'wakeUpAt': utcIso, 'folder': normalizedFolder},
       );
-      print(
-        '[SNOOZE SUCCESS] uid=$cleanId snoozeUntil=$utcIso folder=$normalizedFolder',
-      );
-    } catch (e1) {
-      print(
-        '[SNOOZE PRIMARY FAILED] uid=$cleanId error=$e1 — trying wakeUpAt payload',
-      );
-      try {
-        await ApiClient.post(
-          '/api/mail/snooze/$cleanId',
-          queryParams: {'wakeUpAt': utcIso, 'folder': normalizedFolder},
-        );
-        print(
-          '[SNOOZE FALLBACK SUCCESS] uid=$cleanId wakeUpAt=$utcIso folder=$normalizedFolder',
-        );
-      } catch (e2) {
-        print('[SNOOZE ERROR] uid=$cleanId all attempts failed: $e2');
-        rethrow;
+      if (res['success'] == false) {
+        final msg = res['message']?.toString() ?? 'Failed to snooze email';
+        throw ApiException(statusCode: 400, message: msg);
       }
+      print(
+        '[SNOOZE SUCCESS] uid=$cleanId wakeUpAt=$utcIso folder=$normalizedFolder',
+      );
+    } catch (e) {
+      print('[SNOOZE ERROR] uid=$cleanId failed: $e');
+      rethrow;
     }
   }
 

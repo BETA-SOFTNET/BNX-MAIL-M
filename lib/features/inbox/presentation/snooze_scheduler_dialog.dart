@@ -157,10 +157,13 @@ class _SnoozeSchedulerDialogState extends ConsumerState<SnoozeSchedulerDialog> {
 
     setState(() => _isSubmitting = true);
     final notifier = ref.read(emailProvider.notifier);
-    final results = await Future.wait(
-      widget.emailIds.map((id) => notifier.snoozeEmail(id, until, widget.folder)),
-    );
-    final allOk = results.every((ok) => ok);
+    // Run sequentially so multi-email snooze does not cancel each other's
+    // folder refresh CancelToken.
+    bool allOk = true;
+    for (final id in widget.emailIds) {
+      final ok = await notifier.snoozeEmail(id, until, widget.folder);
+      if (!ok) allOk = false;
+    }
 
     if (!mounted) return;
     Navigator.of(context).pop();

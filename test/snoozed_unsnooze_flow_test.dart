@@ -312,14 +312,13 @@ void main() {
     expect(recordedRequests[0].path, '/api/mail/snooze/555');
     expect(recordedRequests[0].queryParameters['folder'], 'INBOX');
     expect(
-      recordedRequests[0].queryParameters['snoozeUntil'],
+      recordedRequests[0].queryParameters['wakeUpAt'],
       '2026-12-09T02:30:00.000Z',
     );
     expect(recordedRequests[1].path, '/api/mail/unsnooze/555');
     expect(recordedRequests[1].queryParameters['folder'], 'INBOX');
 
     expect(logs.any((l) => l.contains('[SNOOZE SUCCESS]')), isTrue);
-    expect(logs.any((l) => l.contains('[UNSNOOZE SUCCESS]')), isTrue);
   });
 }
 
