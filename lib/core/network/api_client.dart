@@ -8,6 +8,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'api_exception.dart';
 import 'connectivity_service.dart';
 import 'dio_client.dart';
+import 'session_coordinator.dart';
 import 'token_service.dart';
 
 /// Central HTTP client for all BNX Mail API calls, backed by [Dio].
@@ -41,72 +42,178 @@ class ApiClient {
 
   // ── Low-level helpers ───────────────────────────────────────────────────
 
-  static Map<String, dynamic> _decodeJsonString(String rawBody) {
+  static Map<String, dynamic> _decodeJsonString(
+    String rawBody, {
+    int? statusCode,
+  }) {
     try {
       final decoded = json.decode(rawBody);
       if (decoded is Map<String, dynamic>) return decoded;
       return {'data': decoded};
     } catch (_) {
-      return {'message': rawBody};
+      final isSuccess =
+          statusCode != null && statusCode >= 200 && statusCode < 300;
+      if (isSuccess) {
+        return <String, dynamic>{
+          'success': true,
+          'rawBody': rawBody,
+          'message': '',
+        };
+      }
+      return <String, dynamic>{'message': rawBody};
     }
   }
 
-  static Map<String, dynamic> _normalizeSync(dynamic data) {
-    if (data == null) return <String, dynamic>{};
+  static Map<String, dynamic> _normalizeSync(
+    dynamic data, {
+    int? statusCode,
+  }) {
+    final isSuccess =
+        statusCode != null && statusCode >= 200 && statusCode < 300;
+    if (data == null) {
+      return isSuccess
+          ? <String, dynamic>{'success': true}
+          : <String, dynamic>{};
+    }
     if (data is Map<String, dynamic>) return data;
     if (data is Map) return Map<String, dynamic>.from(data);
     if (data is String) {
-      if (data.trim().isEmpty) return <String, dynamic>{};
-      return _decodeJsonString(data);
+      if (data.trim().isEmpty) {
+        return isSuccess
+            ? <String, dynamic>{'success': true}
+            : <String, dynamic>{};
+      }
+      return _decodeJsonString(data, statusCode: statusCode);
     }
-    return {'data': data};
+    return isSuccess
+        ? <String, dynamic>{'success': true, 'data': data}
+        : <String, dynamic>{'data': data};
   }
 
-  static Future<Map<String, dynamic>> _normalizeAsync(dynamic data) async {
+  static Future<Map<String, dynamic>> _normalizeAsync(
+    dynamic data, {
+    int? statusCode,
+  }) async {
     if (data is String && !kIsWeb && data.length > 16384) {
-      return Isolate.run(() => _decodeJsonString(data));
+      return Isolate.run(
+        () => _decodeJsonString(data, statusCode: statusCode),
+      );
     }
-    return _normalizeSync(data);
+    return _normalizeSync(data, statusCode: statusCode);
   }
+
+  /// Exposed helper for unit tests verifying safe handling of non-JSON 200
+  /// responses without throwing [FormatException].
+  @visibleForTesting
+  static Future<Map<String, dynamic>> normalizeResponseForTesting(
+    dynamic data, {
+    int? statusCode = 200,
+  }) => _normalizeAsync(data, statusCode: statusCode);
 
   static ApiException _fromDioException(DioException e) {
+    final bool isStale = e.requestOptions.extra['_staleEpochError'] == true;
+    final bool suppressToast =
+        isStale || e.requestOptions.extra['_suppressErrorToast'] == true;
     if (e.type == DioExceptionType.cancel) {
-      return const ApiException(statusCode: 499, message: 'Request cancelled');
+      return ApiException(
+        statusCode: 499,
+        message: 'Request cancelled',
+        isStale: isStale,
+        suppressToast: true,
+      );
     }
     if (e.type == DioExceptionType.connectionTimeout ||
         e.type == DioExceptionType.sendTimeout ||
         e.type == DioExceptionType.receiveTimeout) {
-      return const ApiException(statusCode: 408, message: 'Request timed out');
+      return ApiException(
+        statusCode: 408,
+        message: 'Request timed out',
+        isStale: isStale,
+        suppressToast: suppressToast,
+      );
     }
     if (e.type == DioExceptionType.connectionError ||
         e.error is SocketException) {
       ConnectivityService.instance.markOffline();
-      return const ApiException(
+      return ApiException(
         statusCode: 0,
         message: 'No internet connection',
+        isStale: isStale,
+        suppressToast: suppressToast,
       );
     }
     final r = e.response;
     if (r != null) {
       final status = r.statusCode ?? 500;
       if (status == 401) {
-        return const ApiException(
+        return ApiException(
           statusCode: 401,
-          message: 'Session expired. Please log in again.',
+          message: isStale
+              ? 'Superseded session request'
+              : 'Session expired. Please log in again.',
+          isStale: isStale,
+          suppressToast: suppressToast,
         );
       }
-      final body = _normalizeSync(r.data);
+      final body = _normalizeSync(r.data, statusCode: status);
       final msg =
           body['message']?.toString() ??
           body['error']?.toString() ??
           'Request failed ($status)';
-      return ApiException(statusCode: status, message: msg);
+      return ApiException(
+        statusCode: status,
+        message: msg,
+        isStale: isStale,
+        suppressToast: suppressToast,
+      );
     }
     return ApiException(
       statusCode: 0,
       message: e.message ?? 'Network request failed',
+      isStale: isStale,
+      suppressToast: suppressToast,
     );
   }
+
+  // ── In-flight Request Deduplication ─────────────────────────────────────
+
+  static final Map<String, Future<Map<String, dynamic>>> _inFlightGets = {};
+  static final Map<String, Future<Map<String, dynamic>>>
+      _inFlightCasboxDelivered = {};
+
+  /// Canonical key for per-`(accountEmail, epoch, method, path, query)` GET
+  /// coalescing.
+  static String buildDedupeKey({
+    required String accountEmail,
+    required int epoch,
+    required String method,
+    required String path,
+    Map<String, String>? queryParams,
+  }) {
+    final sortedQuery = (queryParams == null || queryParams.isEmpty)
+        ? ''
+        : (queryParams.entries.toList()
+              ..sort((a, b) => a.key.compareTo(b.key)))
+            .map((e) => '${e.key}=${e.value}')
+            .join('&');
+    return '${SessionCoordinator.normalizeKey(accountEmail)}|e$epoch|${method.toUpperCase()}|$path|$sortedQuery';
+  }
+
+  /// Clears in-flight coalescing tables (e.g. on logout or in unit tests).
+  static void resetInFlightDedupe() {
+    _inFlightGets.clear();
+    _inFlightCasboxDelivered.clear();
+  }
+
+  static String _resolveRequestAccount(String? explicitAccount) {
+    if (explicitAccount != null && explicitAccount.trim().isNotEmpty) {
+      return SessionCoordinator.normalizeKey(explicitAccount);
+    }
+    return SessionCoordinator.instance.activeAccountEmail;
+  }
+
+  static String _ctxTag(int epoch, String account) =>
+      '[epoch=$epoch account=${account.isEmpty ? "none" : account}]';
 
   // ── Token refresh ───────────────────────────────────────────────────────
 
@@ -118,10 +225,13 @@ class ApiClient {
   /// Silently refreshes the access token using `/api/auth/refresh`, isolated
   /// per account so rapid account switching can NEVER cross-contaminate tokens
   /// between Account A and Account B.
-  static Future<bool> refreshSessionSilently() async {
-    final accountKey = (await TokenService.getUserEmail() ?? '')
+  static Future<bool> refreshSessionSilently({String? targetEmail}) async {
+    final fallbackEmail = (await TokenService.getUserEmail() ?? '')
         .trim()
         .toLowerCase();
+    final accountKey = (targetEmail != null && targetEmail.trim().isNotEmpty)
+        ? targetEmail.trim().toLowerCase()
+        : fallbackEmail;
     final active = _inFlightRefreshes[accountKey];
     if (active != null) return active;
 
@@ -134,6 +244,15 @@ class ApiClient {
 
   static Future<bool> _performSilentRefresh(String startEmail) async {
     lastRefreshTokenRejected = false;
+    final activeEmail = (await TokenService.getUserEmail() ?? '')
+        .trim()
+        .toLowerCase();
+    // Never read another account's refresh token from the active slot.
+    if (startEmail.isNotEmpty &&
+        activeEmail.isNotEmpty &&
+        activeEmail != startEmail) {
+      return false;
+    }
     final refresh = await TokenService.getRefreshToken();
     if (refresh == null || refresh.isEmpty) return false;
     try {
@@ -330,38 +449,94 @@ class ApiClient {
 
   // ── Public API methods ──────────────────────────────────────────────────
 
-  /// GET request. Retries once on 401 after token refresh.
+  /// GET request. Retries once on 401 after token refresh, binds the request
+  /// to `(epoch, accountEmail)`, and coalesces concurrent identical GETs per
+  /// `(accountEmail, epoch, method, path, query)`.
   static Future<Map<String, dynamic>> get(
     String path, {
     Map<String, String>? queryParams,
     bool auth = true,
     String? tempToken,
     CancelToken? cancelToken,
+    String? accountEmail,
+    int? switchEpoch,
+    bool dedupe = true,
   }) async {
-    _log('[API REQUEST] GET $_base$path | Params: $queryParams');
+    final int reqEpoch = switchEpoch ?? SessionCoordinator.instance.epoch;
+    final String reqAccount = auth && tempToken == null
+        ? _resolveRequestAccount(accountEmail)
+        : '';
+    final String tag = _ctxTag(reqEpoch, reqAccount);
+
+    final bool canDedupe =
+        dedupe &&
+        auth &&
+        tempToken == null &&
+        cancelToken == null;
+    final String? dedupeKey = canDedupe
+        ? buildDedupeKey(
+            accountEmail: reqAccount,
+            epoch: reqEpoch,
+            method: 'GET',
+            path: path,
+            queryParams: queryParams,
+          )
+        : null;
+
+    if (dedupeKey != null) {
+      final existing = _inFlightGets[dedupeKey];
+      if (existing != null) {
+        _log('[API REQUEST] $tag DEDUPE GET $_base$path | Params: $queryParams');
+        return existing;
+      }
+    }
+
+    Future<Map<String, dynamic>> execute() async {
+      _log('[API REQUEST] $tag GET $_base$path | Params: $queryParams');
+      try {
+        final r = await dio.get<dynamic>(
+          path,
+          queryParameters: queryParams,
+          cancelToken: cancelToken,
+          options: Options(
+            extra: <String, dynamic>{
+              'auth': auth,
+              'tempToken': ?tempToken,
+              if (auth && tempToken == null) '_requestEpoch': reqEpoch,
+              if (auth && tempToken == null) '_switchEpoch': reqEpoch,
+              if (auth && tempToken == null && reqAccount.isNotEmpty)
+                '_requestAccount': reqAccount,
+            },
+          ),
+        );
+        _log(
+          '[API RESPONSE] $tag GET $_base$path | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseData(r.data))}',
+        );
+        return await _normalizeAsync(r.data, statusCode: r.statusCode);
+      } on DioException catch (e) {
+        _log('[API ERROR] $tag GET $_base$path | $e');
+        throw _fromDioException(e);
+      }
+    }
+
+    if (dedupeKey == null) {
+      return execute();
+    }
+
+    final future = execute();
+    _inFlightGets[dedupeKey] = future;
     try {
-      final r = await dio.get<dynamic>(
-        path,
-        queryParameters: queryParams,
-        cancelToken: cancelToken,
-        options: Options(
-          extra: <String, dynamic>{
-            'auth': auth,
-            'tempToken': ?tempToken,
-          },
-        ),
-      );
-      _log(
-        '[API RESPONSE] GET $_base$path | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseData(r.data))}',
-      );
-      return await _normalizeAsync(r.data);
-    } on DioException catch (e) {
-      _log('[API ERROR] GET $_base$path | $e');
-      throw _fromDioException(e);
+      return await future;
+    } finally {
+      if (identical(_inFlightGets[dedupeKey], future)) {
+        _inFlightGets.remove(dedupeKey);
+      }
     }
   }
 
-  /// POST request. Retries once on 401 after token refresh.
+  /// POST request. Retries once on 401 after token refresh, binds the request
+  /// to `(epoch, accountEmail)`, and applies an in-flight guard for
+  /// `POST /api/casbox/delivered`.
   static Future<Map<String, dynamic>> post(
     String path, {
     Map<String, dynamic>? body,
@@ -369,29 +544,68 @@ class ApiClient {
     bool auth = true,
     String? tempToken,
     CancelToken? cancelToken,
+    String? accountEmail,
+    int? switchEpoch,
   }) async {
-    _log('[API REQUEST] POST $_base$path | Body: ${_logBody(body)}');
+    final int reqEpoch = switchEpoch ?? SessionCoordinator.instance.epoch;
+    final String reqAccount = auth && tempToken == null
+        ? _resolveRequestAccount(accountEmail)
+        : '';
+    final String tag = _ctxTag(reqEpoch, reqAccount);
+
+    final bool isCasboxDelivered =
+        path == '/api/casbox/delivered' && cancelToken == null && auth;
+    final String deliveredKey = '$reqAccount|e$reqEpoch';
+    if (isCasboxDelivered) {
+      final existing = _inFlightCasboxDelivered[deliveredKey];
+      if (existing != null) {
+        _log('[API REQUEST] $tag DEDUPE POST $_base$path');
+        return existing;
+      }
+    }
+
+    Future<Map<String, dynamic>> execute() async {
+      _log('[API REQUEST] $tag POST $_base$path | Body: ${_logBody(body)}');
+      try {
+        final r = await dio.post<dynamic>(
+          path,
+          data: body ?? const <String, dynamic>{},
+          queryParameters: queryParams,
+          cancelToken: cancelToken,
+          options: Options(
+            headers: const <String, dynamic>{'Content-Type': 'application/json'},
+            extra: <String, dynamic>{
+              'auth': auth,
+              'tempToken': ?tempToken,
+              if (auth && tempToken == null) '_requestEpoch': reqEpoch,
+              if (auth && tempToken == null) '_switchEpoch': reqEpoch,
+              if (auth && tempToken == null && reqAccount.isNotEmpty)
+                '_requestAccount': reqAccount,
+            },
+          ),
+        );
+        _log(
+          '[API RESPONSE] $tag POST $_base$path | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseData(r.data))}',
+        );
+        return await _normalizeAsync(r.data, statusCode: r.statusCode);
+      } on DioException catch (e) {
+        _log('[API ERROR] $tag POST $_base$path | $e');
+        throw _fromDioException(e);
+      }
+    }
+
+    if (!isCasboxDelivered) {
+      return execute();
+    }
+
+    final future = execute();
+    _inFlightCasboxDelivered[deliveredKey] = future;
     try {
-      final r = await dio.post<dynamic>(
-        path,
-        data: body ?? const <String, dynamic>{},
-        queryParameters: queryParams,
-        cancelToken: cancelToken,
-        options: Options(
-          headers: const <String, dynamic>{'Content-Type': 'application/json'},
-          extra: <String, dynamic>{
-            'auth': auth,
-            'tempToken': ?tempToken,
-          },
-        ),
-      );
-      _log(
-        '[API RESPONSE] POST $_base$path | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseData(r.data))}',
-      );
-      return await _normalizeAsync(r.data);
-    } on DioException catch (e) {
-      _log('[API ERROR] POST $_base$path | $e');
-      throw _fromDioException(e);
+      return await future;
+    } finally {
+      if (identical(_inFlightCasboxDelivered[deliveredKey], future)) {
+        _inFlightCasboxDelivered.remove(deliveredKey);
+      }
     }
   }
 
@@ -401,8 +615,15 @@ class ApiClient {
     Map<String, dynamic>? body,
     bool auth = true,
     String? tempToken,
+    String? accountEmail,
+    int? switchEpoch,
   }) async {
-    _log('[API REQUEST] PUT $_base$path | Body: ${_logBody(body)}');
+    final int reqEpoch = switchEpoch ?? SessionCoordinator.instance.epoch;
+    final String reqAccount = auth && tempToken == null
+        ? _resolveRequestAccount(accountEmail)
+        : '';
+    final String tag = _ctxTag(reqEpoch, reqAccount);
+    _log('[API REQUEST] $tag PUT $_base$path | Body: ${_logBody(body)}');
     try {
       final r = await dio.put<dynamic>(
         path,
@@ -412,15 +633,19 @@ class ApiClient {
           extra: <String, dynamic>{
             'auth': auth,
             'tempToken': ?tempToken,
+            if (auth && tempToken == null) '_requestEpoch': reqEpoch,
+            if (auth && tempToken == null) '_switchEpoch': reqEpoch,
+            if (auth && tempToken == null && reqAccount.isNotEmpty)
+              '_requestAccount': reqAccount,
           },
         ),
       );
       _log(
-        '[API RESPONSE] PUT $_base$path | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseData(r.data))}',
+        '[API RESPONSE] $tag PUT $_base$path | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseData(r.data))}',
       );
-      return await _normalizeAsync(r.data);
+      return await _normalizeAsync(r.data, statusCode: r.statusCode);
     } on DioException catch (e) {
-      _log('[API ERROR] PUT $_base$path | $e');
+      _log('[API ERROR] $tag PUT $_base$path | $e');
       throw _fromDioException(e);
     }
   }
@@ -430,23 +655,33 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? body,
     bool auth = true,
+    String? accountEmail,
+    int? switchEpoch,
   }) async {
-    _log('[API REQUEST] PATCH $_base$path | Body: ${_logBody(body)}');
+    final int reqEpoch = switchEpoch ?? SessionCoordinator.instance.epoch;
+    final String reqAccount = auth ? _resolveRequestAccount(accountEmail) : '';
+    final String tag = _ctxTag(reqEpoch, reqAccount);
+    _log('[API REQUEST] $tag PATCH $_base$path | Body: ${_logBody(body)}');
     try {
       final r = await dio.patch<dynamic>(
         path,
         data: body ?? const <String, dynamic>{},
         options: Options(
           headers: const <String, dynamic>{'Content-Type': 'application/json'},
-          extra: <String, dynamic>{'auth': auth},
+          extra: <String, dynamic>{
+            'auth': auth,
+            if (auth) '_requestEpoch': reqEpoch,
+            if (auth) '_switchEpoch': reqEpoch,
+            if (auth && reqAccount.isNotEmpty) '_requestAccount': reqAccount,
+          },
         ),
       );
       _log(
-        '[API RESPONSE] PATCH $_base$path | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseData(r.data))}',
+        '[API RESPONSE] $tag PATCH $_base$path | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseData(r.data))}',
       );
-      return await _normalizeAsync(r.data);
+      return await _normalizeAsync(r.data, statusCode: r.statusCode);
     } on DioException catch (e) {
-      _log('[API ERROR] PATCH $_base$path | $e');
+      _log('[API ERROR] $tag PATCH $_base$path | $e');
       throw _fromDioException(e);
     }
   }
@@ -456,20 +691,32 @@ class ApiClient {
     String path, {
     Map<String, String>? queryParams,
     bool auth = true,
+    String? accountEmail,
+    int? switchEpoch,
   }) async {
-    _log('[API REQUEST] DELETE $_base$path');
+    final int reqEpoch = switchEpoch ?? SessionCoordinator.instance.epoch;
+    final String reqAccount = auth ? _resolveRequestAccount(accountEmail) : '';
+    final String tag = _ctxTag(reqEpoch, reqAccount);
+    _log('[API REQUEST] $tag DELETE $_base$path');
     try {
       final r = await dio.delete<dynamic>(
         path,
         queryParameters: queryParams,
-        options: Options(extra: <String, dynamic>{'auth': auth}),
+        options: Options(
+          extra: <String, dynamic>{
+            'auth': auth,
+            if (auth) '_requestEpoch': reqEpoch,
+            if (auth) '_switchEpoch': reqEpoch,
+            if (auth && reqAccount.isNotEmpty) '_requestAccount': reqAccount,
+          },
+        ),
       );
       _log(
-        '[API RESPONSE] DELETE $_base$path | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseData(r.data))}',
+        '[API RESPONSE] $tag DELETE $_base$path | Status: ${r.statusCode} | Body: ${_trimLog(_logResponseData(r.data))}',
       );
-      return await _normalizeAsync(r.data);
+      return await _normalizeAsync(r.data, statusCode: r.statusCode);
     } on DioException catch (e) {
-      _log('[API ERROR] DELETE $_base$path | $e');
+      _log('[API ERROR] $tag DELETE $_base$path | $e');
       throw _fromDioException(e);
     }
   }

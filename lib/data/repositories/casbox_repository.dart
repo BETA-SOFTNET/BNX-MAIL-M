@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../models/attachment_model.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/local_cache_service.dart';
+import '../../core/network/session_coordinator.dart';
 import '../../core/network/token_service.dart';
 import '../colab_provider.dart';
 
@@ -134,12 +135,24 @@ class CasboxRepository {
 
   /// API 1: Fetch All Messages: GET /api/casbox
   /// Retrieves incoming and outgoing Cashbox messages for authenticated user.
-  static Future<List<CasboxMessage>> fetchCasbox([String? userEmail]) async {
+  static Future<List<CasboxMessage>> fetchCasbox([
+    String? userEmail,
+    int? switchEpoch,
+  ]) async {
+    final coordinator = SessionCoordinator.instance;
+    final int epoch = switchEpoch ?? coordinator.epoch;
     final curEmail = (userEmail != null && userEmail.trim().isNotEmpty)
-        ? userEmail.trim()
-        : (await TokenService.getUserEmail() ?? '');
+        ? userEmail.trim().toLowerCase()
+        : (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
 
-    final res = await ApiClient.get('/api/casbox');
+    final res = await ApiClient.get(
+      '/api/casbox',
+      accountEmail: curEmail.isNotEmpty ? curEmail : null,
+      switchEpoch: epoch,
+    );
+    if (!coordinator.isCurrent(epoch, curEmail.isNotEmpty ? curEmail : null)) {
+      return [];
+    }
     final rawList = _extractList(res);
     if (rawList != null && rawList.isNotEmpty && curEmail.isNotEmpty) {
       // Background write so the next cold start can show Casbox instantly.
@@ -370,9 +383,37 @@ class CasboxRepository {
     await updateStatusBatch(messageIds, status);
   }
 
+  static final Map<String, Future<void>> _inFlightDelivered = {};
+
   /// API 7: Mark Unseen Messages as Delivered: POST /api/casbox/delivered
-  static Future<void> markAllDelivered() async {
-    await ApiClient.post('/api/casbox/delivered');
+  /// Guarded with a per-(account, epoch) in-flight guard so concurrent callers
+  /// never fan out duplicate POST requests.
+  static Future<void> markAllDelivered({
+    String? accountEmail,
+    int? switchEpoch,
+  }) async {
+    final coordinator = SessionCoordinator.instance;
+    final int epoch = switchEpoch ?? coordinator.epoch;
+    final email = (accountEmail != null && accountEmail.trim().isNotEmpty)
+        ? accountEmail.trim().toLowerCase()
+        : (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
+    final key = '$email|e$epoch';
+    final existing = _inFlightDelivered[key];
+    if (existing != null) return existing;
+
+    final future = ApiClient.post(
+      '/api/casbox/delivered',
+      accountEmail: email.isNotEmpty ? email : null,
+      switchEpoch: epoch,
+    ).then((_) {});
+    _inFlightDelivered[key] = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_inFlightDelivered[key], future)) {
+        _inFlightDelivered.remove(key);
+      }
+    }
   }
 
   /// Mark message(s) delivered. Uses documented endpoint POST /api/casbox/delivered.
@@ -384,7 +425,7 @@ class CasboxRepository {
         return;
       }
     }
-    await ApiClient.post('/api/casbox/delivered');
+    await markAllDelivered();
   }
 
   /// API 8: Edit Sent Message: PATCH /api/casbox/{id}
@@ -405,8 +446,23 @@ class CasboxRepository {
 
   /// API 12: Get Accepted Connections: GET /api/connections/accepted
   /// Returns contacts with CONNECTED status; populates Cashbox "Accepted" list.
-  static Future<List<Map<String, dynamic>>> getAcceptedConnections() async {
-    final res = await ApiClient.get('/api/connections/accepted');
+  static Future<List<Map<String, dynamic>>> getAcceptedConnections({
+    String? accountEmail,
+    int? switchEpoch,
+  }) async {
+    final coordinator = SessionCoordinator.instance;
+    final int epoch = switchEpoch ?? coordinator.epoch;
+    final email = (accountEmail != null && accountEmail.trim().isNotEmpty)
+        ? accountEmail.trim().toLowerCase()
+        : (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
+    final res = await ApiClient.get(
+      '/api/connections/accepted',
+      accountEmail: email.isNotEmpty ? email : null,
+      switchEpoch: epoch,
+    );
+    if (!coordinator.isCurrent(epoch, email.isNotEmpty ? email : null)) {
+      return const [];
+    }
     final rawList = _extractList(res) ?? const [];
     return rawList
         .whereType<Map>()
@@ -601,20 +657,28 @@ class CasboxRepository {
   }
 
   // Short-lived dedupe so multiple startup callers (CasboxMessagesNotifier and
-  // the Casbox screen) share one GET /api/users/settings response.
+  // the Casbox screen) share one GET /api/users/settings response per account/epoch.
   static String? _authorizedContactsAccount;
+  static int? _authorizedContactsEpoch;
   static Future<List<String>?>? _authorizedContactsInFlight;
   static List<String>? _cachedAuthorizedContacts;
   static DateTime? _authorizedContactsFetchedAt;
   static const Duration _authorizedContactsTtl = Duration(seconds: 8);
 
-  static Future<List<String>?> fetchAuthorizedContacts([String? email]) async {
+  static Future<List<String>?> fetchAuthorizedContacts([
+    String? email,
+    int? switchEpoch,
+  ]) async {
+    final coordinator = SessionCoordinator.instance;
+    final int epoch = switchEpoch ?? coordinator.epoch;
     final account = (email ?? await TokenService.getUserEmail() ?? '')
         .trim()
         .toLowerCase();
     if (account.isEmpty || !await TokenService.hasToken()) return null;
-    if (_authorizedContactsAccount != account) {
+    if (_authorizedContactsAccount != account ||
+        _authorizedContactsEpoch != epoch) {
       _authorizedContactsAccount = account;
+      _authorizedContactsEpoch = epoch;
       _authorizedContactsInFlight = null;
       _cachedAuthorizedContacts = null;
       _authorizedContactsFetchedAt = null;
@@ -629,11 +693,13 @@ class CasboxRepository {
     final inFlight = _authorizedContactsInFlight;
     if (inFlight != null) return inFlight;
 
-    final future = _fetchAuthorizedContactsImpl();
+    final future = _fetchAuthorizedContactsImpl(account, epoch);
     _authorizedContactsInFlight = future;
     try {
       final contacts = await future;
-      if (contacts != null && identical(_authorizedContactsInFlight, future)) {
+      if (contacts != null &&
+          identical(_authorizedContactsInFlight, future) &&
+          coordinator.isCurrent(epoch, account)) {
         _cachedAuthorizedContacts = contacts;
         _authorizedContactsFetchedAt = DateTime.now();
       }
@@ -645,9 +711,19 @@ class CasboxRepository {
     }
   }
 
-  static Future<List<String>?> _fetchAuthorizedContactsImpl() async {
+  static Future<List<String>?> _fetchAuthorizedContactsImpl(
+    String account,
+    int epoch,
+  ) async {
     try {
-      final res = await ApiClient.get('/api/users/settings');
+      final res = await ApiClient.get(
+        '/api/users/settings',
+        accountEmail: account,
+        switchEpoch: epoch,
+      );
+      if (!SessionCoordinator.instance.isCurrent(epoch, account)) {
+        return null;
+      }
       final data = (res['data'] as Map<String, dynamic>?) ?? res;
       final accepted = data['casboxAccepted'];
       if (accepted == null) return const [];

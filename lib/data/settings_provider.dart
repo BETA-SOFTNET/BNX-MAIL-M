@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/network/api_exception.dart';
+import '../core/network/session_coordinator.dart';
 import '../core/network/token_service.dart';
 import '../core/widgets/wallpaper_image.dart';
 import '../models/signature_model.dart';
@@ -101,7 +102,8 @@ class SettingsState {
 }
 
 /// Notifier handling all Settings Riverpod state and API dispatching.
-class SettingsNotifier extends StateNotifier<SettingsState> {
+class SettingsNotifier extends StateNotifier<SettingsState>
+    with SessionGuardMixin<SettingsState> {
   final Ref _ref;
 
   /// Race-condition guard: tracks which account is currently being loaded.
@@ -111,6 +113,17 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
 
   String get _activeAccountEmail =>
       _ref.read(activeAccountProvider).email.trim().toLowerCase();
+
+  /// Switches settings context to [accountEmail], clearing transient error
+  /// banners and forcing a fresh guarded load for the new epoch.
+  Future<void> switchAccountContext(String accountEmail) async {
+    final cleanEmail = SessionCoordinator.normalizeKey(accountEmail);
+    if (cleanEmail.isEmpty) return;
+    _loadingAccountId = cleanEmail;
+    SettingsRepository.invalidateSettingsCache();
+    state = SettingsState(accountEmail: cleanEmail, isLoading: true);
+    await loadAllSettings(force: true, expectedEmail: cleanEmail);
+  }
 
   Future<void> _saveCachedSettings(
     String accountEmail,
@@ -124,15 +137,33 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
 
   /// Loads full settings for the active account.
   /// Safe to call multiple times; guards against duplicate and stale responses.
-  Future<void> loadAllSettings({bool force = false}) async {
+  Future<void> loadAllSettings({
+    bool force = false,
+    String? expectedEmail,
+  }) async {
     // Cold-start guard: do not fetch protected settings before login resolves.
     if (!await TokenService.hasActiveSession()) return;
-    final accountEmail = _activeAccountEmail;
+    final activeEmail = (await TokenService.getUserEmail() ?? '')
+        .trim()
+        .toLowerCase();
+    final accountEmail = (expectedEmail != null && expectedEmail.trim().isNotEmpty)
+        ? SessionCoordinator.normalizeKey(expectedEmail)
+        : (_activeAccountEmail.isNotEmpty ? _activeAccountEmail : activeEmail);
     if (accountEmail.isEmpty) return;
+    if (activeEmail.isNotEmpty && activeEmail != accountEmail) {
+      print(
+        '[SETTINGS] Skipping mismatched load (requested=$accountEmail active=$activeEmail)',
+      );
+      return;
+    }
+
+    final session = captureSession(accountEmail);
+    bool isStillCurrent() =>
+        isSessionCurrent(session) && _loadingAccountId == accountEmail;
 
     // Guard: skip duplicate load for same account unless forced
     if (!force && state.isLoading && _loadingAccountId == accountEmail) {
-      print('[SETTINGS] Already loading for $accountEmail — skipping duplicate');
+      print('[SETTINGS] [epoch=${session.epoch} account=$accountEmail] Already loading — skipping duplicate');
       return;
     }
 
@@ -141,7 +172,7 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
         state.accountEmail == accountEmail &&
         state.isLoaded &&
         state.error == null) {
-      print('[SETTINGS] Already loaded for $accountEmail — skipping');
+      print('[SETTINGS] [epoch=${session.epoch} account=$accountEmail] Already loaded — skipping');
       return;
     }
 
@@ -153,7 +184,7 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
     }
 
     _loadingAccountId = accountEmail;
-    print('[SETTINGS] Loading settings for: $accountEmail');
+    print('[SETTINGS] [epoch=${session.epoch} account=$accountEmail] Loading settings');
 
     // Hydrate immediately from per-account local cache (and keep current
     // same-account values while loading so UI/wallpaper doesn't flicker/wipe).
@@ -161,7 +192,7 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
     try {
       cached = await TokenService.getUserSettings(accountEmail);
     } catch (_) {}
-    if (_loadingAccountId != accountEmail) return;
+    if (!isStillCurrent()) return;
 
     final String cachedWall = WallpaperImage.sanitizeSource(cached?['wallpaper']);
     final bool localOnlyWall = cached?['wallpaperIsLocalOnly'] == true;
@@ -209,7 +240,10 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
       await Future.wait([
         () async {
           try {
-            fullSettings = await SettingsRepository.getSettings();
+            fullSettings = await SettingsRepository.getSettings(
+              expectedEmail: accountEmail,
+              switchEpoch: session.epoch,
+            );
           } catch (e) {
             print('[SETTINGS] getSettings error: $e');
           }
@@ -242,8 +276,8 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
       ]);
 
       // Race-condition guard after parallel await
-      if (_loadingAccountId != accountEmail) {
-        print('[SETTINGS] Discarding stale response for: $accountEmail (now: $_loadingAccountId)');
+      if (!isStillCurrent()) {
+        print('[SETTINGS] Discarding stale response [epoch=${session.epoch} account=$accountEmail]');
         return;
       }
 
@@ -331,10 +365,10 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
         'wallpaperIsLocalOnly': localOnlyWall && effectiveWall == cachedWall,
       });
 
-      if (_loadingAccountId != accountEmail) return;
+      if (!isStillCurrent()) return;
 
       // Final state update
-      print('[SETTINGS] Settings loaded for: $accountEmail');
+      print('[SETTINGS] [epoch=${session.epoch} account=$accountEmail] Settings loaded');
       print('[SETTINGS] Provider state updated');
 
       state = SettingsState(
@@ -354,15 +388,15 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
         error: null,
       );
     } on ApiException catch (e) {
-      if (_loadingAccountId == accountEmail) {
+      if (isStillCurrent() && !e.isStale) {
         state = state.copyWith(
           accountEmail: accountEmail,
           isLoading: false,
-          error: e.message,
+          error: e.suppressToast ? null : e.message,
         );
       }
     } catch (e) {
-      if (_loadingAccountId == accountEmail) {
+      if (isStillCurrent()) {
         state = state.copyWith(
           accountEmail: accountEmail,
           isLoading: false,

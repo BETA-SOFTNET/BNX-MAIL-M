@@ -1,15 +1,44 @@
 import '../../core/network/api_client.dart';
+import '../../core/network/session_coordinator.dart';
 import '../../core/network/token_service.dart';
 import '../../models/label_model.dart';
 import '../../models/email_model.dart';
 
 /// Handles all label- and category-related API calls.
 class LabelRepository {
-  static Future<List<LabelModel>> fetchLabels() async {
+  static Future<List<LabelModel>> fetchLabels({
+    String? expectedEmail,
+    int? switchEpoch,
+  }) async {
     try {
-      final email = await TokenService.getUserEmail();
-      final query = email != null && email.isNotEmpty ? '?userEmail=${Uri.encodeComponent(email)}' : '';
-      final res = await ApiClient.get('/api/mail/labels$query');
+      final coordinator = SessionCoordinator.instance;
+      final int epoch = switchEpoch ?? coordinator.epoch;
+      final activeEmail = (await TokenService.getUserEmail() ?? '')
+          .trim()
+          .toLowerCase();
+      final email = (expectedEmail != null && expectedEmail.trim().isNotEmpty)
+          ? expectedEmail.trim().toLowerCase()
+          : activeEmail;
+      if (email.isNotEmpty && activeEmail.isNotEmpty && activeEmail != email) {
+        return [];
+      }
+      if (email.isNotEmpty) {
+        final boundToken = await TokenService.getAccessTokenForAccount(email);
+        if (boundToken == null || boundToken.isEmpty) {
+          return [];
+        }
+      }
+      final query = email.isNotEmpty
+          ? '?userEmail=${Uri.encodeComponent(email)}'
+          : '';
+      final res = await ApiClient.get(
+        '/api/mail/labels$query',
+        accountEmail: email.isNotEmpty ? email : null,
+        switchEpoch: epoch,
+      );
+      if (!coordinator.isCurrent(epoch, email.isNotEmpty ? email : null)) {
+        return [];
+      }
       final raw = res['data'] ?? res['labels'] ?? res;
       if (raw is List) {
         return raw

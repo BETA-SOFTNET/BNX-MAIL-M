@@ -1,4 +1,5 @@
 import '../../core/network/api_client.dart';
+import '../../core/network/session_coordinator.dart';
 import '../../core/network/token_service.dart';
 import '../../core/widgets/wallpaper_image.dart';
 import '../../models/signature_model.dart';
@@ -11,6 +12,7 @@ class SettingsRepository {
   // Account-scoped in-flight dedupe & short TTL cache to prevent duplicate
   // GET /api/users/settings calls during cold start and tab transitions.
   static String? _settingsCacheAccount;
+  static int? _settingsCacheEpoch;
   static UserSettings? _settingsCacheValue;
   static DateTime? _settingsCacheAt;
   static Future<UserSettings>? _settingsInFlight;
@@ -20,18 +22,38 @@ class SettingsRepository {
     _settingsCacheValue = null;
     _settingsCacheAt = null;
     _settingsInFlight = null;
+    _settingsCacheEpoch = null;
   }
 
   // ── 1. Full Settings ────────────────────────────────────────────────────────
 
   /// GET /api/users/settings
-  static Future<UserSettings> getSettings({bool forceRefresh = false}) async {
-    final account = (await TokenService.getUserEmail() ?? '')
+  /// Verifies the target account's token is active before dispatching and
+  /// drops stale responses if the session epoch changes mid-flight.
+  static Future<UserSettings> getSettings({
+    bool forceRefresh = false,
+    String? expectedEmail,
+    int? switchEpoch,
+  }) async {
+    final coordinator = SessionCoordinator.instance;
+    final int epoch = switchEpoch ?? coordinator.epoch;
+    final activeEmail = (await TokenService.getUserEmail() ?? '')
         .trim()
         .toLowerCase();
-    if (_settingsCacheAccount != account) {
+    final account = (expectedEmail != null && expectedEmail.trim().isNotEmpty)
+        ? expectedEmail.trim().toLowerCase()
+        : activeEmail;
+    if (account.isNotEmpty &&
+        activeEmail.isNotEmpty &&
+        activeEmail != account) {
+      throw StateError(
+        'Settings request account mismatch (requested=$account active=$activeEmail)',
+      );
+    }
+    if (_settingsCacheAccount != account || _settingsCacheEpoch != epoch) {
       _settingsCacheAccount = account;
       invalidateSettingsCache();
+      _settingsCacheEpoch = epoch;
     }
     if (!forceRefresh) {
       final cached = _settingsCacheValue;
@@ -46,12 +68,20 @@ class SettingsRepository {
     }
 
     final future = () async {
-      print('[SETTINGS] GET /api/users/settings');
-      final res = await ApiClient.get('/api/users/settings');
+      print(
+        '[SETTINGS] [epoch=$epoch account=$account] GET /api/users/settings',
+      );
+      final res = await ApiClient.get(
+        '/api/users/settings',
+        accountEmail: account.isNotEmpty ? account : null,
+        switchEpoch: epoch,
+      );
       final data = res['data'] as Map<String, dynamic>? ?? res;
       final settings = UserSettings.fromJson(data);
-      if (_settingsCacheAccount == account) {
+      if (_settingsCacheAccount == account &&
+          coordinator.isCurrent(epoch, account.isNotEmpty ? account : null)) {
         _settingsCacheValue = settings;
+        _settingsCacheEpoch = epoch;
         _settingsCacheAt = DateTime.now();
       }
       return settings;
@@ -237,11 +267,7 @@ class SettingsRepository {
     print('[SETTINGS] POST /api/signatures');
     final res = await ApiClient.post(
       '/api/signatures',
-      body: {
-        'name': name,
-        'content': content,
-        'isDefault': isDefault,
-      },
+      body: {'name': name, 'content': content, 'isDefault': isDefault},
     );
     final data = res['data'] as Map<String, dynamic>? ?? res;
     return SignatureModel.fromJson(data);
@@ -257,11 +283,7 @@ class SettingsRepository {
     print('[SETTINGS] PUT /api/signatures/$id');
     final res = await ApiClient.put(
       '/api/signatures/$id',
-      body: {
-        'name': name,
-        'content': content,
-        'isDefault': isDefault,
-      },
+      body: {'name': name, 'content': content, 'isDefault': isDefault},
     );
     final data = res['data'] as Map<String, dynamic>? ?? res;
     return SignatureModel.fromJson(data);
@@ -296,7 +318,8 @@ class SettingsRepository {
       '/api/users/2fa/verify',
       body: {'code': code.trim()},
     );
-    final success = res['success'] == true ||
+    final success =
+        res['success'] == true ||
         res['verified'] == true ||
         res['status'] == 'success' ||
         res['data']?['twoFactorEnabled'] == true;
@@ -306,10 +329,7 @@ class SettingsRepository {
   /// 3.3 Disable 2FA: POST /api/users/2fa/disable
   static Future<bool> disable2FA() async {
     print('[SETTINGS] POST /api/users/2fa/disable');
-    final res = await ApiClient.post(
-      '/api/users/2fa/disable',
-      body: {},
-    );
+    final res = await ApiClient.post('/api/users/2fa/disable', body: {});
     return res['success'] == true || res['error'] == null;
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import '../../core/network/api_client.dart';
+import '../../core/network/session_coordinator.dart';
 import '../../core/network/token_service.dart';
 import '../../models/attachment_model.dart';
 import '../colab_provider.dart';
@@ -98,21 +99,54 @@ class GroupRepository {
   // ── 1.2 Get User Conversations List ────────────────────────────────────────
 
   /// GET /api/chat/user/{email}
-  static Future<List<ColabGroup>> fetchGroups([String? userEmail]) async {
+  /// Only executes once the target account's token is active and matches
+  /// [userEmail] so switching accounts can never fire a 403 token mismatch.
+  static Future<List<ColabGroup>> fetchGroups([
+    String? userEmail,
+    int? switchEpoch,
+  ]) async {
+    final coordinator = SessionCoordinator.instance;
+    final int epoch = switchEpoch ?? coordinator.epoch;
+    final activeEmail = (await TokenService.getUserEmail() ?? '')
+        .trim()
+        .toLowerCase();
     final email = (userEmail != null && userEmail.trim().isNotEmpty)
-        ? userEmail.trim()
-        : (await TokenService.getUserEmail() ?? '');
+        ? userEmail.trim().toLowerCase()
+        : activeEmail;
 
     if (email.isEmpty) {
       print('[GROUP FETCH] Error: User email is empty. Returning empty list.');
       return [];
     }
+    if (activeEmail.isNotEmpty && activeEmail != email) {
+      print(
+        '[GROUP FETCH] Skipping mismatched request [epoch=$epoch requested=$email active=$activeEmail]',
+      );
+      return [];
+    }
+    final boundToken = await TokenService.getAccessTokenForAccount(email);
+    if (boundToken == null || boundToken.isEmpty) {
+      print(
+        '[GROUP FETCH] Skipping request without bound token [epoch=$epoch account=$email]',
+      );
+      return [];
+    }
+    if (!coordinator.isCurrent(epoch, email)) {
+      return [];
+    }
 
     final encodedEmail = Uri.encodeComponent(email);
-    print('[GROUP FETCH] GET /api/chat/user/$encodedEmail');
+    print('[GROUP FETCH] [epoch=$epoch account=$email] GET /api/chat/user/$encodedEmail');
 
     try {
-      final dynamic res = await ApiClient.get('/api/chat/user/$encodedEmail');
+      final dynamic res = await ApiClient.get(
+        '/api/chat/user/$encodedEmail',
+        accountEmail: email,
+        switchEpoch: epoch,
+      );
+      if (!coordinator.isCurrent(epoch, email)) {
+        return [];
+      }
       print('[GROUP FETCH] Response: $res');
 
       final rawList = _extractList(res);
@@ -125,7 +159,7 @@ class GroupRepository {
       print('[GROUP FETCH] Parsed ${groups.length} groups.');
       return groups;
     } catch (e) {
-      print('[GROUP FETCH ERROR] GET /api/chat/user/$encodedEmail failed: $e');
+      print('[GROUP FETCH ERROR] [epoch=$epoch account=$email] GET /api/chat/user/$encodedEmail failed: $e');
       return [];
     }
   }
@@ -232,10 +266,25 @@ class GroupRepository {
   // ── 1.7 Manage Pending Invitations ─────────────────────────────────────────
 
   /// GET /api/chat/invitations
-  static Future<List<ColabInvitation>> fetchInvitations() async {
-    print('[GROUP INVITATIONS] GET /api/chat/invitations');
+  static Future<List<ColabInvitation>> fetchInvitations({
+    String? accountEmail,
+    int? switchEpoch,
+  }) async {
+    final coordinator = SessionCoordinator.instance;
+    final int epoch = switchEpoch ?? coordinator.epoch;
+    final email = (accountEmail != null && accountEmail.trim().isNotEmpty)
+        ? accountEmail.trim().toLowerCase()
+        : (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
+    print('[GROUP INVITATIONS] [epoch=$epoch account=$email] GET /api/chat/invitations');
     try {
-      final dynamic res = await ApiClient.get('/api/chat/invitations');
+      final dynamic res = await ApiClient.get(
+        '/api/chat/invitations',
+        accountEmail: email.isNotEmpty ? email : null,
+        switchEpoch: epoch,
+      );
+      if (!coordinator.isCurrent(epoch, email.isNotEmpty ? email : null)) {
+        return [];
+      }
       print('[GROUP INVITATIONS] Response: $res');
 
       final rawList = _extractList(res);

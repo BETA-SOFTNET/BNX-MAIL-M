@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../../data/email_provider.dart';
 import '../../../data/app_state_provider.dart';
 import '../../../data/settings_provider.dart';
+import '../../../core/network/session_coordinator.dart';
 import '../../../core/widgets/email_body.dart';
 import '../../../core/widgets/email_tile.dart';
 import '../../../core/widgets/wallpaper_image.dart';
@@ -184,16 +185,11 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         : notifier.loadFolder(folder);
   }
 
-  Future<void> _openDraftInCompose(
-    EmailModel email,
-    bool isDesktopOS,
-  ) async {
+  Future<void> _openDraftInCompose(EmailModel email, bool isDesktopOS) async {
     if (!email.isRead) {
-      ref.read(emailProvider.notifier).toggleRead(
-        email.id,
-        'Draft',
-        forceValue: true,
-      );
+      ref
+          .read(emailProvider.notifier)
+          .toggleRead(email.id, 'Draft', forceValue: true);
     }
     var resolved = email;
     if (!resolved.id.startsWith('local_') &&
@@ -224,14 +220,16 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         : (resolved.body.trim() == '(No Content)' ? '' : resolved.body);
 
     ref.read(appUiProvider.notifier).clearComposeDraft();
-    ref.read(appUiProvider.notifier).updateComposeDraft(
-      to: cleanTo,
-      cc: cleanCc,
-      bcc: cleanBcc,
-      subject: cleanSubject,
-      body: cleanBody,
-      draftId: resolved.id,
-    );
+    ref
+        .read(appUiProvider.notifier)
+        .updateComposeDraft(
+          to: cleanTo,
+          cc: cleanCc,
+          bcc: cleanBcc,
+          subject: cleanSubject,
+          body: cleanBody,
+          draftId: resolved.id,
+        );
 
     if (isDesktopOS) {
       ref.read(appUiProvider.notifier).setComposeStatus(ComposeStatus.normal);
@@ -429,12 +427,13 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     }
 
     if (kDebugMode) {
+      final session = SessionCoordinator.instance;
       print(
-        '[STAGE 6: UI FILTERED] ActiveFolder: "$effectiveFolder" | SubTab: $currentTabIndex | Total State Emails: ${emails.length} | Rendered Count: ${filtered.length}',
+        '[STAGE 6: UI FILTERED] [epoch=${session.epoch} account=${session.activeAccountEmail}] ActiveFolder: "$effectiveFolder" | SubTab: $currentTabIndex | Total State Emails: ${emails.length} | Rendered Count: ${filtered.length}',
       );
       if (emails.isNotEmpty && filtered.isEmpty) {
         print(
-          '[STAGE 6: EMPTY RESULT EXPLAINED] Folder "$effectiveFolder" has 0 '
+          '[STAGE 6: EMPTY RESULT EXPLAINED] [epoch=${session.epoch} account=${session.activeAccountEmail}] Folder "$effectiveFolder" has 0 '
           'matching emails from ${emails.length} loaded state emails. '
           'Label: ${uiState.activeLabel ?? "none"} | '
           'Search: "${uiState.searchQuery}" | '
@@ -981,111 +980,115 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                                   final isFirst = idx == 0;
                                   final isLast = idx == pagedList.length - 1;
 
-                            final borderColor = isDark
-                                ? Colors.white.withValues(alpha: 0.1)
-                                : Colors.grey.shade300;
+                                  final borderColor = isDark
+                                      ? Colors.white.withValues(alpha: 0.1)
+                                      : Colors.grey.shade300;
 
-                            return Container(
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF1E293B)
-                                    : Colors.white,
-                                borderRadius: BorderRadius.vertical(
-                                  top: isFirst
-                                      ? const Radius.circular(16)
-                                      : Radius.zero,
-                                  bottom: isLast
-                                      ? const Radius.circular(16)
-                                      : Radius.zero,
-                                ),
-                                border: Border(
-                                  top: isFirst
-                                      ? BorderSide(color: borderColor)
-                                      : BorderSide.none,
-                                  bottom: isLast
-                                      ? BorderSide(color: borderColor)
-                                      : BorderSide.none,
-                                  left: BorderSide(color: borderColor),
-                                  right: BorderSide(color: borderColor),
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(
-                                      alpha: isDark ? 0.1 : 0.02,
-                                    ),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 1),
-                                  ),
-                                ],
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.vertical(
-                                  top: isFirst
-                                      ? const Radius.circular(16)
-                                      : Radius.zero,
-                                  bottom: isLast
-                                      ? const Radius.circular(16)
-                                      : Radius.zero,
-                                ),
-                                child: Column(
-                                  key: ValueKey('email_item_${email.id}_$idx'),
-                                  children: [
-                                    EmailTile(
-                                      email: email,
-                                      isSelected: uiState.selectedEmailIds
-                                          .contains(email.id),
-                                      onTap: () {
-                                        if (uiState.isSelectionMode) {
-                                          ref
-                                              .read(appUiProvider.notifier)
-                                              .toggleEmailSelection(email.id);
-                                        } else if (email.isDraft ||
-                                            email.memberOfFolders.contains(
-                                              'Draft',
-                                            ) ||
-                                            effectiveFolder == 'Draft') {
-                                          _openDraftInCompose(
-                                            email,
-                                            isDesktopOS,
-                                          );
-                                        } else {
-                                          openEmailDetails(email);
-                                        }
-                                      },
-                                      onOpen: () {
-                                        if (email.isDraft ||
-                                            email.memberOfFolders.contains(
-                                              'Draft',
-                                            ) ||
-                                            effectiveFolder == 'Draft') {
-                                          _openDraftInCompose(
-                                            email,
-                                            isDesktopOS,
-                                          );
-                                        } else {
-                                          openEmailDetails(email);
-                                        }
-                                      },
-                                    ),
-                                    if (!isLast)
-                                      Divider(
-                                        height: 1,
-                                        thickness: 0.8,
-                                        color: isDark
-                                            ? Colors.white.withValues(
-                                                alpha: 0.08,
-                                              )
-                                            : Colors.grey.shade200,
-                                        indent: 0,
-                                        endIndent: 0,
+                                  return Container(
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? const Color(0xFF1E293B)
+                                          : Colors.white,
+                                      borderRadius: BorderRadius.vertical(
+                                        top: isFirst
+                                            ? const Radius.circular(16)
+                                            : Radius.zero,
+                                        bottom: isLast
+                                            ? const Radius.circular(16)
+                                            : Radius.zero,
                                       ),
-                                  ],
-                                ),
+                                      border: Border(
+                                        top: isFirst
+                                            ? BorderSide(color: borderColor)
+                                            : BorderSide.none,
+                                        bottom: isLast
+                                            ? BorderSide(color: borderColor)
+                                            : BorderSide.none,
+                                        left: BorderSide(color: borderColor),
+                                        right: BorderSide(color: borderColor),
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: isDark ? 0.1 : 0.02,
+                                          ),
+                                          blurRadius: 4,
+                                          offset: const Offset(0, 1),
+                                        ),
+                                      ],
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.vertical(
+                                        top: isFirst
+                                            ? const Radius.circular(16)
+                                            : Radius.zero,
+                                        bottom: isLast
+                                            ? const Radius.circular(16)
+                                            : Radius.zero,
+                                      ),
+                                      child: Column(
+                                        key: ValueKey(
+                                          'email_item_${email.id}_$idx',
+                                        ),
+                                        children: [
+                                          EmailTile(
+                                            email: email,
+                                            isSelected: uiState.selectedEmailIds
+                                                .contains(email.id),
+                                            onTap: () {
+                                              if (uiState.isSelectionMode) {
+                                                ref
+                                                    .read(
+                                                      appUiProvider.notifier,
+                                                    )
+                                                    .toggleEmailSelection(
+                                                      email.id,
+                                                    );
+                                              } else if (email.isDraft ||
+                                                  email.memberOfFolders
+                                                      .contains('Draft') ||
+                                                  effectiveFolder == 'Draft') {
+                                                _openDraftInCompose(
+                                                  email,
+                                                  isDesktopOS,
+                                                );
+                                              } else {
+                                                openEmailDetails(email);
+                                              }
+                                            },
+                                            onOpen: () {
+                                              if (email.isDraft ||
+                                                  email.memberOfFolders
+                                                      .contains('Draft') ||
+                                                  effectiveFolder == 'Draft') {
+                                                _openDraftInCompose(
+                                                  email,
+                                                  isDesktopOS,
+                                                );
+                                              } else {
+                                                openEmailDetails(email);
+                                              }
+                                            },
+                                          ),
+                                          if (!isLast)
+                                            Divider(
+                                              height: 1,
+                                              thickness: 0.8,
+                                              color: isDark
+                                                  ? Colors.white.withValues(
+                                                      alpha: 0.08,
+                                                    )
+                                                  : Colors.grey.shade200,
+                                              indent: 0,
+                                              endIndent: 0,
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
-                            );
-                          },
-                        ),
-                      ),
+                            ),
                     );
                   }(),
           ),
@@ -2976,7 +2979,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                       icon: Icon(
                         Icons.keyboard_arrow_down_rounded,
                         size: 18,
-                        color: isDark ? Colors.white70 : const Color(0xFF475569),
+                        color: isDark
+                            ? Colors.white70
+                            : const Color(0xFF475569),
                       ),
                       items: const [
                         DropdownMenuItem(
@@ -2987,7 +2992,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                           value: 'unread',
                           child: Text('Unread only'),
                         ),
-                        DropdownMenuItem(value: 'read', child: Text('Read only')),
+                        DropdownMenuItem(
+                          value: 'read',
+                          child: Text('Read only'),
+                        ),
                       ],
                       onChanged: (val) {
                         if (val == null) return;

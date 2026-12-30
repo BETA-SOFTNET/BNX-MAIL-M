@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/network/session_coordinator.dart';
 import '../core/network/token_service.dart';
 import '../models/label_model.dart';
 import 'repositories/label_repository.dart';
@@ -132,7 +133,8 @@ class AppUiState {
   }
 }
 
-class AppUiNotifier extends StateNotifier<AppUiState> {
+class AppUiNotifier extends StateNotifier<AppUiState>
+    with SessionGuardMixin<AppUiState> {
   AppUiNotifier()
     : super(
         const AppUiState(
@@ -169,8 +171,10 @@ class AppUiNotifier extends StateNotifier<AppUiState> {
   Future<void> loadUserSettings(String email) async {
     final cleanEmail = email.trim().toLowerCase();
     if (cleanEmail.isEmpty) return;
+    final session = captureSession(cleanEmail);
     try {
       final userSettings = await TokenService.getUserSettings(cleanEmail);
+      if (!isSessionCurrent(session)) return;
       final Map<String, bool> accountLabels = {};
       if (userSettings != null && userSettings['sidebarLabels'] is Map) {
         final raw = userSettings['sidebarLabels'] as Map;
@@ -182,6 +186,7 @@ class AppUiNotifier extends StateNotifier<AppUiState> {
 
       // Sync system label visibility from GET /api/labels/system-settings
       final apiSystemLabels = await LabelRepository.fetchSystemLabelSettings();
+      if (!isSessionCurrent(session)) return;
       if (apiSystemLabels.isNotEmpty) {
         setSidebarLabels(apiSystemLabels);
       }
@@ -397,7 +402,8 @@ final appUiProvider = StateNotifierProvider<AppUiNotifier, AppUiState>((ref) {
 
 final fabExtensionProvider = StateProvider<bool>((ref) => true);
 
-class CustomLabelsNotifier extends StateNotifier<List<LabelModel>> {
+class CustomLabelsNotifier extends StateNotifier<List<LabelModel>>
+    with SessionGuardMixin<List<LabelModel>> {
   final Ref ref;
 
   final Map<String, List<LabelModel>> _accountCaches = {};
@@ -411,7 +417,9 @@ class CustomLabelsNotifier extends StateNotifier<List<LabelModel>> {
     final email = await TokenService.getUserEmail();
     if (email != null && email.isNotEmpty) {
       _currentAccountId = email.trim().toLowerCase();
+      final session = captureSession(_currentAccountId);
       final local = await _loadLocalLabels(_currentAccountId);
+      if (!isSessionCurrent(session)) return;
       if (local.isNotEmpty) {
         state = local;
       }
@@ -429,34 +437,44 @@ class CustomLabelsNotifier extends StateNotifier<List<LabelModel>> {
     await TokenService.saveUserCustomLabels(accountId, rawList);
   }
 
-  Future<void> fetchLabels() async {
-    final activeEmail = _currentAccountId.isNotEmpty
-        ? _currentAccountId
-        : ((await TokenService.getUserEmail())?.trim().toLowerCase() ?? '');
-    final remote = await LabelRepository.fetchLabels();
+  Future<void> fetchLabels({String? expectedEmail}) async {
+    if (!await TokenService.hasActiveSession()) return;
+    final activeEmail = (expectedEmail != null && expectedEmail.trim().isNotEmpty)
+        ? SessionCoordinator.normalizeKey(expectedEmail)
+        : (_currentAccountId.isNotEmpty
+              ? _currentAccountId
+              : ((await TokenService.getUserEmail())?.trim().toLowerCase() ?? ''));
+    if (activeEmail.isEmpty) return;
+    final session = captureSession(activeEmail);
+    final remote = await LabelRepository.fetchLabels(
+      expectedEmail: activeEmail,
+      switchEpoch: session.epoch,
+    );
+    if (!isSessionCurrent(session) || _currentAccountId != activeEmail) return;
     if (remote.isNotEmpty || state.isEmpty) {
       state = remote;
-      if (activeEmail.isNotEmpty) {
-        _accountCaches[activeEmail] = remote;
-        await _persistLocalLabels(activeEmail, remote);
-      }
+      _accountCaches[activeEmail] = remote;
+      await _persistLocalLabels(activeEmail, remote);
     }
   }
 
   Future<void> switchAccountContext(String accountId) async {
-    final cleanId = accountId.trim().toLowerCase();
-    if (_currentAccountId.isNotEmpty) {
+    final cleanId = SessionCoordinator.normalizeKey(accountId);
+    final session = captureSession(cleanId);
+    if (_currentAccountId.isNotEmpty && _currentAccountId != cleanId) {
       _accountCaches[_currentAccountId] = state;
       await _persistLocalLabels(_currentAccountId, state);
     }
+    if (!isSessionCurrent(session)) return;
     _currentAccountId = cleanId;
     if (_accountCaches.containsKey(cleanId)) {
       state = _accountCaches[cleanId]!;
     } else {
       final local = await _loadLocalLabels(cleanId);
+      if (!isSessionCurrent(session)) return;
       state = local;
     }
-    await fetchLabels();
+    await fetchLabels(expectedEmail: cleanId);
   }
 
   void clear() {

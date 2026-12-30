@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/account_model.dart';
@@ -86,8 +87,24 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
     state = localList;
 
     final localAccount = activeAccount;
+    SessionCoordinator.instance.syncActiveAccount(loggedInEmail);
+    final session = SessionCoordinator.instance.captureSession(loggedInEmail);
     final profile = await UserRepository.getProfile(email: loggedInEmail);
-    if (!mounted || revision != _accountRevision || profile == null) return;
+    if (!mounted ||
+        revision != _accountRevision ||
+        !SessionCoordinator.instance.isSnapshotCurrent(session) ||
+        profile == null) {
+      return;
+    }
+    final resolvedUserId = (profile.username != null &&
+            profile.username!.trim().isNotEmpty)
+        ? profile.username!.trim()
+        : loggedInEmail;
+    SessionCoordinator.instance.updateActiveUserId(
+      session.epoch,
+      loggedInEmail,
+      resolvedUserId,
+    );
     final refreshed = await _readAccount(
       loggedInEmail,
       localAccount.name,
@@ -96,6 +113,7 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
     );
     if (!mounted ||
         revision != _accountRevision ||
+        !SessionCoordinator.instance.isSnapshotCurrent(session) ||
         !identical(activeAccount, localAccount)) {
       return;
     }
@@ -153,8 +171,8 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
       state.firstWhere((a) => a.isActive, orElse: () => state.first);
 
   Future<void> switchAccount(String id, [WidgetRef? ref]) async {
-    final cleanId = AccountSwitchCoordinator.normalizeKey(id);
-    final coordinator = AccountSwitchCoordinator.instance;
+    final cleanId = SessionCoordinator.normalizeKey(id);
+    final coordinator = SessionCoordinator.instance;
     final current = activeAccount;
     final currentEmail = current.email.trim().toLowerCase();
     final currentId = current.id.trim().toLowerCase();
@@ -165,11 +183,8 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
       return;
     }
 
-    final switchCtx = coordinator.beginSwitch(cleanId);
-    final int epoch = switchCtx.epoch;
     final int gen = ++_accountRevision;
     _inFlightLoad = null;
-    print('[SWITCH] start target=$cleanId gen=$gen epoch=$epoch');
 
     // Capture all notifiers synchronously BEFORE any await / navigation so a
     // disposed WidgetRef (e.g. ProfileScreen unmounted by context.go('/home'))
@@ -179,44 +194,55 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
     final colabList = ref?.read(colabListProvider.notifier);
     final colabInvites = ref?.read(colabInvitationsProvider.notifier);
     final casbox = ref?.read(casboxMessagesProvider.notifier);
+    final casboxBlocked = ref?.read(casboxBlockedContactsProvider.notifier);
+    final casboxConnections = ref?.read(casboxConnectionsProvider.notifier);
+    final casboxAliases = ref?.read(casboxAliasesProvider.notifier);
     final customLabels = ref?.read(customLabelsProvider.notifier);
     final storageQuota = ref?.read(storageQuotaProvider.notifier);
     final settingsNotifier = ref?.read(settingsProvider.notifier);
-
-    bool isCurrent() =>
-        mounted && gen == _accountRevision && coordinator.isCurrent(epoch, cleanId);
-
-    // Step 1 & 2: Immediately activate skeleton reload flag, clear UI selection/
-    // search/compose state, and cancel previous in-flight mail requests so
-    // stale emails never flash for even a single frame.
-    appUi?.resetForAccountSwitch();
-    emailNotifier?.beginAccountSwitch(
-      cleanId,
-      cancelToken: switchCtx.cancelToken,
-    );
+    final dateFilterNotifier = ref?.read(emailDateFilterProvider.notifier);
 
     // Clear short-lived cross-caller TTL caches so Account A's cached profile/
     // settings are never returned for Account B.
     UserRepository.invalidateProfileCache();
     SettingsRepository.invalidateSettingsCache();
 
-    try {
-      // Pin the target account's bearer token directly from the registry so
-      // even rapid A -> B -> C -> D taps send the exact intended token.
-      final registry = await TokenService.getSavedAccountsFromRegistry();
-      if (!isCurrent()) return;
-      final targetEntry = registry.firstWhere(
-        (a) =>
-            (a['email']?.toString().trim().toLowerCase() ?? '') == cleanId,
-        orElse: () => const <String, dynamic>{},
-      );
-      final pinnedToken = targetEntry['accessToken']?.toString();
-      final effectiveToken =
-          (pinnedToken != null && pinnedToken.isNotEmpty) ? pinnedToken : null;
+    // Pin target account's bearer token directly from the registry before
+    // running the atomic switch.
+    final registry = await TokenService.getSavedAccountsFromRegistry();
+    final targetEntry = registry.firstWhere(
+      (a) =>
+          (a['email']?.toString().trim().toLowerCase() ?? '') == cleanId,
+      orElse: () => const <String, dynamic>{},
+    );
+    final pinnedToken = targetEntry['accessToken']?.toString();
+    final pinnedRefresh = targetEntry['refreshToken']?.toString();
+    final effectiveToken =
+        (pinnedToken != null && pinnedToken.isNotEmpty) ? pinnedToken : null;
 
-      // Step 3: Atomically swap active account & auth token pointer (serialized).
-      await TokenService.switchActiveAccountSession(cleanId);
-      print('[SWITCH] token updated target=$cleanId gen=$gen epoch=$epoch');
+    // Atomic Steps (a)-(d): bump sessionEpoch & cancel old epoch Dio tokens,
+    // clear transient UI/filter/selection/skeleton state, swap credentials in
+    // TokenService BEFORE emitting SessionChangedEvent.
+    final event = await coordinator.switchAccount(
+      cleanId,
+      accessToken: effectiveToken,
+      refreshToken: pinnedRefresh,
+      onResetTransientUi: () {
+        appUi?.resetForAccountSwitch();
+        dateFilterNotifier?.state = const EmailDateFilterState();
+        emailNotifier?.beginAccountSwitch(
+          cleanId,
+          cancelToken: coordinator.activeCancelToken,
+        );
+      },
+    );
+    final int epoch = event.epoch;
+    print('[SWITCH] start+token updated target=$cleanId gen=$gen epoch=$epoch');
+
+    bool isCurrent() =>
+        mounted && gen == _accountRevision && coordinator.isCurrent(epoch, cleanId);
+
+    try {
       if (!isCurrent()) return;
 
       final cached = await TokenService.getUserSettings(cleanId);
@@ -260,7 +286,7 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
         await emailNotifier.loadPrimaryInboxForSwitch(
           cleanId,
           switchEpoch: epoch,
-          cancelToken: switchCtx.cancelToken,
+          cancelToken: event.cancelToken,
           tempToken: effectiveToken,
         );
         print('[SWITCH] inbox fetch done target=$cleanId gen=$gen epoch=$epoch');
@@ -270,6 +296,11 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
         if (!isCurrent()) return;
         if (profile != null &&
             profile.email.trim().toLowerCase() == cleanId) {
+          final resolvedUserId = (profile.username != null &&
+                  profile.username!.trim().isNotEmpty)
+              ? profile.username!.trim()
+              : cleanId;
+          coordinator.updateActiveUserId(epoch, cleanId, resolvedUserId);
           state = state.map((acc) {
             final accEmail = acc.email.trim().toLowerCase();
             final accId = acc.id.trim().toLowerCase();
@@ -308,9 +339,12 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
         colabList?.switchAccountContext(cleanId);
         colabInvites?.switchAccountContext(cleanId);
         casbox?.switchAccountContext(cleanId);
+        casboxBlocked?.switchAccountContext(cleanId);
+        casboxConnections?.switchAccountContext(cleanId);
+        casboxAliases?.switchAccountContext(cleanId);
         customLabels?.switchAccountContext(cleanId);
         storageQuota?.onAccountSwitched();
-        settingsNotifier?.loadAllSettings(force: true);
+        settingsNotifier?.switchAccountContext(cleanId);
         appUi?.loadUserSettings(cleanId);
       }),
     );
@@ -330,6 +364,7 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
     required BuildContext context,
   }) async {
     final cleanTarget = targetEmail.trim().toLowerCase();
+    final coordinator = SessionCoordinator.instance;
     final int gen = ++_accountRevision;
     _inFlightLoad = null;
     print('[SWITCH] signOutSingle start target=$cleanTarget gen=$gen');
@@ -343,9 +378,13 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
     final colabList = ref.read(colabListProvider.notifier);
     final colabInvites = ref.read(colabInvitationsProvider.notifier);
     final casbox = ref.read(casboxMessagesProvider.notifier);
+    final casboxBlocked = ref.read(casboxBlockedContactsProvider.notifier);
+    final casboxConnections = ref.read(casboxConnectionsProvider.notifier);
+    final casboxAliases = ref.read(casboxAliasesProvider.notifier);
     final customLabels = ref.read(customLabelsProvider.notifier);
     final storageQuota = ref.read(storageQuotaProvider.notifier);
     final settingsNotifier = ref.read(settingsProvider.notifier);
+    final dateFilterNotifier = ref.read(emailDateFilterProvider.notifier);
 
     // 1. Identify remaining saved accounts (excluding targetEmail)
     final remainingAccounts = state.where((acc) {
@@ -376,12 +415,18 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
               .trim()
               .toLowerCase()
         : null;
+    ({int epoch, CancelToken cancelToken, String accountKey})? nextSwitchCtx;
     if (nextKey != null) {
+      nextSwitchCtx = coordinator.beginSwitch(nextKey);
       appUi.resetForAccountSwitch();
-      emailNotifier.beginAccountSwitch(nextKey);
+      dateFilterNotifier.state = const EmailDateFilterState();
+      emailNotifier.beginAccountSwitch(
+        nextKey,
+        cancelToken: nextSwitchCtx.cancelToken,
+      );
       UserRepository.invalidateProfileCache();
       SettingsRepository.invalidateSettingsCache();
-      print('[SWITCH] navigating to /home next=$nextKey gen=$gen');
+      print('[SWITCH] navigating to /home next=$nextKey gen=$gen epoch=${nextSwitchCtx.epoch}');
       goRouter.go('/home');
     }
 
@@ -412,7 +457,8 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
       //     see `activeAccount == nextAccount` and return early!).
       try {
         await TokenService.switchActiveAccountSession(nextKey);
-        print('[SWITCH] token updated next=$nextKey gen=$gen');
+        final nextEpoch = nextSwitchCtx?.epoch ?? coordinator.epoch;
+        print('[SWITCH] token updated next=$nextKey gen=$gen epoch=$nextEpoch');
         if (!mounted || gen != _accountRevision) return;
 
         final cached = await TokenService.getUserSettings(nextKey);
@@ -447,11 +493,18 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
         }).toList();
 
         // Step 5A (Critical — unlocks skeleton): fetch Primary Inbox + Profile.
-        final profileFuture = UserRepository.getProfile(email: nextKey)
-            .timeout(const Duration(seconds: 8))
-            .catchError((_) => null);
-        await emailNotifier.loadPrimaryInboxForSwitch(nextKey);
-        print('[SWITCH] inbox fetch done next=$nextKey gen=$gen');
+        final nextToken = await TokenService.getAccessTokenForAccount(nextKey);
+        final profileFuture = UserRepository.getProfile(
+          email: nextKey,
+          tempToken: nextToken,
+        ).timeout(const Duration(seconds: 8)).catchError((_) => null);
+        await emailNotifier.loadPrimaryInboxForSwitch(
+          nextKey,
+          switchEpoch: nextEpoch,
+          cancelToken: nextSwitchCtx?.cancelToken,
+          tempToken: nextToken,
+        );
+        print('[SWITCH] inbox fetch done next=$nextKey gen=$gen epoch=$nextEpoch');
         if (!mounted || gen != _accountRevision) return;
 
         final profile = await profileFuture;
@@ -478,6 +531,9 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
       } catch (e) {
         print('[SWITCH] signOutSingle error next=$nextKey gen=$gen: $e');
       } finally {
+        if (nextSwitchCtx != null) {
+          coordinator.finishSwitch(nextSwitchCtx.epoch);
+        }
         if (gen == _accountRevision) {
           appUi.setSwitchingAccount(false);
           print('[SWITCH] loading cleared gen=$gen');
@@ -493,9 +549,12 @@ class AccountsNotifier extends StateNotifier<List<AccountModel>> {
           colabList.switchAccountContext(nextKey);
           colabInvites.switchAccountContext(nextKey);
           casbox.switchAccountContext(nextKey);
+          casboxBlocked.switchAccountContext(nextKey);
+          casboxConnections.switchAccountContext(nextKey);
+          casboxAliases.switchAccountContext(nextKey);
           customLabels.switchAccountContext(nextKey);
           storageQuota.onAccountSwitched();
-          settingsNotifier.loadAllSettings(force: true);
+          settingsNotifier.switchAccountContext(nextKey);
           appUi.loadUserSettings(nextKey);
         }),
       );

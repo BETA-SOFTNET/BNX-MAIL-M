@@ -230,6 +230,10 @@ class EmailNotifier extends StateNotifier<EmailState> {
       }());
     } catch (e) {
       if (!isCurrent()) return;
+      if (e is ApiException && (e.isStale || e.suppressToast)) {
+        state = state.copyWith(isLoading: false);
+        return;
+      }
       state = state.copyWith(isLoading: false, error: _friendlyError(e));
     }
   }
@@ -413,7 +417,9 @@ class EmailNotifier extends StateNotifier<EmailState> {
       }
     }
 
-    final savedLabelsMap = await TokenService.getAssignedEmailLabels();
+    final savedLabelsMap = await TokenService.getAssignedEmailLabels(
+      _currentAccountId != 'default' ? _currentAccountId : null,
+    );
     if (!mounted || (revision != null && revision != _accountRevision)) return;
     if (savedLabelsMap.isNotEmpty) {
       for (final entry in merged.entries) {

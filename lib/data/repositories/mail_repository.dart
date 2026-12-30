@@ -160,6 +160,8 @@ class MailRepository {
     int? switchEpoch,
     String? tempToken,
   }) async {
+    final int effectiveEpoch =
+        switchEpoch ?? AccountSwitchCoordinator.instance.epoch;
     bool isStillCurrent() {
       if (switchEpoch == null) return true;
       return AccountSwitchCoordinator.instance.isCurrent(
@@ -226,6 +228,8 @@ class MailRepository {
           queryParams: candParams,
           cancelToken: cancelToken,
           tempToken: tempToken,
+          accountEmail: accountEmail,
+          switchEpoch: effectiveEpoch,
         );
         final list = _extractList(res);
         if (list != null) {
@@ -286,6 +290,10 @@ class MailRepository {
         final expandedRes = await ApiClient.get(
           path,
           queryParams: {'limit': '$reportedTotal'},
+          accountEmail: accountEmail,
+          switchEpoch: effectiveEpoch,
+          cancelToken: cancelToken,
+          tempToken: tempToken,
         );
         final expandedList = _extractList(expandedRes);
         if (expandedList != null && expandedList.length > rawList.length) {
@@ -303,7 +311,7 @@ class MailRepository {
 
     final rawCount = rawList.length;
     print(
-      '[STAGE 1: BACKEND API] Endpoint "$path" for folder "$folder" returned $rawCount raw items (total: ${reportedTotal ?? rawCount}).',
+      '[STAGE 1: BACKEND API] [epoch=$effectiveEpoch account=$accountEmail] Endpoint "$path" for folder "$folder" returned $rawCount raw items (total: ${reportedTotal ?? rawCount}).',
     );
 
     final parsedEmails = await parseEmailsFromRawAsync(
@@ -326,7 +334,7 @@ class MailRepository {
     }
 
     print(
-      '[STAGE 3: REPOSITORY RESULT] Folder "$folder" parsed ${parsedEmails.length} items (after excluding Casbox).',
+      '[STAGE 3: REPOSITORY RESULT] [epoch=$effectiveEpoch account=$accountEmail] Folder "$folder" parsed ${parsedEmails.length} items (after excluding Casbox).',
     );
     return parsedEmails;
   }

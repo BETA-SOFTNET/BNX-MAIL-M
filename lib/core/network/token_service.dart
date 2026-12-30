@@ -308,6 +308,72 @@ class TokenService {
     return [];
   }
 
+  /// Resolves the bearer token bound to a specific [email] from the account
+  /// registry, falling back to the active session token only when the active
+  /// session email matches [email]. Prevents sending Account A's token on a
+  /// request addressed to Account B during rapid switching.
+  static Future<String?> getAccessTokenForAccount(String email) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail.isEmpty) return getAccessToken();
+
+    final accounts = await getSavedAccountsFromRegistry();
+    final target = accounts.firstWhere(
+      (a) => a['email']?.toString().trim().toLowerCase() == cleanEmail,
+      orElse: () => const <String, dynamic>{},
+    );
+    final registryToken = target['accessToken']?.toString() ?? '';
+    if (registryToken.isNotEmpty) {
+      return registryToken;
+    }
+
+    final activeEmail = (await getUserEmail() ?? '').trim().toLowerCase();
+    if (activeEmail == cleanEmail) {
+      return getAccessToken();
+    }
+    return null;
+  }
+
+  /// Atomically updates active credentials (in-memory token + persistent keys
+  /// + multi-account registry) under the serialized [_switchSessionLock].
+  static Future<void> setActiveCredentialsAtomic({
+    required String email,
+    required String accessToken,
+    String? refreshToken,
+    String? name,
+  }) async {
+    final prev = _switchSessionLock;
+    final completer = Completer<void>();
+    _switchSessionLock = completer.future;
+    if (prev != null) {
+      try {
+        await prev;
+      } catch (_) {}
+    }
+    try {
+      final cleanEmail = email.trim().toLowerCase();
+      final effectiveName = (name != null && name.isNotEmpty)
+          ? name
+          : cleanEmail.split('@').first;
+      await saveTokens(
+        accessToken: accessToken,
+        refreshToken: refreshToken ?? '',
+      );
+      await _safeWrite(key: _kEmail, value: cleanEmail);
+      await _safeWrite(key: _kName, value: effectiveName);
+      await saveAccountToRegistry(
+        email: cleanEmail,
+        name: effectiveName,
+        accessToken: accessToken,
+        refreshToken: refreshToken,
+      );
+    } finally {
+      completer.complete();
+      if (identical(_switchSessionLock, completer.future)) {
+        _switchSessionLock = null;
+      }
+    }
+  }
+
   static Future<void>? _switchSessionLock;
 
   /// Set selected account as active session. Serialized with a queue lock so
@@ -882,8 +948,20 @@ class TokenService {
 
   static const _kAssignedEmailLabels = 'bnx_assigned_email_labels';
 
-  static Future<Map<String, List<String>>> getAssignedEmailLabels() async {
-    final str = await _safeRead(key: _kAssignedEmailLabels);
+  static String _assignedLabelsKey(String? email) {
+    final clean = email?.trim().toLowerCase() ?? '';
+    return clean.isNotEmpty
+        ? '${_kAssignedEmailLabels}_$clean'
+        : _kAssignedEmailLabels;
+  }
+
+  static Future<Map<String, List<String>>> getAssignedEmailLabels([
+    String? accountEmail,
+  ]) async {
+    final email = (accountEmail != null && accountEmail.trim().isNotEmpty)
+        ? accountEmail.trim().toLowerCase()
+        : (await getUserEmail() ?? '').trim().toLowerCase();
+    final str = await _safeRead(key: _assignedLabelsKey(email));
     if (str == null || str.isEmpty) return {};
     try {
       final decoded = jsonDecode(str) as Map<String, dynamic>;
@@ -900,16 +978,20 @@ class TokenService {
 
   static Future<void> saveAssignedEmailLabel(
     String emailId,
-    String labelName,
-  ) async {
+    String labelName, [
+    String? accountEmail,
+  ]) async {
     if (emailId.isEmpty || labelName.isEmpty) return;
-    final current = await getAssignedEmailLabels();
+    final email = (accountEmail != null && accountEmail.trim().isNotEmpty)
+        ? accountEmail.trim().toLowerCase()
+        : (await getUserEmail() ?? '').trim().toLowerCase();
+    final current = await getAssignedEmailLabels(email);
     final list = current[emailId] ?? [];
     if (!list.any((l) => l.trim().toLowerCase() == labelName.trim().toLowerCase())) {
       list.add(labelName);
       current[emailId] = list;
       await _safeWrite(
-        key: _kAssignedEmailLabels,
+        key: _assignedLabelsKey(email),
         value: jsonEncode(current),
       );
     }
@@ -917,10 +999,14 @@ class TokenService {
 
   static Future<void> removeAssignedEmailLabel(
     String emailId,
-    String labelName,
-  ) async {
+    String labelName, [
+    String? accountEmail,
+  ]) async {
     if (emailId.isEmpty || labelName.isEmpty) return;
-    final current = await getAssignedEmailLabels();
+    final email = (accountEmail != null && accountEmail.trim().isNotEmpty)
+        ? accountEmail.trim().toLowerCase()
+        : (await getUserEmail() ?? '').trim().toLowerCase();
+    final current = await getAssignedEmailLabels(email);
     final list = current[emailId] ?? [];
     list.removeWhere((l) => l.trim().toLowerCase() == labelName.trim().toLowerCase());
     if (list.isEmpty) {
@@ -929,15 +1015,21 @@ class TokenService {
       current[emailId] = list;
     }
     await _safeWrite(
-      key: _kAssignedEmailLabels,
+      key: _assignedLabelsKey(email),
       value: jsonEncode(current),
     );
   }
 
-  static Future<void> removeLabelFromAllEmails(String labelName) async {
+  static Future<void> removeLabelFromAllEmails(
+    String labelName, [
+    String? accountEmail,
+  ]) async {
     if (labelName.isEmpty) return;
     final target = labelName.trim().toLowerCase();
-    final current = await getAssignedEmailLabels();
+    final email = (accountEmail != null && accountEmail.trim().isNotEmpty)
+        ? accountEmail.trim().toLowerCase()
+        : (await getUserEmail() ?? '').trim().toLowerCase();
+    final current = await getAssignedEmailLabels(email);
     bool changed = false;
 
     final updated = <String, List<String>>{};
@@ -956,7 +1048,7 @@ class TokenService {
 
     if (changed) {
       await _safeWrite(
-        key: _kAssignedEmailLabels,
+        key: _assignedLabelsKey(email),
         value: jsonEncode(updated),
       );
     }

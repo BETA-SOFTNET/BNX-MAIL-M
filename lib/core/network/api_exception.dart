@@ -4,10 +4,26 @@ class ApiException implements Exception {
   final int statusCode;
   final String message;
 
-  const ApiException({required this.statusCode, required this.message});
+  /// True when the response/error belonged to a superseded account switch epoch
+  /// and must be dropped silently (never overwriting state or showing a toast).
+  final bool isStale;
+
+  /// True when UI layers should suppress SnackBars / transient error banners
+  /// (e.g. stale-epoch 401/403 or cancelled requests during account switch).
+  final bool suppressToast;
+
+  const ApiException({
+    required this.statusCode,
+    required this.message,
+    this.isStale = false,
+    this.suppressToast = false,
+  });
 
   /// Whether this exception represents an expired / invalid token.
-  bool get isAuthError => statusCode == 401;
+  bool get isAuthError => statusCode == 401 && !isStale;
+
+  /// Whether this exception represents a cancelled / superseded request.
+  bool get isCancelled => statusCode == 499 || isStale;
 
   /// Whether this exception represents a missing / stale resource (e.g. "Email with UID X not found").
   bool get isNotFound =>
@@ -16,5 +32,6 @@ class ApiException implements Exception {
       message.toLowerCase().contains('does not exist');
 
   @override
-  String toString() => 'ApiException($statusCode): $message';
+  String toString() =>
+      'ApiException($statusCode${isStale ? ', stale' : ''}): $message';
 }

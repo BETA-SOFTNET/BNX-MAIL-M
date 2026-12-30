@@ -99,7 +99,11 @@ class StorageQuotaNotifier extends StateNotifier<AsyncValue<StorageQuota>> {
 
   /// Coalesced entry point for the many login / account-switch / listener
   /// triggers. All callers funnel through [fetchQuota]'s synchronous guard.
-  Future<void> onAccountSwitched() => fetchQuota(force: true);
+  Future<void> onAccountSwitched() {
+    _loadedEmail = null;
+    state = const AsyncValue.loading();
+    return fetchQuota(force: true);
+  }
 }
 
 final storageQuotaProvider =
