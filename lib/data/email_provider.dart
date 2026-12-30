@@ -1605,9 +1605,30 @@ class EmailNotifier extends StateNotifier<EmailState> {
     }
 
     String effectiveFolder = folder;
-    if (target != null &&
-        (target.isDraft || target.memberOfFolders.contains('Draft'))) {
-      effectiveFolder = 'Draft';
+    if (target != null) {
+      if (target.isDraft || target.memberOfFolders.contains('Draft')) {
+        effectiveFolder = 'Draft';
+      } else if ((folder == 'Inbox' ||
+              folder == 'Primary' ||
+              folder == 'Labels' ||
+              folder == 'All Mail' ||
+              folder == 'All Inboxes') &&
+          !target.memberOfFolders.contains('Inbox')) {
+        if (target.isSent || target.memberOfFolders.contains('Sent')) {
+          effectiveFolder = 'Sent';
+        } else if (target.isArchive ||
+            target.memberOfFolders.contains('Archive')) {
+          effectiveFolder = 'Archive';
+        } else if (target.isSpam || target.memberOfFolders.contains('Spam')) {
+          effectiveFolder = 'Spam';
+        } else if (target.isSnoozed ||
+            target.memberOfFolders.contains('Snoozed')) {
+          effectiveFolder = 'Snoozed';
+        } else if (target.isScheduled ||
+            target.memberOfFolders.contains('Scheduled')) {
+          effectiveFolder = 'Scheduled';
+        }
+      }
     }
 
     final previous = state.emails;

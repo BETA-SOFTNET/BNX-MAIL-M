@@ -84,6 +84,47 @@ void main() {
     expect(recorded[0].uri.path, '/api/mail/scheduled/401');
   });
 
+  test('trashEmail calls POST /api/mail/trash/{uid}?folder=INBOX and validates success', () async {
+    final originalAdapter = ApiClient.dio.httpClientAdapter;
+    final captured = <RequestOptions>[];
+    ApiClient.dio.httpClientAdapter = _CapturingAdapter(
+      captured,
+      responseJson: {
+        'success': true,
+        'message': 'Email moved to trash successfully',
+        'data': null,
+        'timestamp': 1798618664196,
+      },
+    );
+    addTearDown(() => ApiClient.dio.httpClientAdapter = originalAdapter);
+
+    await MailRepository.trashEmail('Inbox_30', 'Inbox');
+
+    expect(captured.length, 1);
+    expect(captured[0].method, 'POST');
+    expect(captured[0].uri.path, '/api/mail/trash/30');
+    expect(captured[0].uri.queryParameters['folder'], 'INBOX');
+  });
+
+  test('trashEmail throws ApiException when backend returns success=false', () async {
+    final originalAdapter = ApiClient.dio.httpClientAdapter;
+    final captured = <RequestOptions>[];
+    ApiClient.dio.httpClientAdapter = _CapturingAdapter(
+      captured,
+      responseJson: {
+        'success': false,
+        'message': 'Email not found',
+        'data': null,
+      },
+    );
+    addTearDown(() => ApiClient.dio.httpClientAdapter = originalAdapter);
+
+    expect(
+      () => MailRepository.trashEmail('Inbox_999', 'Inbox'),
+      throwsA(isA<Exception>()),
+    );
+  });
+
   test('scheduleEmail posts body/isHtml/string-to with sendAt query param and parses response id', () async {
     final originalAdapter = ApiClient.dio.httpClientAdapter;
     final captured = <RequestOptions>[];

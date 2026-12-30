@@ -861,9 +861,35 @@ class MailRepository {
 
   // ── Trash / Restore ───────────────────────────────────────────────────────
 
+  static String _normalizeTrashFolder(String folder) {
+    final f = folder.trim();
+    if (f.isEmpty) return 'INBOX';
+    switch (f.toLowerCase()) {
+      case 'inbox':
+      case 'primary':
+      case 'all mail':
+      case 'all-mail':
+      case 'all inboxes':
+      case 'unread':
+      case 'important':
+      case 'starred':
+      case 'snoozed':
+      case 'labels':
+        return 'INBOX';
+      case 'drafts':
+        return 'Draft';
+      default:
+        return f;
+    }
+  }
+
+  /// Moves an email to Trash using the live backend contract:
+  /// `POST /api/mail/trash/{uid}?folder={FOLDER}`
+  /// (Drafts continue to delete via `DELETE /api/mail/draft/{id}`.)
   static Future<void> trashEmail(String uid, String folder) async {
     final cleanId = cleanUid(uid);
-    if (folder.toLowerCase() == 'draft') {
+    final normalizedFolder = _normalizeTrashFolder(folder);
+    if (normalizedFolder.toLowerCase() == 'draft') {
       // Drafts are not a regular inbox message; delete the draft resource.
       try {
         await ApiClient.delete('/api/mail/draft/$cleanId');
@@ -872,11 +898,26 @@ class MailRepository {
       }
       return;
     }
-    // API 3.5: Move to Trash => DELETE /api/mail/{uid}?folder={folder}
-    await ApiClient.delete(
-      '/api/mail/$cleanId',
-      queryParams: {'folder': folder},
+    print(
+      '[TRASH REQUEST] POST /api/mail/trash/$cleanId?folder=$normalizedFolder '
+      '(rawFolder="$folder")',
     );
+    try {
+      final res = await ApiClient.post(
+        '/api/mail/trash/$cleanId',
+        queryParams: {'folder': normalizedFolder},
+      );
+      if (res['success'] == false) {
+        final msg = res['message']?.toString() ?? 'Failed to move email to trash';
+        throw ApiException(statusCode: 400, message: msg);
+      }
+      print(
+        '[TRASH SUCCESS] uid=$cleanId folder=$normalizedFolder',
+      );
+    } catch (e) {
+      print('[TRASH ERROR] uid=$cleanId folder=$normalizedFolder failed: $e');
+      rethrow;
+    }
   }
 
   static Future<void> restoreFromTrash(String uid) async {
