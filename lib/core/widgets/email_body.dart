@@ -21,13 +21,16 @@ import '../network/session_coordinator.dart';
 import '../../data/repositories/label_repository.dart';
 import '../theme/colors.dart';
 
+import 'compose_dialog.dart';
 import 'create_label_dialog.dart';
 import '../../features/ai/presentation/ai_smart_reply_bar.dart';
 import '../../features/inbox/presentation/snooze_scheduler_dialog.dart';
 import 'trash_action_dialogs.dart';
 import 'email_html_view.dart';
 import '../../data/account_provider.dart';
+import '../../data/colab_provider.dart';
 import '../../data/subscription_provider.dart';
+import '../utils/recipient_suggestions.dart';
 
 typedef EmailDetailMessage = ({String id, String? ownerEmail});
 
@@ -2728,11 +2731,22 @@ class _InlineReplyCard extends ConsumerStatefulWidget {
 }
 
 class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
+  static const List<Color> _suggestionAvatarPalette = [
+    Color(0xFF059669),
+    Color(0xFF4F46E5),
+    Color(0xFF0D9488),
+    Color(0xFF2563EB),
+    Color(0xFF7C3AED),
+    Color(0xFF0284C7),
+  ];
+
   late final TextEditingController _toCtrl;
-  late final TextEditingController _bodyCtrl;
-  bool _isBold = false;
-  bool _isItalic = false;
-  bool _isUnderline = false;
+  late final FocusNode _toFocus;
+  late final RichTextEditingController _bodyCtrl;
+  late final FocusNode _bodyFocus;
+  final Object _forwardTapGroupId = Object();
+  bool _showForwardSuggestions = false;
+  int _highlightedSuggestionIndex = 0;
   bool _isSending = false;
 
   String get _replyRecipient {
@@ -2748,7 +2762,9 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
     _toCtrl = TextEditingController(
       text: widget.isForward ? '' : _replyRecipient,
     );
-    _bodyCtrl = TextEditingController(
+    _toFocus = FocusNode();
+    _toFocus.addListener(_onToFocusChanged);
+    _bodyCtrl = RichTextEditingController(
       text: widget.isForward
           ? '\n\n---------- Forwarded message ---------\n'
                 'From: ${widget.email.senderName} <${widget.email.senderEmail}>\n'
@@ -2756,6 +2772,16 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
                 'Subject: ${widget.email.subject}\n\n${widget.email.body}'
           : '',
     );
+    _bodyFocus = FocusNode();
+  }
+
+  void _onToFocusChanged() {
+    if (!mounted) return;
+    if (_toFocus.hasFocus && widget.isForward) {
+      if (_toCtrl.text.trim().isNotEmpty) {
+        setState(() => _showForwardSuggestions = true);
+      }
+    }
   }
 
   @override
@@ -2774,9 +2800,187 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
 
   @override
   void dispose() {
+    _toFocus.removeListener(_onToFocusChanged);
+    _toFocus.dispose();
     _toCtrl.dispose();
     _bodyCtrl.dispose();
+    _bodyFocus.dispose();
     super.dispose();
+  }
+
+  List<RecipientSuggestion> _getForwardSuggestions() {
+    if (!widget.isForward || !_showForwardSuggestions) return const [];
+    final raw = _toCtrl.text;
+    final parts = raw.split(',');
+    final query = parts.last.trim();
+    if (query.isEmpty) return const [];
+
+    final existing = parts
+        .take(parts.length - 1)
+        .map((e) => e.trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toSet();
+
+    return collectRecipientSuggestions(
+      query: query,
+      emails: ref.watch(emailListProvider),
+      connections: ref.watch(casboxConnectionsProvider),
+      casboxMessages: ref.watch(casboxMessagesProvider),
+      accounts: ref.watch(accountsProvider),
+      currentUserEmail: ref.watch(activeAccountProvider).email,
+      excludeEmails: existing,
+    );
+  }
+
+  void _selectForwardSuggestion(RecipientSuggestion item) {
+    final raw = _toCtrl.text;
+    final lastComma = raw.lastIndexOf(',');
+    final nextText = lastComma >= 0
+        ? '${raw.substring(0, lastComma + 1).trimRight()} ${item.email}'
+        : item.email;
+    _toCtrl.value = TextEditingValue(
+      text: nextText,
+      selection: TextSelection.collapsed(offset: nextText.length),
+    );
+    setState(() {
+      _showForwardSuggestions = false;
+      _highlightedSuggestionIndex = 0;
+    });
+  }
+
+  Widget _buildForwardSuggestionTile(
+    RecipientSuggestion item, {
+    required bool isDark,
+    required bool isHighlighted,
+    required VoidCallback onTap,
+  }) {
+    final Color avatarColor = item.isNewEntry
+        ? const Color(0xFF2563EB)
+        : _suggestionAvatarPalette[item.email.hashCode.abs() %
+              _suggestionAvatarPalette.length];
+
+    final (Color badgeBg, Color badgeFg) = switch (item.source) {
+      'Sent' =>
+        isDark
+            ? (
+                const Color(0xFF064E3B).withValues(alpha: 0.45),
+                const Color(0xFF6EE7B7),
+              )
+            : (const Color(0xFFECFDF5), const Color(0xFF059669)),
+      'Contact' || 'Casbox' =>
+        isDark
+            ? (
+                const Color(0xFF4C1D95).withValues(alpha: 0.45),
+                const Color(0xFFC4B5FD),
+              )
+            : (const Color(0xFFF3E8FF), const Color(0xFF7C3AED)),
+      'Draft' =>
+        isDark
+            ? (
+                const Color(0xFF78350F).withValues(alpha: 0.45),
+                const Color(0xFFFCD34D),
+              )
+            : (const Color(0xFFFEF3C7), const Color(0xFFD97706)),
+      _ =>
+        isDark
+            ? (
+                const Color(0xFF1E3A8A).withValues(alpha: 0.45),
+                const Color(0xFF93C5FD),
+              )
+            : (const Color(0xFFEFF6FF), const Color(0xFF2563EB)),
+    };
+
+    final Color titleColor = item.isNewEntry
+        ? (isDark ? const Color(0xFF93C5FD) : const Color(0xFF2563EB))
+        : (isDark ? Colors.white : const Color(0xFF0F172A));
+
+    return InkWell(
+      canRequestFocus: false,
+      onTap: onTap,
+      hoverColor: isDark
+          ? Colors.white.withValues(alpha: 0.06)
+          : const Color(0xFFF1F6FF),
+      child: Container(
+        color: isHighlighted
+            ? (isDark
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : const Color(0xFFF1F6FF))
+            : Colors.transparent,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: avatarColor,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: item.isNewEntry
+                  ? const Icon(
+                      Icons.person_add_alt_1_outlined,
+                      color: Colors.white,
+                      size: 17,
+                    )
+                  : Text(
+                      item.initials,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    item.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: titleColor,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    item.email,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+              decoration: BoxDecoration(
+                color: badgeBg,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                item.source,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: badgeFg,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   String _normalizedSubject() {
@@ -2806,14 +3010,7 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
     }
 
     setState(() => _isSending = true);
-    var htmlBody = rawText
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('\n', '<br>');
-    if (_isBold) htmlBody = '<b>$htmlBody</b>';
-    if (_isItalic) htmlBody = '<i>$htmlBody</i>';
-    if (_isUnderline) htmlBody = '<u>$htmlBody</u>';
+    final htmlBody = _bodyCtrl.toHtml();
 
     try {
       final message = widget.email;
@@ -2858,40 +3055,13 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
     }
   }
 
-  Widget _fmtIcon({
-    required IconData icon,
-    required bool active,
-    required VoidCallback onTap,
-    required String tooltip,
-  }) {
-    final activeBg = widget.isDark
-        ? const Color(0xFF1E3A5F)
-        : const Color(0xFFEFF6FF);
-    final activeClr = const Color(0xFF2563EB);
-    final idleClr = widget.isDark ? Colors.white60 : const Color(0xFF475569);
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(6),
-        child: Container(
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            color: active ? activeBg : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Icon(icon, size: 17, color: active ? activeClr : idleClr),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final isDark = widget.isDark;
     final borderClr = isDark
         ? Colors.white.withValues(alpha: 0.10)
         : const Color(0xFFE2E8F0);
+    final forwardSuggestions = _getForwardSuggestions();
     return Container(
       padding: EdgeInsets.all(widget.isMobile ? 12 : 18),
       decoration: BoxDecoration(
@@ -2906,129 +3076,174 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          // Top header: mode selector + recipient + close (X)
-          Row(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              PopupMenuButton<bool>(
-                tooltip: 'Switch Reply / Forward',
-                onSelected: widget.onSwitchMode,
-                itemBuilder: (_) => const [
-                  PopupMenuItem<bool>(value: false, child: Text('Reply')),
-                  PopupMenuItem<bool>(value: true, child: Text('Forward')),
-                ],
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 4,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        widget.isForward
-                            ? Icons.forward_rounded
-                            : Icons.reply_rounded,
-                        size: 18,
-                        color: isDark
-                            ? Colors.white70
-                            : const Color(0xFF475569),
-                      ),
-                      Icon(
-                        Icons.arrow_drop_down_rounded,
-                        size: 18,
-                        color: isDark
-                            ? Colors.white54
-                            : const Color(0xFF64748B),
-                      ),
+              // Top header: mode selector + recipient + close (X)
+              Row(
+                children: [
+                  PopupMenuButton<bool>(
+                    tooltip: 'Switch Reply / Forward',
+                    onSelected: widget.onSwitchMode,
+                    itemBuilder: (_) => const [
+                      PopupMenuItem<bool>(value: false, child: Text('Reply')),
+                      PopupMenuItem<bool>(value: true, child: Text('Forward')),
                     ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            widget.isForward
+                                ? Icons.forward_rounded
+                                : Icons.reply_rounded,
+                            size: 18,
+                            color: isDark
+                                ? Colors.white70
+                                : const Color(0xFF475569),
+                          ),
+                          Icon(
+                            Icons.arrow_drop_down_rounded,
+                            size: 18,
+                            color: isDark
+                                ? Colors.white54
+                                : const Color(0xFF64748B),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: widget.isForward
+                        ? TapRegion(
+                            groupId: _forwardTapGroupId,
+                            onTapOutside: (_) {
+                              if (_showForwardSuggestions) {
+                                setState(() => _showForwardSuggestions = false);
+                              }
+                            },
+                            child: TextField(
+                              controller: _toCtrl,
+                              focusNode: _toFocus,
+                              keyboardType: TextInputType.emailAddress,
+                              onChanged: (_) => setState(() {
+                                _showForwardSuggestions = true;
+                                _highlightedSuggestionIndex = 0;
+                              }),
+                              onSubmitted: (_) {
+                                if (forwardSuggestions.isNotEmpty) {
+                                  final idx = _highlightedSuggestionIndex.clamp(
+                                    0,
+                                    forwardSuggestions.length - 1,
+                                  );
+                                  _selectForwardSuggestion(
+                                    forwardSuggestions[idx],
+                                  );
+                                }
+                              },
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: isDark
+                                    ? Colors.white
+                                    : const Color(0xFF0F172A),
+                              ),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                hintText: 'To recipient email...',
+                                hintStyle: TextStyle(
+                                  fontSize: 13,
+                                  color: isDark
+                                      ? Colors.white38
+                                      : const Color(0xFF94A3B8),
+                                ),
+                                border: InputBorder.none,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                ),
+                              ),
+                            ),
+                          )
+                        : Text(
+                            _replyRecipient,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF1E293B),
+                            ),
+                          ),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                    ),
+                    tooltip: 'Close',
+                    onPressed: widget.onClose,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 30,
+                      minHeight: 30,
+                    ),
+                  ),
+                ],
+              ),
+          const SizedBox(height: 8),
+          // Inline rich-text editor + ComposeDialog formatting toolbar
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: borderClr),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: _bodyCtrl,
+                  focusNode: _bodyFocus,
+                  minLines: 4,
+                  maxLines: 10,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Write your email here...',
+                    hintStyle: TextStyle(
+                      fontSize: 14,
+                      fontStyle: FontStyle.italic,
+                      color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+                    ),
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.all(12),
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: widget.isForward
-                    ? TextField(
-                        controller: _toCtrl,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          color: isDark
-                              ? Colors.white
-                              : const Color(0xFF0F172A),
-                        ),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          hintText: 'To recipient email...',
-                          hintStyle: TextStyle(
-                            fontSize: 13,
-                            color: isDark
-                                ? Colors.white38
-                                : const Color(0xFF94A3B8),
-                          ),
-                          border: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(
-                            vertical: 4,
-                          ),
-                        ),
-                      )
-                    : Text(
-                        _replyRecipient,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w500,
-                          color: isDark
-                              ? Colors.white
-                              : const Color(0xFF1E293B),
-                        ),
-                      ),
-              ),
-              IconButton(
-                icon: Icon(
-                  Icons.close_rounded,
-                  size: 18,
-                  color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                Divider(height: 1, color: borderClr),
+                ComposeRichTextToolbar(
+                  controller: _bodyCtrl,
+                  focusNode: _bodyFocus,
+                  isDark: isDark,
+                  roundedTop: false,
+                  roundedBottom: true,
                 ),
-                tooltip: 'Close',
-                onPressed: widget.onClose,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          // Inline message editor
-          TextField(
-            controller: _bodyCtrl,
-            minLines: 4,
-            maxLines: 10,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: _isBold ? FontWeight.bold : FontWeight.normal,
-              fontStyle: _isItalic ? FontStyle.italic : FontStyle.normal,
-              decoration: _isUnderline
-                  ? TextDecoration.underline
-                  : TextDecoration.none,
-              color: isDark ? Colors.white : const Color(0xFF0F172A),
-            ),
-            decoration: InputDecoration(
-              hintText: 'Write your email here...',
-              hintStyle: TextStyle(
-                fontSize: 14,
-                fontStyle: FontStyle.italic,
-                color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
-              ),
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(vertical: 4),
+              ],
             ),
           ),
           const SizedBox(height: 10),
-          Divider(height: 1, color: borderClr),
-          const SizedBox(height: 10),
-          // Bottom toolbar: Send pill + compact formatting pill + discard
+          // Bottom bar: Send pill + discard
           Row(
             children: [
               Material(
@@ -3053,65 +3268,7 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF0F172A)
-                          : const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: borderClr),
-                    ),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _fmtIcon(
-                            icon: Icons.format_bold_rounded,
-                            active: _isBold,
-                            onTap: () => setState(() => _isBold = !_isBold),
-                            tooltip: 'Bold',
-                          ),
-                          _fmtIcon(
-                            icon: Icons.format_italic_rounded,
-                            active: _isItalic,
-                            onTap: () => setState(() => _isItalic = !_isItalic),
-                            tooltip: 'Italic',
-                          ),
-                          _fmtIcon(
-                            icon: Icons.format_underlined_rounded,
-                            active: _isUnderline,
-                            onTap: () =>
-                                setState(() => _isUnderline = !_isUnderline),
-                            tooltip: 'Underline',
-                          ),
-                          _fmtIcon(
-                            icon: Icons.format_quote_rounded,
-                            active: false,
-                            onTap: () {
-                              final t = _bodyCtrl.text;
-                              _bodyCtrl.text = t.isEmpty ? '> ' : '$t\n> ';
-                              _bodyCtrl.selection = TextSelection.collapsed(
-                                offset: _bodyCtrl.text.length,
-                              );
-                            },
-                            tooltip: 'Quote',
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
+              const Spacer(),
               IconButton(
                 icon: const Icon(
                   Icons.delete_outline_rounded,
@@ -3125,6 +3282,67 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
               ),
             ],
           ),
+            ],
+          ),
+          if (widget.isForward &&
+              _showForwardSuggestions &&
+              forwardSuggestions.isNotEmpty)
+            Positioned(
+              top: 44,
+              left: 0,
+              right: 0,
+              child: TapRegion(
+                groupId: _forwardTapGroupId,
+                onTapOutside: (_) {
+                  if (_showForwardSuggestions) {
+                    setState(() => _showForwardSuggestions = false);
+                  }
+                },
+                child: Material(
+                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                  elevation: 10,
+                  shadowColor: Colors.black.withValues(
+                    alpha: isDark ? 0.45 : 0.16,
+                  ),
+                  borderRadius: BorderRadius.circular(14),
+                  clipBehavior: Clip.antiAlias,
+                  child: Container(
+                    constraints: const BoxConstraints(maxHeight: 210),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.white12
+                            : const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                    child: ListView.separated(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      shrinkWrap: true,
+                      itemCount: forwardSuggestions.length,
+                      separatorBuilder: (_, _) => Divider(
+                        height: 1,
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.06)
+                            : const Color(0xFFF1F5F9),
+                      ),
+                      itemBuilder: (context, index) {
+                        final item = forwardSuggestions[index];
+                        final isHighlighted =
+                            index == _highlightedSuggestionIndex;
+                        return _buildForwardSuggestionTile(
+                          item,
+                          isDark: isDark,
+                          isHighlighted: isHighlighted,
+                          onTap: () => _selectForwardSuggestion(item),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
