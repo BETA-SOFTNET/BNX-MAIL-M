@@ -23,6 +23,7 @@ import '../theme/colors.dart';
 import 'create_label_dialog.dart';
 import '../../features/ai/presentation/ai_smart_reply_bar.dart';
 import '../../features/inbox/presentation/snooze_scheduler_dialog.dart';
+import 'trash_action_dialogs.dart';
 import 'email_html_view.dart';
 import '../../data/account_provider.dart';
 import '../../data/subscription_provider.dart';
@@ -554,24 +555,8 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
           : Icons.delete_outline_rounded,
       run: () async {
         if (isTrash) {
-          final confirmed = await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('Delete permanently?'),
-              content: const Text('This message will be permanently removed.'),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  child: const Text('Cancel'),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(true),
-                  child: const Text('Delete'),
-                ),
-              ],
-            ),
-          );
-          if (confirmed != true || !mounted) return;
+          final confirmed = await confirmPermanentDeleteEmails(context);
+          if (!confirmed || !mounted) return;
         }
         await _moveMessage(
           () => isTrash
@@ -639,15 +624,24 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                   child: VerticalDivider(width: 12, color: borderColor),
                 ),
                 if (isTrash)
-                  actionButton((
-                    label: 'Restore',
-                    icon: Icons.restore_from_trash_outlined,
-                    run: () => _moveMessage(
-                      () => mail().restoreEmail(email.id),
-                      success: 'Message restored.',
-                      failure: 'Could not restore the message.',
-                    ),
-                  ))
+                  IconButton(
+                    tooltip: 'Restore',
+                    color: const Color(0xFF16A34A),
+                    onPressed: _performingMove
+                        ? null
+                        : () async {
+                            final confirmed = await confirmRestoreEmails(
+                              context,
+                            );
+                            if (!confirmed || !mounted) return;
+                            await _moveMessage(
+                              () => mail().restoreEmail(email.id),
+                              success: 'Message restored.',
+                              failure: 'Could not restore the message.',
+                            );
+                          },
+                    icon: const Icon(Icons.restore_rounded, size: 22),
+                  )
                 else ...[
                   actionButton((
                     label: isArchived ? 'Unarchive' : 'Archive',
@@ -696,6 +690,8 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
           ),
         if (canManage && isMobile && !isTrash) ...secondaryActions,
       ];
+      final canRestoreSpam =
+          canManage && !isTrash && (email.isSpam || folder == 'Spam');
       final canReportSpam =
           canManage &&
           !isTrash &&
@@ -704,6 +700,16 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
           !isOwnEmail;
       final destructiveActions = <_EmailAction>[
         if (canManage && isMobile && !isTrash) deleteAction,
+        if (canRestoreSpam)
+          (
+            label: 'Not spam',
+            icon: Icons.restore_rounded,
+            run: () => _moveMessage(
+              () => mail().restoreFromSpam(email.id),
+              success: 'Email restored from spam.',
+              failure: 'Could not restore the message from spam.',
+            ),
+          ),
         if (canReportSpam)
           (
             label: 'Report spam',

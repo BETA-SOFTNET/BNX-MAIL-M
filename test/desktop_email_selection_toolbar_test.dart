@@ -243,13 +243,30 @@ void main() {
           await gesture.moveTo(tester.getCenter(find.byType(EmailTile).first));
           await tester.pumpAndSettle();
 
-          expect(find.byIcon(Icons.restore_rounded), findsOneWidget);
+          expect(find.byIcon(Icons.restore_rounded), findsNWidgets(2));
+          expect(find.byIcon(Icons.delete_forever_rounded), findsNWidgets(2));
           expect(find.byTooltip('Delete forever'), findsNWidgets(2));
           expect(find.byTooltip('Snooze'), findsOneWidget);
           expect(tester.takeException(), isNull);
           await gesture.moveTo(Offset.zero);
           await gesture.removePointer();
           await tester.pumpAndSettle(const Duration(seconds: 2));
+
+          // Tapping Restore in the selection toolbar asks for confirmation first.
+          await tester.tap(find.byTooltip('Restore').first);
+          await tester.pumpAndSettle();
+          expect(find.text('Restore 2 emails?'), findsOneWidget);
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+          expect(find.text('2 selected'), findsOneWidget);
+
+          // Tapping Delete forever in the selection toolbar asks for confirmation first.
+          await tester.tap(find.byTooltip('Delete forever').first);
+          await tester.pumpAndSettle();
+          expect(find.text('Delete 2 emails permanently?'), findsOneWidget);
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+          expect(find.text('2 selected'), findsOneWidget);
           container.dispose();
         } finally {
           debugDefaultTargetPlatformOverride = null;

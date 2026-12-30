@@ -38,17 +38,54 @@ void main() {
     expect(recorded[1].uri.path, '/api/mail/unread/102');
   });
 
-  test('restoreFromTrash and unarchiveEmail include folder query parameter', () async {
+  test('restoreFromTrash and unarchiveEmail call expected endpoints', () async {
     await record(() async {
       await MailRepository.restoreFromTrash('Trash_201');
       await MailRepository.unarchiveEmail('Archive_202');
     });
 
+    expect(recorded[0].method, 'POST');
     expect(recorded[0].uri.path, '/api/mail/restore/201');
-    expect(recorded[0].uri.queryParameters['folder'], 'Trash');
+    expect(recorded[0].uri.queryParameters, isEmpty);
 
     expect(recorded[1].uri.path, '/api/mail/unarchive/202');
     expect(recorded[1].uri.queryParameters['folder'], 'Archive');
+  });
+
+  test('restoreFromTrash validates success=true and throws on success=false', () async {
+    final originalAdapter = ApiClient.dio.httpClientAdapter;
+    final captured = <RequestOptions>[];
+    ApiClient.dio.httpClientAdapter = _CapturingAdapter(
+      captured,
+      responseJson: {
+        'success': true,
+        'message': 'Email restored successfully',
+        'data': null,
+        'timestamp': 1798619695956,
+      },
+    );
+    addTearDown(() => ApiClient.dio.httpClientAdapter = originalAdapter);
+
+    await MailRepository.restoreFromTrash('Trash_5');
+
+    expect(captured.length, 1);
+    expect(captured[0].method, 'POST');
+    expect(captured[0].uri.path, '/api/mail/restore/5');
+    expect(captured[0].uri.queryParameters, isEmpty);
+
+    ApiClient.dio.httpClientAdapter = _CapturingAdapter(
+      captured,
+      responseJson: {
+        'success': false,
+        'message': 'Email not found in trash',
+        'data': null,
+      },
+    );
+
+    expect(
+      () => MailRepository.restoreFromTrash('Trash_999'),
+      throwsA(isA<Exception>()),
+    );
   });
 
   test('snoozeEmail sends wakeUpAt and folder query params', () async {

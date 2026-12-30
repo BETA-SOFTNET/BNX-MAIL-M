@@ -9,6 +9,7 @@ import '../../data/email_provider.dart';
 import '../../data/all_inboxes_provider.dart';
 import '../../data/settings_provider.dart';
 import 'create_label_dialog.dart';
+import 'trash_action_dialogs.dart';
 import '../../features/inbox/presentation/snooze_scheduler_dialog.dart';
 import '../../models/label_model.dart';
 import '../theme/colors.dart';
@@ -321,6 +322,7 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
         visibleEmailIds.every((id) => uiState.selectedEmailIds.contains(id));
     final isArchiveSection = uiState.activeFolder == 'Archive';
     final isTrashSection = uiState.activeFolder == 'Trash';
+    final isSpamSection = uiState.activeFolder == 'Spam';
 
     return Container(
       color: isDark ? BNXColors.darkBg : const Color(0xFFF1F4F9),
@@ -391,13 +393,34 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
 
                 if (isTrashSection) ...[
                   IconButton(
-                    icon: const Icon(Icons.restore_from_trash_outlined),
-                    onPressed: () {
-                      for (final id in uiState.selectedEmailIds) {
+                    icon: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFDCFCE7),
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.restore_rounded,
+                        size: 19,
+                        color: Color(0xFF16A34A),
+                      ),
+                    ),
+                    onPressed: () async {
+                      final ids = uiState.selectedEmailIds.toList();
+                      if (ids.isEmpty) return;
+                      final messenger = ScaffoldMessenger.maybeOf(context);
+                      final confirmed = await confirmRestoreEmails(
+                        context,
+                        count: ids.length,
+                      );
+                      if (!confirmed) return;
+                      for (final id in ids) {
                         ref.read(emailProvider.notifier).restoreEmail(id);
                       }
                       ref.read(appUiProvider.notifier).clearSelection();
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      messenger?.showSnackBar(
                         const SnackBar(
                           content: Text('Restored email(s) to Inbox.'),
                         ),
@@ -405,22 +428,47 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
                     },
                     tooltip: 'Restore',
                     constraints: isMobile
-                        ? const BoxConstraints(maxWidth: 36)
+                        ? const BoxConstraints(minWidth: 38, minHeight: 38)
                         : null,
                     padding: isMobile
                         ? EdgeInsets.zero
-                        : const EdgeInsets.all(8.0),
+                        : const EdgeInsets.all(6.0),
                   ),
+                  const SizedBox(width: 2),
                   IconButton(
-                    icon: const Icon(Icons.delete_forever_outlined),
-                    onPressed: () {
-                      for (final id in uiState.selectedEmailIds) {
+                    icon: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFFEE2E2),
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.delete_forever_rounded,
+                        size: 19,
+                        color: Color(0xFFDC2626),
+                      ),
+                    ),
+                    onPressed: () async {
+                      final ids = uiState.selectedEmailIds.toList();
+                      if (ids.isEmpty) return;
+                      final messenger = ScaffoldMessenger.maybeOf(context);
+                      final confirmed = await confirmPermanentDeleteEmails(
+                        context,
+                        count: ids.length,
+                      );
+                      if (!confirmed) return;
+                      for (final id in ids) {
                         ref
                             .read(emailProvider.notifier)
-                            .permanentlyDeleteEmail(id, folder: uiState.activeFolder);
+                            .permanentlyDeleteEmail(
+                              id,
+                              folder: uiState.activeFolder,
+                            );
                       }
                       ref.read(appUiProvider.notifier).clearSelection();
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      messenger?.showSnackBar(
                         const SnackBar(
                           content: Text('Permanently deleted.'),
                         ),
@@ -428,11 +476,11 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
                     },
                     tooltip: 'Delete Permanently',
                     constraints: isMobile
-                        ? const BoxConstraints(maxWidth: 36)
+                        ? const BoxConstraints(minWidth: 38, minHeight: 38)
                         : null,
                     padding: isMobile
                         ? EdgeInsets.zero
-                        : const EdgeInsets.all(8.0),
+                        : const EdgeInsets.all(6.0),
                   ),
                 ] else ...[
                   IconButton(
@@ -551,6 +599,30 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
                       }
                     } else if (val == 'label') {
                       _showLabelAsDialog(context, ref, uiState.selectedEmailIds);
+                    } else if (val == 'report_spam') {
+                      final ids = uiState.selectedEmailIds.toList();
+                      for (final id in ids) {
+                        ref
+                            .read(emailProvider.notifier)
+                            .markSpam(id, uiState.activeFolder);
+                      }
+                      ref.read(appUiProvider.notifier).clearSelection();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Marked as spam.'),
+                        ),
+                      );
+                    } else if (val == 'restore_spam') {
+                      final ids = uiState.selectedEmailIds.toList();
+                      for (final id in ids) {
+                        ref.read(emailProvider.notifier).restoreFromSpam(id);
+                      }
+                      ref.read(appUiProvider.notifier).clearSelection();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Email restored from spam.'),
+                        ),
+                      );
                     } else if (val == 'unsubscribe') {
                       for (final id in uiState.selectedEmailIds) {
                         ref
@@ -608,6 +680,39 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
                         ],
                       ),
                     ),
+                    if (!isTrashSection && !isSpamSection)
+                      const PopupMenuItem<String>(
+                        value: 'report_spam',
+                        child: Row(
+                          children: [
+                            Icon(Icons.report_gmailerrorred_outlined, size: 18),
+                            SizedBox(width: 12),
+                            Text('Report spam', style: TextStyle(fontSize: 14)),
+                          ],
+                        ),
+                      ),
+                    if (isSpamSection)
+                      const PopupMenuItem<String>(
+                        value: 'restore_spam',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.restore_rounded,
+                              size: 18,
+                              color: Color(0xFF16A34A),
+                            ),
+                            SizedBox(width: 12),
+                            Text(
+                              'Not spam',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF16A34A),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     const PopupMenuItem<String>(
                       value: 'unsubscribe',
                       child: Row(

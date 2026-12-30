@@ -920,15 +920,22 @@ class MailRepository {
     }
   }
 
+  /// Restores an email from Trash using the live backend contract:
+  /// `POST /api/mail/restore/{uid}`
   static Future<void> restoreFromTrash(String uid) async {
     final cleanId = cleanUid(uid);
-    // The documented restore endpoint is unarchive. For Trash items this is the
-    // server-supported restore path in this app's workflow; keep a single call so
-    // failures are visible instead of silently masked by guesswork.
-    await ApiClient.post(
-      '/api/mail/unarchive/$cleanId',
-      queryParams: {'folder': 'Trash'},
-    );
+    print('[RESTORE REQUEST] POST /api/mail/restore/$cleanId');
+    try {
+      final res = await ApiClient.post('/api/mail/restore/$cleanId');
+      if (res['success'] == false) {
+        final msg = res['message']?.toString() ?? 'Failed to restore email';
+        throw ApiException(statusCode: 400, message: msg);
+      }
+      print('[RESTORE SUCCESS] uid=$cleanId');
+    } catch (e) {
+      print('[RESTORE ERROR] uid=$cleanId failed: $e');
+      rethrow;
+    }
   }
 
   static Future<void> permanentDelete(

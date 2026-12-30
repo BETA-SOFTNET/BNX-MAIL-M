@@ -11,6 +11,7 @@ import '../../../data/settings_provider.dart';
 import '../../../core/network/session_coordinator.dart';
 import '../../../core/widgets/email_body.dart';
 import '../../../core/widgets/email_tile.dart';
+import '../../../core/widgets/trash_action_dialogs.dart';
 import '../../../core/widgets/wallpaper_image.dart';
 import '../../../core/widgets/create_label_dialog.dart';
 import 'snooze_scheduler_dialog.dart';
@@ -1343,6 +1344,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         visibleIds.isNotEmpty && visibleIds.every(selectedIds.contains);
     final bool isArchiveSection = effectiveFolder == 'Archive';
     final bool isTrashSection = effectiveFolder == 'Trash';
+    final bool isSpamSection = effectiveFolder == 'Spam';
     final bool isAllInboxesSection =
         effectiveFolder.toLowerCase() == 'all inboxes' ||
         effectiveFolder.toLowerCase() == 'sent';
@@ -1453,14 +1455,26 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           const Spacer(),
           if (isTrashSection) ...[
             IconButton(
-              icon: Icon(Icons.unarchive_outlined, size: 18, color: iconColor),
+              icon: const Icon(
+                Icons.restore_rounded,
+                size: 19,
+                color: Color(0xFF16A34A),
+              ),
               tooltip: 'Restore',
-              onPressed: () {
-                for (final id in selectedIds) {
+              onPressed: () async {
+                final ids = selectedIds.toList();
+                if (ids.isEmpty) return;
+                final messenger = ScaffoldMessenger.maybeOf(context);
+                final confirmed = await confirmRestoreEmails(
+                  context,
+                  count: ids.length,
+                );
+                if (!confirmed) return;
+                for (final id in ids) {
                   ref.read(emailProvider.notifier).restoreEmail(id);
                 }
                 ref.read(appUiProvider.notifier).clearSelection();
-                ScaffoldMessenger.of(context).showSnackBar(
+                messenger?.showSnackBar(
                   const SnackBar(content: Text('Restored email(s) to Inbox.')),
                 );
               },
@@ -1497,19 +1511,27 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             const SizedBox(width: 4),
             IconButton(
               icon: const Icon(
-                Icons.delete_outline_rounded,
-                size: 18,
+                Icons.delete_forever_rounded,
+                size: 19,
                 color: Color(0xFFDC2626),
               ),
               tooltip: 'Delete forever',
-              onPressed: () {
-                for (final id in selectedIds) {
+              onPressed: () async {
+                final ids = selectedIds.toList();
+                if (ids.isEmpty) return;
+                final messenger = ScaffoldMessenger.maybeOf(context);
+                final confirmed = await confirmPermanentDeleteEmails(
+                  context,
+                  count: ids.length,
+                );
+                if (!confirmed) return;
+                for (final id in ids) {
                   ref
                       .read(emailProvider.notifier)
                       .permanentlyDeleteEmail(id, folder: uiState.activeFolder);
                 }
                 ref.read(appUiProvider.notifier).clearSelection();
-                ScaffoldMessenger.of(context).showSnackBar(
+                messenger?.showSnackBar(
                   const SnackBar(content: Text('Permanently deleted.')),
                 );
               },
@@ -1581,27 +1603,48 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
               ),
               const SizedBox(width: 4),
             ],
-            IconButton(
-              icon: Icon(
-                Icons.report_gmailerrorred_outlined,
-                size: 18,
-                color: iconColor,
+            if (isSpamSection)
+              IconButton(
+                icon: const Icon(
+                  Icons.restore_rounded,
+                  size: 18,
+                  color: Color(0xFF16A34A),
+                ),
+                tooltip: 'Not spam',
+                onPressed: () {
+                  for (final id in selectedIds) {
+                    ref.read(emailProvider.notifier).restoreFromSpam(id);
+                  }
+                  ref.read(appUiProvider.notifier).clearSelection();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Email restored from spam.')),
+                  );
+                },
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+              )
+            else if (!isTrashSection)
+              IconButton(
+                icon: Icon(
+                  Icons.report_gmailerrorred_outlined,
+                  size: 18,
+                  color: iconColor,
+                ),
+                tooltip: 'Report spam',
+                onPressed: () {
+                  for (final id in selectedIds) {
+                    ref
+                        .read(emailProvider.notifier)
+                        .markSpam(id, uiState.activeFolder);
+                  }
+                  ref.read(appUiProvider.notifier).clearSelection();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Marked as spam.')),
+                  );
+                },
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
               ),
-              tooltip: 'Report spam',
-              onPressed: () {
-                for (final id in selectedIds) {
-                  ref
-                      .read(emailProvider.notifier)
-                      .markSpam(id, uiState.activeFolder);
-                }
-                ref.read(appUiProvider.notifier).clearSelection();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Marked as spam.')),
-                );
-              },
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-            ),
             if (!isAllInboxesSection) ...[
               const SizedBox(width: 4),
               IconButton(
@@ -1631,21 +1674,39 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             ],
             const SizedBox(width: 4),
             IconButton(
-              icon: const Icon(
-                Icons.delete_outline_rounded,
-                size: 18,
-                color: Color(0xFFDC2626),
+              icon: Icon(
+                isTrashSection
+                    ? Icons.delete_forever_rounded
+                    : Icons.delete_outline_rounded,
+                size: 19,
+                color: const Color(0xFFDC2626),
               ),
-              tooltip: 'Delete',
-              onPressed: () {
-                for (final id in selectedIds) {
+              tooltip: isTrashSection ? 'Delete permanently' : 'Delete',
+              onPressed: () async {
+                final ids = selectedIds.toList();
+                if (ids.isEmpty) return;
+                final messenger = ScaffoldMessenger.maybeOf(context);
+                if (isTrashSection) {
+                  final confirmed = await confirmPermanentDeleteEmails(
+                    context,
+                    count: ids.length,
+                  );
+                  if (!confirmed) return;
+                }
+                for (final id in ids) {
                   ref
                       .read(emailProvider.notifier)
                       .deleteEmail(id, uiState.activeFolder);
                 }
                 ref.read(appUiProvider.notifier).clearSelection();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Moved to Trash.')),
+                messenger?.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      isTrashSection
+                          ? 'Permanently deleted.'
+                          : 'Moved to Trash.',
+                    ),
+                  ),
                 );
               },
               padding: EdgeInsets.zero,
@@ -1678,10 +1739,15 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                 }
                 ref.read(appUiProvider.notifier).clearSelection();
               } else if (val == 'restore') {
-                for (final id in selectedIds) {
-                  ref.read(emailProvider.notifier).restoreEmail(id);
-                }
-                ref.read(appUiProvider.notifier).clearSelection();
+                final ids = selectedIds.toList();
+                if (ids.isEmpty) return;
+                confirmRestoreEmails(context, count: ids.length).then((ok) {
+                  if (!ok) return;
+                  for (final id in ids) {
+                    ref.read(emailProvider.notifier).restoreEmail(id);
+                  }
+                  ref.read(appUiProvider.notifier).clearSelection();
+                });
               } else if (val == 'unsnooze') {
                 unsnoozeSelected();
               } else if (val == 'snooze') {
@@ -1697,6 +1763,24 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                 }
               } else if (val == 'label') {
                 _showBulkLabelDialog(context, ref, selectedIds);
+              } else if (val == 'report_spam') {
+                for (final id in selectedIds) {
+                  ref
+                      .read(emailProvider.notifier)
+                      .markSpam(id, uiState.activeFolder);
+                }
+                ref.read(appUiProvider.notifier).clearSelection();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Marked as spam.')),
+                );
+              } else if (val == 'restore_spam') {
+                for (final id in selectedIds) {
+                  ref.read(emailProvider.notifier).restoreFromSpam(id);
+                }
+                ref.read(appUiProvider.notifier).clearSelection();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Email restored from spam.')),
+                );
               }
             },
             itemBuilder: (_) => [
@@ -1782,6 +1866,39 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                   ],
                 ),
               ),
+              if (!isTrashSection && !isSpamSection)
+                const PopupMenuItem<String>(
+                  value: 'report_spam',
+                  child: Row(
+                    children: [
+                      Icon(Icons.report_gmailerrorred_outlined, size: 18),
+                      SizedBox(width: 10),
+                      Text('Report spam', style: TextStyle(fontSize: 13.5)),
+                    ],
+                  ),
+                ),
+              if (isSpamSection)
+                const PopupMenuItem<String>(
+                  value: 'restore_spam',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.restore_rounded,
+                        size: 18,
+                        color: Color(0xFF16A34A),
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        'Not spam',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF16A34A),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ],

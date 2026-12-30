@@ -1894,6 +1894,33 @@ class EmailNotifier extends StateNotifier<EmailState> {
     }
   }
 
+  /// Restores an email from Spam back to Inbox, updates local state
+  /// optimistically, then reconciles Spam and Inbox.
+  Future<bool> restoreFromSpam(String emailId) async {
+    final previous = state.emails
+        .where(
+          (e) =>
+              e.id == emailId ||
+              MailRepository.cleanUid(e.id) == MailRepository.cleanUid(emailId),
+        )
+        .firstOrNull;
+    _updateLocal(emailId, (email) {
+      final updatedFolders = Set<String>.from(email.memberOfFolders)
+        ..remove('Spam')
+        ..add('Inbox');
+      return email.copyWith(isSpam: false, memberOfFolders: updatedFolders);
+    });
+    _markFolderMutationPending();
+    try {
+      await MailRepository.restoreFromSpam(emailId);
+      await _reconcileFoldersAfterMove({'Spam', 'Inbox'});
+      return true;
+    } catch (_) {
+      if (previous != null) _updateLocal(emailId, (_) => previous);
+      return false;
+    }
+  }
+
   Future<bool> snoozeEmail(String emailId, DateTime until, String folder) async {
     final prev = state.emails.firstWhere(
       (e) => e.id == emailId,

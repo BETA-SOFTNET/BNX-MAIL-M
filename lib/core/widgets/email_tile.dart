@@ -13,6 +13,7 @@ import 'wallpaper_image.dart';
 import '../constants/constants.dart';
 import '../theme/colors.dart';
 import '../../features/inbox/presentation/snooze_scheduler_dialog.dart';
+import 'trash_action_dialogs.dart';
 
 class EmailTile extends ConsumerStatefulWidget {
   final EmailModel email;
@@ -813,33 +814,94 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                                   ]
                                 : (email.isTrash || email.memberOfFolders.contains('Trash') || uiState.activeFolder == 'Trash')
                                     ? [
-                                        _buildQuickAction(
-                                          icon: Icons.restore_from_trash_outlined,
-                                          tooltip: 'Restore',
-                                          onTap: () {
-                                            ref
-                                                .read(emailProvider.notifier)
-                                                .restoreEmail(email.id);
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              const SnackBar(
-                                                content: Text('Restored email to Inbox.'),
+                                        Tooltip(
+                                          message: 'Restore',
+                                          child: InkWell(
+                                            onTap: () async {
+                                              final messenger =
+                                                  ScaffoldMessenger.maybeOf(
+                                                    context,
+                                                  );
+                                              final confirmed =
+                                                  await confirmRestoreEmails(
+                                                    context,
+                                                  );
+                                              if (!confirmed) return;
+                                              ref
+                                                  .read(emailProvider.notifier)
+                                                  .restoreEmail(email.id);
+                                              messenger?.showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                    'Restored email to Inbox.',
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                            child: Container(
+                                              width: 26,
+                                              height: 26,
+                                              decoration: const BoxDecoration(
+                                                color: Color(0xFFDCFCE7),
+                                                shape: BoxShape.circle,
                                               ),
-                                            );
-                                          },
+                                              alignment: Alignment.center,
+                                              child: const Icon(
+                                                Icons.restore_rounded,
+                                                size: 16,
+                                                color: Color(0xFF16A34A),
+                                              ),
+                                            ),
+                                          ),
                                         ),
-                                        _buildQuickAction(
-                                          icon: Icons.delete_forever_outlined,
-                                          tooltip: 'Delete permanently',
-                                          onTap: () {
-                                            ref
-                                                .read(emailProvider.notifier)
-                                                .permanentlyDeleteEmail(email.id, folder: uiState.activeFolder);
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              const SnackBar(
-                                                content: Text('Permanently deleted.'),
+                                        const SizedBox(width: 4),
+                                        Tooltip(
+                                          message: 'Delete permanently',
+                                          child: InkWell(
+                                            onTap: () async {
+                                              final messenger =
+                                                  ScaffoldMessenger.maybeOf(
+                                                    context,
+                                                  );
+                                              final confirmed =
+                                                  await confirmPermanentDeleteEmails(
+                                                    context,
+                                                  );
+                                              if (!confirmed) return;
+                                              ref
+                                                  .read(emailProvider.notifier)
+                                                  .permanentlyDeleteEmail(
+                                                    email.id,
+                                                    folder:
+                                                        uiState.activeFolder,
+                                                  );
+                                              messenger?.showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                    'Permanently deleted.',
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                            child: Container(
+                                              width: 26,
+                                              height: 26,
+                                              decoration: const BoxDecoration(
+                                                color: Color(0xFFFEE2E2),
+                                                shape: BoxShape.circle,
                                               ),
-                                            );
-                                          },
+                                              alignment: Alignment.center,
+                                              child: const Icon(
+                                                Icons.delete_forever_rounded,
+                                                size: 16,
+                                                color: Color(0xFFDC2626),
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ]
                                     : [
@@ -1342,13 +1404,20 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                                       Tooltip(
                                         message: 'Restore',
                                         child: InkWell(
-                                          onTap: () {
+                                          onTap: () async {
+                                            final messenger =
+                                                ScaffoldMessenger.maybeOf(
+                                                  context,
+                                                );
+                                            final confirmed =
+                                                await confirmRestoreEmails(
+                                                  context,
+                                                );
+                                            if (!confirmed) return;
                                             ref
                                                 .read(emailProvider.notifier)
                                                 .restoreEmail(email.id);
-                                            ScaffoldMessenger.of(
-                                              context,
-                                            ).showSnackBar(
+                                            messenger?.showSnackBar(
                                               const SnackBar(
                                                 content: Text(
                                                   'Restored email to Inbox.',
@@ -1374,26 +1443,51 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                                           ),
                                         ),
                                       ),
-                                      _buildQuickAction(
-                                        icon: Icons.delete_outline_rounded,
-                                        tooltip: 'Delete forever',
-                                        onTap: () {
-                                          ref
-                                              .read(emailProvider.notifier)
-                                              .permanentlyDeleteEmail(
-                                                email.id,
-                                                folder: uiState.activeFolder,
-                                              );
-                                          ScaffoldMessenger.of(
-                                            context,
-                                          ).showSnackBar(
-                                            const SnackBar(
-                                              content: Text(
-                                                'Permanently deleted.',
+                                      const SizedBox(width: 4),
+                                      Tooltip(
+                                        message: 'Delete forever',
+                                        child: InkWell(
+                                          onTap: () async {
+                                            final messenger =
+                                                ScaffoldMessenger.maybeOf(
+                                                  context,
+                                                );
+                                            final confirmed =
+                                                await confirmPermanentDeleteEmails(
+                                                  context,
+                                                );
+                                            if (!confirmed) return;
+                                            ref
+                                                .read(emailProvider.notifier)
+                                                .permanentlyDeleteEmail(
+                                                  email.id,
+                                                  folder: uiState.activeFolder,
+                                                );
+                                            messenger?.showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'Permanently deleted.',
+                                                ),
                                               ),
+                                            );
+                                          },
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                          child: Container(
+                                            width: 26,
+                                            height: 26,
+                                            decoration: const BoxDecoration(
+                                              color: Color(0xFFFEE2E2),
+                                              shape: BoxShape.circle,
                                             ),
-                                          );
-                                        },
+                                            alignment: Alignment.center,
+                                            child: const Icon(
+                                              Icons.delete_forever_rounded,
+                                              size: 16,
+                                              color: Color(0xFFDC2626),
+                                            ),
+                                          ),
+                                        ),
                                       ),
                                       _buildQuickAction(
                                         icon: Icons.access_time_rounded,
