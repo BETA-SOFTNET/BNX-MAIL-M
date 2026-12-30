@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_bnx_mail/core/network/api_client.dart';
 import 'package:flutter_bnx_mail/data/email_provider.dart';
 import 'package:flutter_bnx_mail/data/repositories/mail_repository.dart';
 
@@ -81,6 +84,53 @@ void main() {
     expect(recorded[0].uri.path, '/api/mail/scheduled/401');
   });
 
+  test('scheduleEmail posts body/isHtml/string-to with sendAt query param and parses response id', () async {
+    final originalAdapter = ApiClient.dio.httpClientAdapter;
+    final captured = <RequestOptions>[];
+    ApiClient.dio.httpClientAdapter = _CapturingAdapter(
+      captured,
+      responseJson: {
+        'success': true,
+        'message': 'Email scheduled successfully',
+        'data': {
+          'id': 61,
+          'scheduledAt': '2026-12-30T07:12:00.000Z',
+        },
+        'timestamp': 1798614659791,
+      },
+    );
+    addTearDown(() => ApiClient.dio.httpClientAdapter = originalAdapter);
+
+    final targetAt = DateTime.utc(2026, 12, 30, 7, 12);
+    final result = await MailRepository.scheduleEmail(
+      to: 'connectwithravi2004@gmail.com',
+      subject: 'check schedule',
+      content: '<p>test schedule mail </p>',
+      isHtml: true,
+      scheduledAt: targetAt,
+    );
+
+    expect(captured.length, 1);
+    expect(captured[0].method, 'POST');
+    expect(captured[0].uri.path, '/api/mail/schedule');
+    expect(
+      captured[0].uri.queryParameters['sendAt'],
+      '2026-12-30T07:12:00.000Z',
+    );
+    final payload = captured[0].data as Map<String, dynamic>;
+    expect(payload['to'], 'connectwithravi2004@gmail.com');
+    expect(payload['subject'], 'check schedule');
+    expect(payload['body'], '<p>test schedule mail </p>');
+    expect(payload['isHtml'], isTrue);
+    expect(payload.containsKey('content'), isFalse);
+    expect(payload.containsKey('sendAt'), isFalse);
+    expect(result.id, '61');
+    expect(
+      result.scheduledAt?.toUtc().toIso8601String(),
+      '2026-12-30T07:12:00.000Z',
+    );
+  });
+
   test('emptyTrash uses DELETE /api/mail/empty-trash', () async {
     await record(() => MailRepository.emptyTrash());
 
@@ -137,6 +187,31 @@ void main() {
       ),
     );
   });
+}
+
+class _CapturingAdapter implements HttpClientAdapter {
+  _CapturingAdapter(this.captured, {required this.responseJson});
+  final List<RequestOptions> captured;
+  final Map<String, dynamic> responseJson;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    captured.add(options);
+    return ResponseBody.fromString(
+      jsonEncode(responseJson),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
 }
 
 class _RecordingHttpClient implements HttpClient {

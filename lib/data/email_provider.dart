@@ -2125,15 +2125,35 @@ class EmailNotifier extends StateNotifier<EmailState> {
     // 2. Perform server API send/schedule save. Surface failures so UI can show them.
     try {
       if (isScheduled) {
-        await MailRepository.scheduleEmail(
+        final scheduled = await MailRepository.scheduleEmail(
           to: to,
           subject: subject.isEmpty ? '(No Subject)' : subject,
           content: body,
           scheduledAt: scheduledAt,
+          isHtml: isHtml,
           cc: cc,
           bcc: bcc,
           attachments: attachments,
         );
+        // Promote optimistic local item to server ID/timestamp immediately so
+        // it never disappears while waiting for forceRefreshFolder('Scheduled').
+        if (scheduled.id != null && scheduled.id!.isNotEmpty) {
+          final confirmed = newEmail.copyWith(
+            id: scheduled.id!,
+            date: scheduled.scheduledAt ?? scheduledAt,
+            isScheduled: true,
+            isSent: false,
+            memberOfFolders: const {'Scheduled'},
+          );
+          state = state.copyWith(
+            emails: [
+              confirmed,
+              ...state.emails.where(
+                (e) => e.id != tempId && e.id != confirmed.id,
+              ),
+            ]..sort((a, b) => b.date.compareTo(a.date)),
+          );
+        }
       } else {
         await MailRepository.sendEmail(
           to: to,
@@ -2188,12 +2208,14 @@ class EmailNotifier extends StateNotifier<EmailState> {
     _updateLocal(emailId, (e) => e.copyWith(date: newScheduledAt));
 
     try {
+      final hasHtml = existing.htmlBody.isNotEmpty;
       await MailRepository.scheduleEmail(
         to: existing.recipient,
         cc: existing.cc,
         bcc: existing.bcc,
         subject: existing.subject,
-        content: existing.body,
+        content: hasHtml ? existing.htmlBody : existing.body,
+        isHtml: hasHtml,
         scheduledAt: newScheduledAt,
         attachments: existing.attachments,
       );

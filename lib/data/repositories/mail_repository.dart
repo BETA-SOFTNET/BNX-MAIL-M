@@ -1078,30 +1078,68 @@ class MailRepository {
     );
   }
 
-  static Future<void> scheduleEmail({
+  /// Schedules an email using the live backend contract:
+  /// `POST /api/mail/schedule?sendAt={ISO_UTC}`
+  /// Body: `{ "to": "...", "subject": "...", "body": "...", "isHtml": bool }`
+  /// Returns `{ id, scheduledAt }` from `res['data']` when present.
+  static Future<({String? id, DateTime? scheduledAt})> scheduleEmail({
     required String to,
     required String subject,
     required String content,
     required DateTime scheduledAt,
+    bool isHtml = true,
     String? cc,
     String? bcc,
     List<AttachmentModel> attachments = const [],
   }) async {
-    // API 3.4: POST /api/mail/schedule?sendAt=...
     final sendAt = scheduledAt.toUtc().toIso8601String();
     final body = <String, dynamic>{
-      ..._recipientPayload(to, cc, bcc),
+      'to': to.trim(),
+      if (cc != null && cc.trim().isNotEmpty) 'cc': cc.trim(),
+      if (bcc != null && bcc.trim().isNotEmpty) 'bcc': bcc.trim(),
       'subject': subject,
-      'content': content,
-      'sendAt': sendAt,
-      'attachments': attachments.map((a) => a.toJson()).toList(),
+      'body': content,
+      'isHtml': isHtml,
+      if (attachments.isNotEmpty)
+        'attachments': attachments.map((a) => a.toJson()).toList(),
     };
 
-    await ApiClient.post(
-      '/api/mail/schedule',
-      queryParams: {'sendAt': sendAt},
-      body: body,
+    print(
+      '[SCHEDULE REQUEST] POST /api/mail/schedule?sendAt=$sendAt '
+      'to="${body['to']}" subject="$subject" isHtml=$isHtml',
     );
+    try {
+      final res = await ApiClient.post(
+        '/api/mail/schedule',
+        queryParams: {'sendAt': sendAt},
+        body: body,
+      );
+      if (res['success'] == false) {
+        final msg = res['message']?.toString() ?? 'Failed to schedule email';
+        throw ApiException(statusCode: 400, message: msg);
+      }
+      final data = res['data'];
+      String? createdId;
+      DateTime? confirmedAt;
+      if (data is Map) {
+        final rawId = data['id'] ?? data['uid'];
+        if (rawId != null && rawId.toString().trim().isNotEmpty) {
+          createdId = rawId.toString().trim();
+        }
+        final rawAt = data['scheduledAt'] ?? data['sendAt'];
+        if (rawAt != null) {
+          confirmedAt = DateTime.tryParse(rawAt.toString())?.toLocal();
+        }
+      }
+      print(
+        '[SCHEDULE SUCCESS] id=${createdId ?? "unknown"} '
+        'scheduledAt=${confirmedAt?.toUtc().toIso8601String() ?? sendAt}',
+      );
+      return (id: createdId, scheduledAt: confirmedAt);
+    } catch (e) {
+      print('[SCHEDULE ERROR] sendAt=$sendAt failed: $e');
+      rethrow;
+    }
   }
 
   /// Cancels a scheduled email (DELETE /api/mail/scheduled/{id}).

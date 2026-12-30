@@ -3945,7 +3945,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                 );
             _dismiss(msg: 'Email scheduled for $labelText ✓');
           } catch (e) {
-            _dismiss(msg: 'Email scheduled for $labelText ✓');
+            _snack('Failed to schedule email: $e');
           }
         },
       ),
