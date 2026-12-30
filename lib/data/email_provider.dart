@@ -856,9 +856,22 @@ class EmailNotifier extends StateNotifier<EmailState> {
         _reconcileDraftFolder(merged, fetched);
       }
 
+      final Set<String> seenBatchKeys = {};
       for (final e in fetched) {
-        if (_knownStaleUids.contains(MailRepository.cleanUid(e.id))) continue;
+        if (_knownStaleUids.contains(MailRepository.cleanUid(e.id))) {
+          if (kDebugMode && folder == 'Important') {
+            print(
+              '[IMPORTANT MERGE EXCLUDED] reason=staleUid id=${e.id} subject="${e.subject}"',
+            );
+          }
+          continue;
+        }
         final key = e.canonicalKey;
+        if (!seenBatchKeys.add(key) && kDebugMode && folder == 'Important') {
+          print(
+            '[IMPORTANT MERGE EXCLUDED] reason=duplicateCanonicalKey key="$key" id=${e.id} subject="${e.subject}"',
+          );
+        }
         if (merged.containsKey(key)) {
           final existing = merged[key]!;
           final DateTime effectiveDate =
@@ -976,10 +989,23 @@ class EmailNotifier extends StateNotifier<EmailState> {
         _reconcileDraftFolder(merged, fetched);
       }
 
-      // Add/merge freshly fetched emails
+      // Add/merge freshly fetched emails (track excluded/duplicate items for Important)
+      final Set<String> seenBatchKeys = {};
       for (final e in fetched) {
-        if (_knownStaleUids.contains(MailRepository.cleanUid(e.id))) continue;
+        if (_knownStaleUids.contains(MailRepository.cleanUid(e.id))) {
+          if (kDebugMode && folder == 'Important') {
+            print(
+              '[IMPORTANT MERGE EXCLUDED] reason=staleUid id=${e.id} subject="${e.subject}"',
+            );
+          }
+          continue;
+        }
         final key = e.canonicalKey;
+        if (!seenBatchKeys.add(key) && kDebugMode && folder == 'Important') {
+          print(
+            '[IMPORTANT MERGE EXCLUDED] reason=duplicateCanonicalKey key="$key" id=${e.id} subject="${e.subject}"',
+          );
+        }
         if (merged.containsKey(key)) {
           final existing = merged[key]!;
           final DateTime effectiveDate =

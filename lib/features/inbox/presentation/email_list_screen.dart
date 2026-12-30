@@ -418,27 +418,87 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     }
 
     // Filter out Casbox secure messages from regular email folders (Primary, Starred, Sent, etc.)
+    final List<EmailModel> importantRawCandidates =
+        (kDebugMode && effectiveFolder == 'Important' && uiState.activeLabel == null)
+        ? emails.where((e) => e.memberOfFolders.contains('Important')).toList()
+        : const [];
+    final int preCasboxCount = filtered.length;
     if (effectiveFolder != 'All Mail' &&
         effectiveFolder != 'Trash' &&
         effectiveFolder != 'Starred') {
+      final beforeCasbox = filtered;
       filtered = filtered
           .where((e) => !e.labels.any((l) => l.toLowerCase() == 'casbox'))
           .toList();
+      if (kDebugMode &&
+          effectiveFolder == 'Important' &&
+          filtered.length != beforeCasbox.length) {
+        for (final e in beforeCasbox) {
+          if (e.labels.any((l) => l.toLowerCase() == 'casbox')) {
+            print(
+              '[IMPORTANT UI EXCLUDED] reason=casboxLabel id=${e.id} subject="${e.subject}"',
+            );
+          }
+        }
+      }
+    }
+
+    if (kDebugMode && effectiveFolder == 'Important' && uiState.activeLabel == null) {
+      if (importantRawCandidates.length != filtered.length) {
+        print(
+          '[IMPORTANT COUNT BREAKDOWN] stateWithImportant=${importantRawCandidates.length} '
+          'preCasbox=$preCasboxCount rendered=${filtered.length}',
+        );
+        for (final e in importantRawCandidates) {
+          final isTrashed = e.isTrash || e.memberOfFolders.contains('Trash');
+          final isSpammed = e.isSpam || e.memberOfFolders.contains('Spam');
+          final isCasbox = e.labels.any((l) => l.toLowerCase() == 'casbox');
+          if (isTrashed || isSpammed) {
+            final reason = isTrashed ? 'trash' : 'spam';
+            print(
+              '[IMPORTANT UI EXCLUDED] reason=$reason id=${e.id} '
+              'folders=${e.memberOfFolders} labels=${e.labels} subject="${e.subject}"',
+            );
+          } else if (isCasbox) {
+            print(
+              '[IMPORTANT UI EXCLUDED] reason=casboxLabel id=${e.id} '
+              'folders=${e.memberOfFolders} labels=${e.labels} subject="${e.subject}"',
+            );
+          }
+        }
+      }
     }
 
     if (kDebugMode) {
       final session = SessionCoordinator.instance;
-      print(
-        '[STAGE 6: UI FILTERED] [epoch=${session.epoch} account=${session.activeAccountEmail}] ActiveFolder: "$effectiveFolder" | SubTab: $currentTabIndex | Total State Emails: ${emails.length} | Rendered Count: ${filtered.length}',
-      );
-      if (emails.isNotEmpty && filtered.isEmpty) {
+      final isAllInboxesView =
+          effectiveFolder == 'All Inboxes' ||
+          effectiveFolder == 'All inboxes';
+      if (isAllInboxesView) {
+        final aiState = ref.read(allInboxesProvider);
+        if (!aiState.hasLoadedOnce) {
+          print(
+            '[STAGE 6: UI SYNCING] [epoch=${session.epoch} account=${session.activeAccountEmail}] '
+            'ActiveFolder: "$effectiveFolder" | Status: awaiting initial sync (isLoading=${aiState.isLoading})',
+          );
+        } else {
+          print(
+            '[STAGE 6: UI FILTERED] [epoch=${session.epoch} account=${session.activeAccountEmail}] ActiveFolder: "$effectiveFolder" | SubTab: $currentTabIndex | Total State Emails: ${aiState.emails.length} | Rendered Count: ${filtered.length}',
+          );
+        }
+      } else {
         print(
-          '[STAGE 6: EMPTY RESULT EXPLAINED] [epoch=${session.epoch} account=${session.activeAccountEmail}] Folder "$effectiveFolder" has 0 '
-          'matching emails from ${emails.length} loaded state emails. '
-          'Label: ${uiState.activeLabel ?? "none"} | '
-          'Search: "${uiState.searchQuery}" | '
-          'DateFilter: ${ref.read(emailDateFilterProvider).option.name}',
+          '[STAGE 6: UI FILTERED] [epoch=${session.epoch} account=${session.activeAccountEmail}] ActiveFolder: "$effectiveFolder" | SubTab: $currentTabIndex | Total State Emails: ${emails.length} | Rendered Count: ${filtered.length}',
         );
+        if (emails.isNotEmpty && filtered.isEmpty) {
+          print(
+            '[STAGE 6: EMPTY RESULT EXPLAINED] [epoch=${session.epoch} account=${session.activeAccountEmail}] Folder "$effectiveFolder" has 0 '
+            'matching emails from ${emails.length} loaded state emails. '
+            'Label: ${uiState.activeLabel ?? "none"} | '
+            'Search: "${uiState.searchQuery}" | '
+            'DateFilter: ${ref.read(emailDateFilterProvider).option.name}',
+          );
+        }
       }
     }
 
@@ -819,13 +879,19 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                     final isSwitching = ref.watch(
                       appUiProvider.select((s) => s.isSwitchingAccount),
                     );
-                    final isFolderLoading =
-                        (effectiveFolder == 'All Inboxes' ||
-                            effectiveFolder == 'All inboxes')
-                        ? ref.watch(allInboxesProvider).isLoading
+                    final isAllInboxesView =
+                        effectiveFolder == 'All Inboxes' ||
+                        effectiveFolder == 'All inboxes';
+                    final isFolderLoading = isAllInboxesView
+                        ? ref.watch(
+                            allInboxesProvider.select(
+                              (s) => s.isInitialSyncPending || s.isLoading,
+                            ),
+                          )
                         : ref.watch(emailProvider).isLoading;
 
-                    if (isSwitching || (filtered.isEmpty && isFolderLoading)) {
+                    if (isSwitching ||
+                        (filtered.isEmpty && isFolderLoading)) {
                       return _buildLoadingState(isDark);
                     }
                     if (filtered.isEmpty) {
@@ -895,13 +961,19 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                     final isSwitching = ref.watch(
                       appUiProvider.select((s) => s.isSwitchingAccount),
                     );
-                    final isFolderLoading =
-                        (effectiveFolder == 'All Inboxes' ||
-                            effectiveFolder == 'All inboxes')
-                        ? ref.watch(allInboxesProvider).isLoading
+                    final isAllInboxesView =
+                        effectiveFolder == 'All Inboxes' ||
+                        effectiveFolder == 'All inboxes';
+                    final isFolderLoading = isAllInboxesView
+                        ? ref.watch(
+                            allInboxesProvider.select(
+                              (s) => s.isInitialSyncPending || s.isLoading,
+                            ),
+                          )
                         : ref.watch(emailProvider).isLoading;
 
-                    if (isSwitching || (filtered.isEmpty && isFolderLoading)) {
+                    if (isSwitching ||
+                        (filtered.isEmpty && isFolderLoading)) {
                       return _buildLoadingState(isDark);
                     }
 

@@ -405,12 +405,14 @@ class MailRepository {
     String folder, {
     int limit = 1000,
     String? ownerEmail,
+    bool throwOnError = false,
   }) async {
     if (nonMailFolders.contains(folder)) {
       return [];
     }
     final path = _folderPaths[folder] ?? '/api/mail/inbox';
     dynamic res;
+    Object? lastError;
     final candidates = <Map<String, dynamic>>[
       {
         'path': path,
@@ -431,13 +433,19 @@ class MailRepository {
         final list = _extractList(res);
         if (list != null) break;
       } catch (e) {
+        lastError = e;
         print(
           '[ALL INBOXES FETCH WARNING] Candidate "${candidate['path']}" failed: $e',
         );
       }
     }
 
-    if (res == null) return [];
+    if (res == null) {
+      if (throwOnError && lastError != null) {
+        throw lastError;
+      }
+      return [];
+    }
 
     int? reportedTotal;
     if (res is Map) {

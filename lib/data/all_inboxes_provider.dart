@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/network/session_coordinator.dart';
 import '../core/network/token_service.dart';
 import '../models/email_model.dart';
 import 'repositories/mail_repository.dart';
@@ -19,17 +20,23 @@ class AllInboxesState {
     this.failedAccounts = const {},
   });
 
+  /// True until the very first synchronization completes with a definite result.
+  /// Prevents flashing the empty state before initial sync finishes.
+  bool get isInitialSyncPending =>
+      !hasLoadedOnce || (isLoading && emails.isEmpty);
+
   AllInboxesState copyWith({
     List<EmailModel>? emails,
     bool? isLoading,
     bool? hasLoadedOnce,
     String? error,
     Set<String>? failedAccounts,
+    bool clearError = false,
   }) => AllInboxesState(
     emails: emails ?? this.emails,
     isLoading: isLoading ?? this.isLoading,
     hasLoadedOnce: hasLoadedOnce ?? this.hasLoadedOnce,
-    error: error,
+    error: clearError ? null : (error ?? this.error),
     failedAccounts: failedAccounts ?? this.failedAccounts,
   );
 }
@@ -37,6 +44,7 @@ class AllInboxesState {
 class AllInboxesNotifier extends StateNotifier<AllInboxesState> {
   Timer? _autoRefreshTimer;
   bool _isFetching = false;
+  int _fetchGeneration = 0;
 
   AllInboxesNotifier() : super(const AllInboxesState()) {
     // Start background auto-refresh timer every 45 seconds to reduce network
@@ -55,31 +63,54 @@ class AllInboxesNotifier extends StateNotifier<AllInboxesState> {
 
   @override
   void dispose() {
+    _fetchGeneration++;
     _autoRefreshTimer?.cancel();
     super.dispose();
   }
 
   /// Merges Inbox emails from all logged-in accounts into a single sorted virtual inbox list.
-  /// When [silent] is true or [state.emails] is non-empty, updates seamlessly in the background without UI spinners.
+  /// - Preserves valid existing [state.emails] during refresh and on transient errors.
+  /// - Sets `isLoading = true` synchronously before any `await` on initial load
+  ///   so the UI renders a loading state instead of flashing an empty list.
+  /// - Uses a monotonic [_fetchGeneration] + [SessionCoordinator.epoch] guard so
+  ///   outdated responses can NEVER overwrite newer state.
   Future<void> loadAllInboxes({
     bool forceRefresh = false,
     bool silent = false,
   }) async {
-    // Cold-start guard: this aggregates authenticated accounts.
-    if (!await TokenService.hasActiveSession()) return;
-    if (_isFetching) return;
+    if (_isFetching && !forceRefresh) return;
 
+    final int gen = ++_fetchGeneration;
+    final int startEpoch = SessionCoordinator.instance.epoch;
     _isFetching = true;
 
-    // Only show full loading spinner if we have no cached emails in memory
-    if (state.emails.isEmpty && !silent) {
-      state = state.copyWith(isLoading: true, error: null);
+    bool isCurrent() =>
+        mounted &&
+        gen == _fetchGeneration &&
+        SessionCoordinator.instance.epoch == startEpoch;
+
+    // Flip loading synchronously before any async call when we have no cached
+    // emails yet, eliminating the 1-frame empty-state flicker.
+    if (state.emails.isEmpty && !silent && mounted) {
+      state = state.copyWith(isLoading: true, clearError: true);
+    } else if (!silent && mounted) {
+      state = state.copyWith(isLoading: true, clearError: true);
     }
 
     try {
+      // Cold-start guard: this aggregates authenticated accounts.
+      if (!await TokenService.hasActiveSession()) {
+        if (isCurrent()) {
+          state = state.copyWith(isLoading: false);
+        }
+        return;
+      }
+      if (!isCurrent()) return;
+
       final savedRegistry = await TokenService.getSavedAccountsFromRegistry();
       final activeEmail = await TokenService.getUserEmail();
       final activeToken = await TokenService.getAccessToken();
+      if (!isCurrent()) return;
 
       final accountsMap = <String, String>{};
 
@@ -101,13 +132,19 @@ class AllInboxesNotifier extends StateNotifier<AllInboxesState> {
       }
 
       if (accountsMap.isEmpty) {
-        state = state.copyWith(isLoading: false, hasLoadedOnce: true, emails: []);
-        _isFetching = false;
+        if (isCurrent()) {
+          state = state.copyWith(
+            isLoading: false,
+            hasLoadedOnce: true,
+            emails: const [],
+            clearError: true,
+          );
+        }
         return;
       }
 
       print(
-        '[ALL INBOXES AUTO-SYNC] Fetching Inbox in parallel for ${accountsMap.length} accounts: ${accountsMap.keys.toList()}',
+        '[ALL INBOXES AUTO-SYNC] [epoch=$startEpoch gen=$gen] Fetching Inbox in parallel for ${accountsMap.length} accounts: ${accountsMap.keys.toList()}',
       );
 
       final failedAccounts = <String>{};
@@ -122,6 +159,7 @@ class AllInboxesNotifier extends StateNotifier<AllInboxesState> {
               'Inbox',
               limit: silent ? 50 : 100,
               ownerEmail: entry.key,
+              throwOnError: true,
             );
             return MapEntry(entry.key, list);
           } catch (e) {
@@ -133,6 +171,13 @@ class AllInboxesNotifier extends StateNotifier<AllInboxesState> {
           }
         }),
       );
+
+      if (!isCurrent()) {
+        print(
+          '[ALL INBOXES STALE DROPPED] Ignoring outdated response [epoch=$startEpoch gen=$gen currentGen=$_fetchGeneration currentEpoch=${SessionCoordinator.instance.epoch}]',
+        );
+        return;
+      }
 
       final mergedMap = <String, EmailModel>{};
 
@@ -153,24 +198,36 @@ class AllInboxesNotifier extends StateNotifier<AllInboxesState> {
         ..sort((a, b) => b.date.compareTo(a.date));
 
       print(
-        '[ALL INBOXES SYNC COMPLETE] Total merged emails: ${mergedList.length} across ${accountsMap.length} accounts.',
+        '[ALL INBOXES SYNC COMPLETE] [epoch=$startEpoch gen=$gen] Total merged emails: ${mergedList.length} across ${accountsMap.length} accounts (failed: ${failedAccounts.length}).',
       );
 
+      // Preserve existing valid emails if ALL accounts failed during a refresh.
+      final bool allFailed =
+          failedAccounts.length == accountsMap.length && mergedList.isEmpty;
+      final List<EmailModel> nextEmails =
+          (allFailed && state.emails.isNotEmpty) ? state.emails : mergedList;
+
       state = state.copyWith(
-        emails: mergedList,
+        emails: nextEmails,
         isLoading: false,
         hasLoadedOnce: true,
         failedAccounts: failedAccounts,
+        clearError: !allFailed,
       );
     } catch (e) {
-      print('[ALL INBOXES ERROR] Failed to load all inboxes: $e');
-      state = state.copyWith(
-        isLoading: false,
-        hasLoadedOnce: true,
-        error: e.toString(),
-      );
+      print('[ALL INBOXES ERROR] [epoch=$startEpoch gen=$gen] Failed to load all inboxes: $e');
+      if (isCurrent()) {
+        // Keep valid existing emails intact on transient failure.
+        state = state.copyWith(
+          isLoading: false,
+          hasLoadedOnce: true,
+          error: e.toString(),
+        );
+      }
     } finally {
-      _isFetching = false;
+      if (gen == _fetchGeneration) {
+        _isFetching = false;
+      }
     }
   }
 
@@ -191,6 +248,8 @@ class AllInboxesNotifier extends StateNotifier<AllInboxesState> {
   }
 
   void clear() {
+    _fetchGeneration++;
+    _isFetching = false;
     state = const AllInboxesState();
   }
 }
