@@ -1,3 +1,4 @@
+import '../../core/network/session_coordinator.dart';
 import 'package:flutter/foundation.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
@@ -10,7 +11,7 @@ class UserRepository {
   // ── Current User Profile ─────────────────────────────────────────────────
 
   static final _profileRequests =
-      <(String, String?), Future<Map<String, dynamic>>>{};
+      <(String, String?, int?), Future<Map<String, dynamic>>>{};
   static final _profileCache =
       <String, ({Map<String, dynamic> data, DateTime fetchedAt})>{};
   static const Duration _profileTtl = Duration(seconds: 15);
@@ -38,19 +39,26 @@ class UserRepository {
         return Future<Map<String, dynamic>>.value(cached.data);
       }
     }
-    final key = (normalizedEmail, tempToken);
+    final session = AccountSessionManager.instance.requestSession;
+    final key = (normalizedEmail, tempToken, session?.epoch);
     return _profileRequests.putIfAbsent(key, () {
-      return _fetchRemoteProfile(tempToken).then((data) {
-        if (tempToken == null && normalizedEmail.isNotEmpty && data.isNotEmpty) {
-          _profileCache[normalizedEmail] = (
-            data: data,
-            fetchedAt: DateTime.now(),
-          );
-        }
-        return data;
-      }).whenComplete(() {
-        _profileRequests.remove(key);
-      });
+      return _fetchRemoteProfile(tempToken)
+          .then((data) {
+            if (tempToken == null &&
+                normalizedEmail.isNotEmpty &&
+                data.isNotEmpty &&
+                session != null &&
+                AccountSessionManager.instance.owns(session)) {
+              _profileCache[normalizedEmail] = (
+                data: data,
+                fetchedAt: DateTime.now(),
+              );
+            }
+            return data;
+          })
+          .whenComplete(() {
+            _profileRequests.remove(key);
+          });
     });
   }
 
@@ -60,7 +68,8 @@ class UserRepository {
     try {
       final res = await ApiClient.get('/api/users/me', tempToken: tempToken);
       return (res['data'] as Map<String, dynamic>?) ?? res;
-    } catch (_) {
+    } on ApiException catch (error) {
+      if (error.isCancelled) rethrow;
       final res = await ApiClient.get(
         '/api/users/settings',
         tempToken: tempToken,
@@ -73,10 +82,10 @@ class UserRepository {
     String? email,
     String? tempToken,
   }) async {
+    final manager = AccountSessionManager.instance;
+    final session = manager.requestSession;
+    final sessionEmail = session?.email ?? '';
     try {
-      final sessionEmail = (await TokenService.getUserEmail() ?? '')
-          .trim()
-          .toLowerCase();
       final data = await _getRemoteProfile(sessionEmail, tempToken);
       if (data.isEmpty) return null;
       final user = UserModel.fromJson(data);
@@ -84,10 +93,9 @@ class UserRepository {
       final cleanEmail = (email != null && email.isNotEmpty)
           ? email.trim().toLowerCase()
           : profileEmail;
-      final activeEmail = (await TokenService.getUserEmail() ?? '')
-          .trim()
-          .toLowerCase();
-      if (sessionEmail != activeEmail && tempToken == null) return null;
+      if (tempToken == null && session != null && !manager.owns(session)) {
+        return null;
+      }
       // Strict cross-account isolation: if the returned profile belongs to a
       // different account than requested (e.g. from a stale/interleaved token),
       // drop it immediately so it can NEVER overwrite another account's row,
@@ -279,7 +287,7 @@ class UserRepository {
           });
         }
       } catch (e) {
-        print('[PROFILE UPDATE API LOG] $e');
+        if (kDebugMode) debugPrint('[PROFILE_UPDATE_API_LOG]');
       }
     }
   }
@@ -302,7 +310,7 @@ class UserRepository {
         bytes: bytes,
         filename: filename,
       );
-      print('[AVATAR UPLOAD API RESPONSE] $res');
+      if (kDebugMode) debugPrint('[AVATAR_UPLOAD_API_RESPONSE]');
 
       final remoteData = (res['data'] as Map<String, dynamic>?) ?? res;
 
@@ -348,7 +356,7 @@ class UserRepository {
         return versionedUrl;
       }
     } catch (e) {
-      print('[AVATAR UPLOAD ERROR] $e');
+      if (kDebugMode) debugPrint('[AVATAR_UPLOAD_ERROR]');
     }
 
     return imagePath;
@@ -360,15 +368,11 @@ class UserRepository {
     if (cleanEmail.isNotEmpty) {
       await TokenService.saveUserAvatar(cleanEmail, '');
     }
-    final loggedInEmail = await TokenService.getUserEmail();
-    if (loggedInEmail != null && loggedInEmail.isNotEmpty) {
-      await TokenService.saveUserAvatar(loggedInEmail, '');
-    }
     try {
       final res = await ApiClient.delete('/api/users/profile-picture');
       return res['success'] == true || res['error'] == null;
     } catch (e) {
-      print('[AVATAR DELETE ERROR] $e');
+      if (kDebugMode) debugPrint('[AVATAR_DELETE_ERROR]');
       return false;
     }
   }
@@ -412,7 +416,7 @@ class UserRepository {
   static Future<List<AccountModel>> getMailboxes() async {
     try {
       final res = await ApiClient.get('/api/emails/list');
-      print('[MAILBOXES LIST LOG] GET /api/emails/list returned: $res');
+      if (kDebugMode) debugPrint('[MAILBOXES_LIST_LOG]');
       final raw = _extractList(res);
       if (raw == null) return [];
 
@@ -483,7 +487,7 @@ class UserRepository {
         await ApiClient.put('/api/users/settings', body: payload);
       }
     } catch (e) {
-      print('[SETTINGS UPDATE API LOG] $e');
+      if (kDebugMode) debugPrint('[SETTINGS_UPDATE_API_LOG]');
     }
   }
 
@@ -661,7 +665,7 @@ class UserRepository {
       }
       return [];
     } catch (e) {
-      print('[GET CONNECTED EMAILS ERROR] $e');
+      if (kDebugMode) debugPrint('[GET_CONNECTED_EMAILS_ERROR]');
       return [];
     }
   }
@@ -686,7 +690,7 @@ class UserRepository {
       }
       return Map<String, dynamic>.from(res);
     } catch (e) {
-      print('[CREATE MAILBOX ERROR] $e');
+      if (kDebugMode) debugPrint('[CREATE_MAILBOX_ERROR]');
       rethrow;
     }
   }
@@ -697,7 +701,7 @@ class UserRepository {
       final res = await ApiClient.post('/api/emails/$emailId/set-primary');
       return res['success'] == true || res['data'] != null;
     } catch (e) {
-      print('[SWITCH PRIMARY MAILBOX ERROR] $e');
+      if (kDebugMode) debugPrint('[SWITCH_PRIMARY_MAILBOX_ERROR]');
       return false;
     }
   }
@@ -721,7 +725,7 @@ class UserRepository {
       final res = await ApiClient.post('/api/verification/initiate/$emailId');
       return Map<String, dynamic>.from(res);
     } catch (e) {
-      print('[EMAIL VERIFICATION INITIATE ERROR] $e');
+      if (kDebugMode) debugPrint('[EMAIL_VERIFICATION_INITIATE_ERROR]');
       return null;
     }
   }
@@ -737,7 +741,7 @@ class UserRepository {
       );
       return Map<String, dynamic>.from(res);
     } catch (e) {
-      print('[VERIFICATION STATUS ERROR] $e');
+      if (kDebugMode) debugPrint('[VERIFICATION_STATUS_ERROR]');
       return null;
     }
   }
@@ -787,7 +791,7 @@ class UserRepository {
         return (data['gstins'] as List).map((e) => e.toString()).toList();
       }
     } catch (e) {
-      print('[VERIFICATION FETCH GSTINS ERROR] $e');
+      if (kDebugMode) debugPrint('[VERIFICATION_FETCH_GSTINS_ERROR]');
     }
     return [];
   }
@@ -962,7 +966,7 @@ class UserRepository {
       return res['success'] == true ||
           (res['data'] is Map && res['data']['approved'] == true);
     } catch (e) {
-      print('[APPROVE CHILD ACCOUNT ERROR] $e');
+      if (kDebugMode) debugPrint('[APPROVE_CHILD_ACCOUNT_ERROR]');
       return false;
     }
   }
@@ -1014,7 +1018,7 @@ class UserRepository {
         }).toList();
       }
     } catch (e) {
-      print('[USER_REPOSITORY] getSessions error: $e');
+      if (kDebugMode) debugPrint('[USER_REPOSITORY]');
     }
     return [];
   }
@@ -1025,7 +1029,7 @@ class UserRepository {
       final res = await ApiClient.delete('/api/auth/sessions/$sessionId');
       return res['success'] == true;
     } catch (e) {
-      print('[USER_REPOSITORY] revokeSession error: $e');
+      if (kDebugMode) debugPrint('[USER_REPOSITORY]');
       return false;
     }
   }
@@ -1049,7 +1053,7 @@ class UserRepository {
         }).toList();
       }
     } catch (e) {
-      print('[USER_REPOSITORY] getActivityLogs error: $e');
+      if (kDebugMode) debugPrint('[USER_REPOSITORY]');
     }
     return [];
   }
@@ -1060,45 +1064,41 @@ class UserRepository {
   static Future<void> registerDeviceToken(String deviceToken) async {
     final trimmed = deviceToken.trim();
     if (trimmed.isEmpty) return;
-    final prefix = trimmed.length >= 8 ? '${trimmed.substring(0, 8)}...' : '***';
     final deviceType = kIsWeb
         ? 'web'
         : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
     try {
-      print(
-        '[DEVICE TOKEN API] POST /api/users/device-token (prefix=$prefix, type=$deviceType)',
-      );
-      final res = await ApiClient.post(
+      if (kDebugMode) debugPrint('[DEVICE_TOKEN_API]');
+      await ApiClient.post(
         '/api/users/device-token',
         body: {'deviceToken': trimmed, 'deviceType': deviceType},
       );
-      final status = res['statusCode'] ?? 200;
-      print(
-        '[DEVICE TOKEN API] Accepted (status=$status, prefix=$prefix, type=$deviceType)',
-      );
-    } on ApiException catch (e) {
-      print(
-        '[DEVICE TOKEN API ERROR] Rejected (status=${e.statusCode}, prefix=$prefix): ${e.message}',
-      );
+      if (kDebugMode) debugPrint('[DEVICE_TOKEN_API]');
+    } on ApiException {
+      if (kDebugMode) debugPrint('[DEVICE_TOKEN_API_ERROR]');
     } catch (e) {
-      print(
-        '[DEVICE TOKEN API ERROR] Failed (prefix=$prefix): $e',
-      );
+      if (kDebugMode) debugPrint('[DEVICE_TOKEN_API_ERROR]');
     }
   }
 
   /// Unregisters FCM device token from backend API on logout.
-  static Future<void> unregisterDeviceToken(String deviceToken) async {
+  static Future<void> unregisterDeviceToken(
+    String deviceToken, {
+    String? accountToken,
+  }) async {
     if (deviceToken.trim().isEmpty) return;
     try {
       print(
         '[DEVICE TOKEN API] Unregistering FCM device token from backend...',
       );
       final encodedToken = Uri.encodeComponent(deviceToken.trim());
-      await ApiClient.delete('/api/users/device-token/$encodedToken');
+      await ApiClient.delete(
+        '/api/users/device-token/$encodedToken',
+        tempToken: accountToken,
+      );
       print('[DEVICE TOKEN API] FCM device token unregistered successfully');
     } catch (e) {
-      print('[DEVICE TOKEN API ERROR] Failed to unregister device token: $e');
+      if (kDebugMode) debugPrint('[DEVICE_TOKEN_API_ERROR]');
     }
   }
 }

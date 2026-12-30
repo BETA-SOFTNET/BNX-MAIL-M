@@ -1,3 +1,5 @@
+import 'support/account_test_support.dart';
+import 'package:flutter_bnx_mail/core/network/session_coordinator.dart';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -48,6 +50,9 @@ void main() {
     test(
       'API 1: Large histories preserve all messages and attachments',
       () async {
+        installAccountStorage();
+        await activateAccount('bob@example.com', 'test-casbox-token');
+        addTearDown(AccountSessionManager.instance.reset);
         final history = List.generate(
           205,
           (index) => {

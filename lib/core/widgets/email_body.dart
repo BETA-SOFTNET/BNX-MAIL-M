@@ -17,7 +17,8 @@ import '../../data/app_state_provider.dart';
 import '../../data/repositories/mail_repository.dart';
 import '../network/api_client.dart';
 import '../network/api_exception.dart';
-import '../network/token_service.dart';
+import '../network/session_coordinator.dart';
+import '../../data/repositories/label_repository.dart';
 import '../theme/colors.dart';
 
 import 'create_label_dialog.dart';
@@ -209,7 +210,15 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
   }
 
   Future<void> _showLabels(EmailModel email, String folder) async {
-    final labels = ref.read(customLabelsProvider);
+    final all = ref.read(allInboxesProvider.notifier);
+    final manager = AccountSessionManager.instance;
+    final session = manager.activeSession;
+    final crossAccount =
+        email.ownerEmail != null && email.ownerEmail != session?.email;
+    final labels = crossAccount
+        ? await all.withOwner(email, LabelRepository.fetchLabels)
+        : ref.read(customLabelsProvider);
+    if (!mounted || (session != null && !manager.owns(session))) return;
     final choice = await showDialog<String>(
       context: context,
       builder: (context) => SimpleDialog(
@@ -229,11 +238,12 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                   : null,
               onTap: () => Navigator.of(context).pop(label.name),
             ),
-          ListTile(
-            leading: const Icon(Icons.add_rounded),
-            title: const Text('Create New Label'),
-            onTap: () => Navigator.of(context).pop('__create_new_label__'),
-          ),
+          if (!crossAccount)
+            ListTile(
+              leading: const Icon(Icons.add_rounded),
+              title: const Text('Create New Label'),
+              onTap: () => Navigator.of(context).pop('__create_new_label__'),
+            ),
         ],
       ),
     );
@@ -243,6 +253,42 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
       return;
     }
     try {
+      if (crossAccount) {
+        final label = labels.firstWhere((label) => label.name == choice);
+        final existing = email.labels.any(
+          (value) => value == label.id || value == label.name,
+        );
+        final updated = await all.withOwner(
+          email,
+          () => existing
+              ? LabelRepository.removeLabel(
+                  MailRepository.cleanUid(email.id),
+                  label.id,
+                  folder: folder,
+                )
+              : LabelRepository.applyLabel(
+                  MailRepository.cleanUid(email.id),
+                  label.id,
+                  folder: folder,
+                ),
+        );
+        if (!updated) {
+          throw StateError('Account label update failed');
+        }
+        if (mounted) {
+          all.updateEmail(
+            email,
+            (mail) => mail.copyWith(
+              labels: [
+                for (final value in mail.labels)
+                  if (value != label.id && value != label.name) value,
+                if (!existing) label.name,
+              ],
+            ),
+          );
+        }
+        return;
+      }
       await ref
           .read(emailProvider.notifier)
           .toggleEmailLabel(
@@ -326,7 +372,7 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
     final activeAccount = ref.watch(activeAccountProvider);
     final accountEmail = activeAccount.email.trim().toLowerCase();
     final ownerEmail = email.ownerEmail?.trim().toLowerCase() ?? '';
-    final isAllInboxesMessage = !emails.contains(email);
+    final isAllInboxesMessage = fromAllInboxes || !emails.contains(email);
     final canViewBcc =
         (ownerEmail.isEmpty || ownerEmail == accountEmail) &&
         email.isSentFrom(accountEmail);
@@ -403,36 +449,12 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
         if (!mounted || _requestedDetails != detailKey) return;
         final currentFolder = folder;
 
-        String? ownerToken;
         if (isAllInboxesMessage && ownerEmail.isNotEmpty) {
-          final registry = await TokenService.getSavedAccountsFromRegistry();
-          for (final item in registry) {
-            final regEmail =
-                item['email']?.toString().trim().toLowerCase() ?? '';
-            if (regEmail == ownerEmail) {
-              final token = item['accessToken']?.toString().trim() ?? '';
-              ownerToken = token.isEmpty ? null : token;
-              break;
-            }
-          }
-        }
-
-        if (!mounted ||
-            _requestedDetails != detailKey ||
-            ref.read(activeAccountProvider).id != activeAccount.id) {
-          return;
-        }
-        if (isAllInboxesMessage) {
-          if (ownerEmail.isNotEmpty &&
-              ownerEmail != accountEmail &&
-              ownerToken == null) {
-            return;
-          }
           try {
-            final detail = await MailRepository.fetchEmail(
-              email.id,
-              folder: currentFolder,
-              tempToken: ownerToken,
+            final all = ref.read(allInboxesProvider.notifier);
+            final detail = await all.withOwner(
+              email,
+              () => MailRepository.fetchEmail(email.id, folder: currentFolder),
             );
             if (detail != null && mounted && _requestedDetails == detailKey) {
               ref
@@ -479,8 +501,8 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                 }
               }
               ref
-                  .read(emailProvider.notifier)
-                  .forceRefreshFolder(currentFolder);
+                  .read(allInboxesProvider.notifier)
+                  .loadAllInboxes(forceRefresh: true);
             }
           } catch (_) {}
         } else if (ownerEmail.isEmpty || ownerEmail == accountEmail) {
@@ -528,6 +550,9 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
         email.senderEmail.trim().isNotEmpty;
     EmailNotifier mail() => ref.read(emailProvider.notifier);
 
+    final all = ref.read(allInboxesProvider.notifier);
+    final canManageAggregate =
+        isAllInboxesMessage && ownerEmail.isNotEmpty && email.id != 'error';
     final _EmailAction reply = (
       label: 'Reply',
       icon: Icons.reply_rounded,
@@ -577,9 +602,14 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
       icon: Icons.access_time_rounded,
       run: () => SnoozeSchedulerDialog.show(
         context,
-        emailIds: [email.id],
+        emailIds: [
+          AllInboxesNotifier.selectionKey(
+            email,
+            canManageAggregate ? 'All Inboxes' : folder,
+          ),
+        ],
         emailSubject: email.subject,
-        folder: folder,
+        folder: canManageAggregate ? 'All Inboxes' : folder,
         onSnoozed: _closeDetail,
       ),
     );
@@ -677,6 +707,48 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
       final actions = <_EmailAction>[
         reply,
         forward,
+        if (canManageAggregate) ...[
+          (
+            label: 'Archive',
+            icon: Icons.archive_outlined,
+            run: () => _moveMessage(
+              () async {
+                await all.archive(email, folder);
+                return true;
+              },
+              success: 'Message archived.',
+              failure: 'Could not archive the message.',
+            ),
+          ),
+          (
+            label: email.isStarred ? 'Remove star' : 'Add star',
+            icon: Icons.star_border_rounded,
+            run: () async {
+              try {
+                await all.toggleStar(email, folder);
+              } catch (_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Could not update the star.')),
+                  );
+                }
+              }
+            },
+          ),
+          (
+            label: 'Delete message',
+            icon: Icons.delete_outline_rounded,
+            run: () => _moveMessage(
+              () async {
+                await all.trash(email, folder);
+                return true;
+              },
+              success: 'Moved to trash.',
+              failure: 'Could not delete the message.',
+            ),
+          ),
+          labels,
+        ],
         if (showSubscription)
           (
             label: _showSuggestedReplies
@@ -1185,6 +1257,7 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
         att,
         emailId: email.id,
         folder: attachmentFolder,
+        ownerEmail: email.ownerEmail,
       );
 
       if (!context.mounted) return;
@@ -1301,6 +1374,7 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                     child: SmartImageWidget(
                       attachment: att,
                       emailId: email.id,
+                      ownerEmail: email.ownerEmail,
                       folder: attachmentFolder,
                       height: 320,
                       width: double.infinity,
@@ -1422,6 +1496,7 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                                 ? SmartImageWidget(
                                     attachment: att,
                                     emailId: email.id,
+                                    ownerEmail: email.ownerEmail,
                                     folder: attachmentFolder,
                                     height: double.infinity,
                                     width: double.infinity,
@@ -2023,6 +2098,7 @@ class SmartImageWidget extends StatefulWidget {
   final AttachmentModel attachment;
   final String? emailId;
   final String? folder;
+  final String? ownerEmail;
   final double? height;
   final double? width;
   final BoxFit fit;
@@ -2032,6 +2108,7 @@ class SmartImageWidget extends StatefulWidget {
     required this.attachment,
     this.emailId,
     this.folder,
+    this.ownerEmail,
     this.height,
     this.width,
     this.fit = BoxFit.cover,
@@ -2065,6 +2142,7 @@ class _SmartImageWidgetState extends State<SmartImageWidget> {
       widget.attachment,
       emailId: widget.emailId,
       folder: widget.folder,
+      ownerEmail: widget.ownerEmail,
     );
     if (mounted) {
       setState(() {
@@ -2128,14 +2206,34 @@ class _SmartImageWidgetState extends State<SmartImageWidget> {
 }
 
 class AttachmentDownloader {
-  static final Map<String, Uint8List> _memoryCache = {};
+  static final Map<
+    (String?, int?, String?, String?, String, String?),
+    Uint8List
+  >
+  _memoryCache = {};
 
   static Future<Uint8List?> getAttachmentBytes(
     AttachmentModel att, {
     String? emailId,
     String? folder,
+    String? ownerEmail,
   }) async {
-    final cacheKey = '${att.fileName}_${att.filePath}_$emailId';
+    final manager = AccountSessionManager.instance;
+    final session = manager.requestSession;
+    if (ownerEmail != null && ownerEmail != session?.email) {
+      return manager.runForAccount(
+        ownerEmail,
+        () => getAttachmentBytes(att, emailId: emailId, folder: folder),
+      );
+    }
+    final cacheKey = (
+      session?.email,
+      session?.credentialVersion,
+      emailId,
+      folder,
+      att.fileName,
+      att.filePath,
+    );
     if (_memoryCache.containsKey(cacheKey)) {
       return _memoryCache[cacheKey];
     }
@@ -2170,12 +2268,6 @@ class AttachmentDownloader {
 
     // 3. Network API URLs using GET /api/mail/{uid}/attachments/{fileName}?folder={folder}
     if (bytes == null) {
-      final token = await TokenService.getAccessToken();
-      final headers = <String, String>{};
-      if (token != null && token.isNotEmpty) {
-        headers['Authorization'] = 'Bearer $token';
-      }
-
       final cleanName = att.fileName.split('/').last.split('\\').last;
       final cleanUid = emailId != null ? MailRepository.cleanUid(emailId) : '';
 
@@ -2208,7 +2300,7 @@ class AttachmentDownloader {
           final res = await DioClient.instance.get<List<int>>(
             url,
             options: Options(
-              headers: headers,
+              extra: {'_session': session},
               responseType: ResponseType.bytes,
               receiveTimeout: const Duration(seconds: 60),
             ),
@@ -2223,7 +2315,8 @@ class AttachmentDownloader {
     }
 
     // Never fabricate bytes: a failed fetch must surface as a failed download.
-    if (bytes != null && bytes.isNotEmpty) {
+    if (session != null && !manager.owns(session)) return null;
+    if (session != null && bytes != null && bytes.isNotEmpty) {
       _memoryCache[cacheKey] = bytes;
     }
     return bytes;
@@ -2295,12 +2388,14 @@ class AttachmentDownloader {
     AttachmentModel att, {
     String? emailId,
     String? folder,
+    String? ownerEmail,
   }) async {
     try {
       final bytes = await getAttachmentBytes(
         att,
         emailId: emailId,
         folder: folder,
+        ownerEmail: ownerEmail,
       );
       if (bytes == null || bytes.isEmpty) {
         debugPrint(
@@ -2721,14 +2816,31 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
     if (_isUnderline) htmlBody = '<u>$htmlBody</u>';
 
     try {
-      await ref
-          .read(emailProvider.notifier)
-          .composeEmail(
-            to: to,
-            subject: _normalizedSubject(),
-            body: htmlBody,
-            isHtml: true,
-          );
+      final message = widget.email;
+      final owner = message.ownerEmail;
+      if (owner != null &&
+          owner != AccountSessionManager.instance.activeAccountEmail) {
+        await ref
+            .read(allInboxesProvider.notifier)
+            .withOwner(
+              message,
+              () => MailRepository.sendEmail(
+                to: to,
+                subject: _normalizedSubject(),
+                content: htmlBody,
+                isHtml: true,
+              ),
+            );
+      } else {
+        await ref
+            .read(emailProvider.notifier)
+            .composeEmail(
+              to: to,
+              subject: _normalizedSubject(),
+              body: htmlBody,
+              isHtml: true,
+            );
+      }
       if (!mounted) return;
       widget.onClose();
       messenger?.showSnackBar(

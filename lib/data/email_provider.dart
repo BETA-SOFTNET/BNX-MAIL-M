@@ -8,7 +8,7 @@ import '../models/attachment_model.dart';
 import 'repositories/mail_repository.dart';
 import 'repositories/label_repository.dart';
 import '../models/label_model.dart';
-import '../core/network/account_switch_coordinator.dart';
+import '../core/network/session_coordinator.dart';
 import '../core/network/local_cache_service.dart';
 import '../core/network/token_service.dart';
 import '../core/notifications/notification_service.dart';
@@ -46,13 +46,35 @@ class EmailState {
 // ── Notifier ──────────────────────────────────────────────────────────────────
 
 class EmailNotifier extends StateNotifier<EmailState> {
-  final Map<String, EmailState> _accountCaches = {};
-  String _currentAccountId = 'default';
+  final Map<String, EmailState> _accountCaches;
+  String _currentAccountId;
+  final AccountSession? _owner;
   int _accountRevision = 0;
 
-  EmailNotifier() : super(const EmailState()) {
-    _startPolling();
+  EmailNotifier({AccountSession? owner, Map<String, EmailState>? cache})
+    : _accountCaches = cache ?? {},
+      _owner = owner,
+      _currentAccountId = owner?.email ?? 'default',
+      super(cache?[owner?.email] ?? EmailState(isLoading: owner != null));
+
+  bool get _ownsSession =>
+      mounted &&
+      (_owner == null || AccountSessionManager.instance.owns(_owner));
+
+  void _requireOwner() {
+    if (!_ownsSession) {
+      throw const ApiException(
+        statusCode: 499,
+        message: 'Mailbox session ended',
+        isStale: true,
+        suppressToast: true,
+      );
+    }
   }
+
+  Future<T> _runForOwner<T>(Future<T> Function() operation) => _owner == null
+      ? operation()
+      : AccountSessionManager.instance.runBound(_owner, operation);
 
   Timer? _pollingTimer;
   bool _isDispatchingScheduled = false;
@@ -61,7 +83,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
   final Map<String, DateTime> _unsnoozeGraceKeys = {};
   final Map<String, ({bool isRead, DateTime expiresAt})> _readGraceKeys = {};
   final Map<String, ({bool isStarred, DateTime expiresAt})> _starGraceKeys = {};
-  static final Set<String> _knownStaleUids = {};
+  final Set<String> _knownStaleUids = {};
   Future<void>? _inFlightInitialLoad;
   CancelToken? _folderCancelToken;
 
@@ -102,165 +124,12 @@ class EmailNotifier extends StateNotifier<EmailState> {
     _currentAccountId = 'default';
     state = const EmailState();
     _accountCaches.clear();
-    MailRepository.serverFolderCounts.clear();
     unawaited(LocalCacheService.instance.clear());
   }
 
-  /// Immediately cancels Account A's in-flight requests and clears in-memory
-  /// email state so the UI stays in a clean skeleton shimmer with zero flash of
-  /// stale emails during an account switch.
-  void beginAccountSwitch(String accountId, {CancelToken? cancelToken}) {
-    final cleanId = accountId.trim().toLowerCase();
-    _accountRevision++;
-    _pollingTimer?.cancel();
-    MailRepository.serverFolderCounts.clear();
-    _folderCancelToken?.cancel('Account switched');
-    _folderCancelToken = cancelToken ?? CancelToken();
-    _inFlightInitialLoad = null;
-    _isSyncing = false;
-    _pendingFolderMutation = false;
-    _readGraceKeys.clear();
-    _starGraceKeys.clear();
-    _knownStaleUids.clear();
-    // Never overwrite a valid cached account snapshot with an empty loading
-    // state during rapid back-and-forth switching (e.g. A -> B -> C).
-    if (_currentAccountId.isNotEmpty &&
-        _currentAccountId != 'default' &&
-        !state.isLoading &&
-        state.emails.isNotEmpty) {
-      _accountCaches[_currentAccountId] = state;
-    }
-    _currentAccountId = cleanId;
-    state = const EmailState(isLoading: true);
-  }
-
-  /// Step 5A of atomic account switching: fetches only Primary Inbox
-  /// (`limit=30`) first to unlock the skeleton quickly, then kicks off
-  /// secondary folder hydration and polling in the background.
-  Future<void> loadPrimaryInboxForSwitch(
-    String accountId, {
-    int? switchEpoch,
-    CancelToken? cancelToken,
-    String? tempToken,
-  }) async {
-    final cleanId = accountId.trim().toLowerCase();
-    if (_currentAccountId != cleanId) {
-      beginAccountSwitch(cleanId, cancelToken: cancelToken);
-    } else if (cancelToken != null) {
-      _folderCancelToken = cancelToken;
-    }
-    final revision = _accountRevision;
-    final token = cancelToken ?? (_folderCancelToken ??= CancelToken());
-
-    bool isCurrent() {
-      if (!mounted || revision != _accountRevision || _currentAccountId != cleanId) {
-        return false;
-      }
-      if (switchEpoch != null &&
-          !AccountSwitchCoordinator.instance.isCurrent(switchEpoch, cleanId)) {
-        return false;
-      }
-      return true;
-    }
-
-    try {
-      final fastInboxList = await MailRepository.fetchFolder(
-        'Inbox',
-        limit: 30,
-        expandPagination: false,
-        cancelToken: token,
-        expectedAccountEmail: cleanId,
-        switchEpoch: switchEpoch,
-        tempToken: tempToken,
-      ).timeout(const Duration(seconds: 12));
-      if (!isCurrent()) return;
-
-      await _mergeInbox(fastInboxList, revision: revision);
-      if (!isCurrent()) return;
-
-      state = state.copyWith(isLoading: false, error: null);
-      _startPolling();
-
-      // Step 5B background wave hydration (small batches of 2), passing the
-      // switch epoch's CancelToken and pinned token so superseding switches
-      // immediately abort pending background waves from earlier accounts.
-      const remainingFolders = [
-        'Unread',
-        'Important',
-        'Sent',
-        'Draft',
-        'Starred',
-        'Archive',
-        'Spam',
-        'Trash',
-        'Snoozed',
-        'Scheduled',
-      ];
-      unawaited(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-        if (!isCurrent()) return;
-        for (int i = 0; i < remainingFolders.length; i += 2) {
-          if (!isCurrent()) return;
-          final end = (i + 2 <= remainingFolders.length)
-              ? i + 2
-              : remainingFolders.length;
-          await Future.wait(
-            remainingFolders.sublist(i, end).map((folderName) async {
-              if (!isCurrent()) return;
-              try {
-                final list = await MailRepository.fetchFolder(
-                  folderName,
-                  limit: 50,
-                  expandPagination: false,
-                  cancelToken: token,
-                  expectedAccountEmail: cleanId,
-                  switchEpoch: switchEpoch,
-                  tempToken: tempToken,
-                );
-                if (!isCurrent()) return;
-                if (list.isNotEmpty) {
-                  _mergeFolderResults(folderName, list);
-                }
-              } catch (_) {}
-            }),
-          );
-          if (!isCurrent()) return;
-          await Future<void>.delayed(const Duration(milliseconds: 120));
-        }
-      }());
-    } catch (e) {
-      if (!isCurrent()) return;
-      if (e is ApiException && (e.isStale || e.suppressToast)) {
-        state = state.copyWith(isLoading: false);
-        return;
-      }
-      state = state.copyWith(isLoading: false, error: _friendlyError(e));
-    }
-  }
-
-  Future<void> switchAccountContext(String accountId) async {
-    final cleanId = accountId.trim().toLowerCase();
-    _accountRevision++;
-    MailRepository.serverFolderCounts.clear();
-    _folderCancelToken?.cancel('Account switched');
-    _folderCancelToken = null;
-    _inFlightInitialLoad = null;
-    _isSyncing = false;
-    _pendingFolderMutation = false;
-    _readGraceKeys.clear();
-    _starGraceKeys.clear();
-    _knownStaleUids.clear();
-    if (_currentAccountId.isNotEmpty && _currentAccountId != 'default') {
-      _accountCaches[_currentAccountId] = state;
-    }
-    _currentAccountId = cleanId;
-    if (_accountCaches.containsKey(cleanId)) {
-      state = _accountCaches[cleanId]!;
-      initialLoad(background: true);
-    } else {
-      state = const EmailState(isLoading: true);
-      initialLoad();
-    }
+  void removeAccountCache(String email) {
+    _accountCaches.remove(email);
+    unawaited(LocalCacheService.instance.clearAccount(email));
   }
 
   // ── Initial load (called right after successful login) ──────────────────
@@ -282,9 +151,11 @@ class EmailNotifier extends StateNotifier<EmailState> {
     // Cold-start guard: never hit protected mail endpoints until the user
     // session (access token + email) has resolved.
     if (!await TokenService.hasActiveSession()) return;
-    if (!mounted || revision != _accountRevision) return;
-    final accountEmail = (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
-    if (!mounted || revision != _accountRevision) return;
+    if (!_ownsSession || revision != _accountRevision) return;
+    final accountEmail = (await TokenService.getUserEmail() ?? '')
+        .trim()
+        .toLowerCase();
+    if (!_ownsSession || revision != _accountRevision) return;
     if (_currentAccountId == 'default' && accountEmail.isNotEmpty) {
       _currentAccountId = accountEmail;
     }
@@ -297,24 +168,24 @@ class EmailNotifier extends StateNotifier<EmailState> {
         accountEmail,
         'Inbox',
       );
-      if (!mounted || revision != _accountRevision) return;
+      if (!_ownsSession || revision != _accountRevision) return;
       if (cachedRaw != null && cachedRaw.isNotEmpty) {
         final cachedList = await MailRepository.parseEmailsFromRawAsync(
           cachedRaw,
           'Inbox',
           accountEmail: accountEmail,
         );
-        if (!mounted || revision != _accountRevision) return;
+        if (!_ownsSession || revision != _accountRevision) return;
         if (cachedList.isNotEmpty) {
           await _mergeInbox(cachedList, revision: revision);
-          if (!mounted || revision != _accountRevision) return;
+          if (!_ownsSession || revision != _accountRevision) return;
           cacheHydrated = true;
         }
       }
     }
 
     // Do not show a blocking spinner when cached emails are already on screen.
-    if (!background && !cacheHydrated) {
+    if (!background && !cacheHydrated && state.emails.isEmpty) {
       state = state.copyWith(isLoading: true, error: null);
     }
     try {
@@ -323,11 +194,11 @@ class EmailNotifier extends StateNotifier<EmailState> {
         'Inbox',
         limit: 30,
         expandPagination: false,
-      ).catchError((_) => <EmailModel>[]);
-      if (!mounted || revision != _accountRevision) return;
+      );
+      if (!_ownsSession || revision != _accountRevision) return;
 
       await _mergeInbox(fastInboxList, revision: revision);
-      if (!mounted || revision != _accountRevision) return;
+      if (!_ownsSession || revision != _accountRevision) return;
 
       print(
         '[FAST LOAD] Primary Inbox rendered (${fastInboxList.length} emails). Hydrating full Inbox & secondary folders in background...',
@@ -350,17 +221,17 @@ class EmailNotifier extends StateNotifier<EmailState> {
       ];
 
       Future<void> hydrateWave(List<String> folders) async {
-        if (!mounted || revision != _accountRevision) return;
+        if (!_ownsSession || revision != _accountRevision) return;
         await Future.wait(
           folders.map((folderName) async {
-            if (!mounted || revision != _accountRevision) return;
+            if (!_ownsSession || revision != _accountRevision) return;
             try {
               final list = await MailRepository.fetchFolder(
                 folderName,
                 limit: 50,
                 expandPagination: false,
               );
-              if (!mounted || revision != _accountRevision) return;
+              if (!_ownsSession || revision != _accountRevision) return;
               if (list.isNotEmpty) {
                 _mergeFolderResults(folderName, list);
               }
@@ -370,26 +241,26 @@ class EmailNotifier extends StateNotifier<EmailState> {
       }
 
       unawaited(() async {
-        // Give Casbox & Profile a short head start before hydrating secondary
-        // mail folders in small batches of 2 so mobile bandwidth isn't choked.
-        await Future<void>.delayed(const Duration(milliseconds: 600));
-        if (!mounted || revision != _accountRevision) return;
+        if (!_ownsSession || revision != _accountRevision) return;
         for (int i = 0; i < remainingFolders.length; i += 2) {
-          if (!mounted || revision != _accountRevision) return;
+          if (!_ownsSession || revision != _accountRevision) return;
           final end = (i + 2 <= remainingFolders.length)
               ? i + 2
               : remainingFolders.length;
           await hydrateWave(remainingFolders.sublist(i, end));
-          if (!mounted || revision != _accountRevision) return;
-          await Future<void>.delayed(const Duration(milliseconds: 120));
+          if (!_ownsSession || revision != _accountRevision) return;
         }
         print('[FAST LOAD] All secondary folders hydrated successfully.');
       }());
 
       _startPolling();
     } catch (e) {
-      print('[INITIAL LOAD ERROR] $e');
-      state = state.copyWith(isLoading: false);
+      if (!_ownsSession || revision != _accountRevision) return;
+      final cancelled = e is ApiException && (e.isStale || e.suppressToast);
+      state = state.copyWith(
+        isLoading: false,
+        error: cancelled ? null : _friendlyError(e),
+      );
     }
   }
 
@@ -568,7 +439,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
         limit: 50,
         expandPagination: false,
       );
-      if (!mounted || revision != _accountRevision) return;
+      if (!_ownsSession || revision != _accountRevision) return;
       if (fetched.isEmpty) {
         return;
       }
@@ -584,8 +455,6 @@ class EmailNotifier extends StateNotifier<EmailState> {
       for (final e in state.emails) {
         merged[e.canonicalKey] = e;
       }
-
-      final now = DateTime.now();
 
       for (final e in fetched) {
         final key = e.canonicalKey;
@@ -650,18 +519,10 @@ class EmailNotifier extends StateNotifier<EmailState> {
               isNowSnoozed != existing.isSnoozed) {
             hasChanges = true;
             if (dateChanged) {
-              print(
-                '[SYNC DIAGNOSTIC] Email timestamp updated for ID ${e.id}: '
-                'OldDate=${existing.date.toIso8601String()}, '
-                'NewDate=${e.date.toIso8601String()}, '
-                'Fallback=${e.isDateFallback}, CurrentLocalTime=${now.toIso8601String()}',
-              );
+              if (kDebugMode) debugPrint('[SYNC_DIAGNOSTIC]');
             }
             if (folderChanged || uidChanged) {
-              print(
-                '[AUTO-SYNC] Reconciled folder/UID for ID ${existing.id} -> ${e.id}: '
-                'wasOutsideInbox=$wasOutsideInbox, uidChanged=$uidChanged',
-              );
+              if (kDebugMode) debugPrint('[AUTO-SYNC]');
             }
             merged[key] = existing.copyWith(
               id: uidChanged ? e.id : existing.id,
@@ -683,11 +544,6 @@ class EmailNotifier extends StateNotifier<EmailState> {
         } else {
           // New incoming email!
           hasChanges = true;
-          print(
-            '[SYNC DIAGNOSTIC] New Email Synced! ID: ${e.id}, Subject: "${e.subject}", '
-            'Sender: "${e.senderEmail}", ServerDate: ${e.date.toIso8601String()}, '
-            'IsDateFallback: ${e.isDateFallback}, LocalDeviceTime: ${now.toIso8601String()}',
-          );
           merged[key] = e;
 
           // Trigger System Notification pop-up for newly synced emails
@@ -695,6 +551,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
             NotificationService.instance.showNotification(
               NotificationEvent(
                 type: 'new_email',
+                accountEmail: _owner?.email,
                 emailId: e.id,
                 senderName: e.senderName.isNotEmpty
                     ? e.senderName
@@ -724,7 +581,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
         );
       }
     } catch (e) {
-      print('[AUTO-SYNC ERROR] Silent background sync failure: $e');
+      if (kDebugMode) debugPrint('[AUTO-SYNC_ERROR]');
     } finally {
       _isSyncing = false;
     }
@@ -814,14 +671,19 @@ class EmailNotifier extends StateNotifier<EmailState> {
       _folderCancelToken = CancelToken();
       state = state.copyWith(isLoading: true, error: null);
     }
+    final requestToken = background ? null : _folderCancelToken;
     try {
       final fetched = await MailRepository.fetchFolder(
         folder,
         limit: 100,
         expandPagination: false,
-        cancelToken: background ? null : _folderCancelToken,
+        cancelToken: requestToken,
       );
-      if (!mounted || revision != _accountRevision) return;
+      if (!_ownsSession ||
+          revision != _accountRevision ||
+          (requestToken?.isCancelled ?? false)) {
+        return;
+      }
       final merged = <String, EmailModel>{};
       for (final e in state.emails) {
         merged[e.canonicalKey] = e;
@@ -859,19 +721,11 @@ class EmailNotifier extends StateNotifier<EmailState> {
       final Set<String> seenBatchKeys = {};
       for (final e in fetched) {
         if (_knownStaleUids.contains(MailRepository.cleanUid(e.id))) {
-          if (kDebugMode && folder == 'Important') {
-            print(
-              '[IMPORTANT MERGE EXCLUDED] reason=staleUid id=${e.id} subject="${e.subject}"',
-            );
-          }
+          if (kDebugMode && folder == 'Important') {}
           continue;
         }
         final key = e.canonicalKey;
-        if (!seenBatchKeys.add(key) && kDebugMode && folder == 'Important') {
-          print(
-            '[IMPORTANT MERGE EXCLUDED] reason=duplicateCanonicalKey key="$key" id=${e.id} subject="${e.subject}"',
-          );
-        }
+        if (!seenBatchKeys.add(key) && kDebugMode && folder == 'Important') {}
         if (merged.containsKey(key)) {
           final existing = merged[key]!;
           final DateTime effectiveDate =
@@ -931,6 +785,16 @@ class EmailNotifier extends StateNotifier<EmailState> {
         loadedFolders: updated,
       );
     } catch (e) {
+      if (!_ownsSession ||
+          revision != _accountRevision ||
+          (requestToken != null &&
+              !identical(_folderCancelToken, requestToken))) {
+        return;
+      }
+      if (e is ApiException && e.isCancelled) {
+        state = state.copyWith(isLoading: false);
+        return;
+      }
       state = state.copyWith(isLoading: false, error: _friendlyError(e));
     }
   }
@@ -945,14 +809,18 @@ class EmailNotifier extends StateNotifier<EmailState> {
     final revision = _accountRevision;
     try {
       _folderCancelToken?.cancel('Refreshing folder $folder');
-      _folderCancelToken = CancelToken();
+      final requestToken = _folderCancelToken = CancelToken();
       final fetched = await MailRepository.fetchFolder(
         folder,
         limit: 100,
         expandPagination: false,
-        cancelToken: _folderCancelToken,
+        cancelToken: requestToken,
       );
-      if (!mounted || revision != _accountRevision) return;
+      if (!_ownsSession ||
+          revision != _accountRevision ||
+          requestToken.isCancelled) {
+        return;
+      }
       final merged = <String, EmailModel>{};
 
       // Keep all existing emails in state to preserve multi-folder tags
@@ -993,19 +861,11 @@ class EmailNotifier extends StateNotifier<EmailState> {
       final Set<String> seenBatchKeys = {};
       for (final e in fetched) {
         if (_knownStaleUids.contains(MailRepository.cleanUid(e.id))) {
-          if (kDebugMode && folder == 'Important') {
-            print(
-              '[IMPORTANT MERGE EXCLUDED] reason=staleUid id=${e.id} subject="${e.subject}"',
-            );
-          }
+          if (kDebugMode && folder == 'Important') {}
           continue;
         }
         final key = e.canonicalKey;
-        if (!seenBatchKeys.add(key) && kDebugMode && folder == 'Important') {
-          print(
-            '[IMPORTANT MERGE EXCLUDED] reason=duplicateCanonicalKey key="$key" id=${e.id} subject="${e.subject}"',
-          );
-        }
+        if (!seenBatchKeys.add(key) && kDebugMode && folder == 'Important') {}
         if (merged.containsKey(key)) {
           final existing = merged[key]!;
           final DateTime effectiveDate =
@@ -1073,8 +933,9 @@ class EmailNotifier extends StateNotifier<EmailState> {
           ..sort((a, b) => b.date.compareTo(a.date)),
         loadedFolders: updated,
       );
-    } catch (_) {
-      if (throwOnError) rethrow;
+    } catch (error) {
+      if (error is ApiException && error.isCancelled) return;
+      if (throwOnError && _ownsSession) rethrow;
       // Silent on background refresh
     }
   }
@@ -1465,12 +1326,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
         });
   }
 
-  void toggleRead(
-    String emailId,
-    String folder, {
-    bool? forceValue,
-    String? tempToken,
-  }) {
+  void toggleRead(String emailId, String folder, {bool? forceValue}) {
     final cleanTargetId = MailRepository.cleanUid(emailId);
     EmailModel? target;
     try {
@@ -1529,12 +1385,10 @@ class EmailNotifier extends StateNotifier<EmailState> {
     );
     final callRevision = _accountRevision;
     (newVal
-            ? MailRepository.markRead(emailId, folder, tempToken: tempToken)
-            : MailRepository.markUnread(emailId, folder, tempToken: tempToken))
+            ? MailRepository.markRead(emailId, folder)
+            : MailRepository.markUnread(emailId, folder))
         .then((_) {
-          if (mounted &&
-              callRevision == _accountRevision &&
-              tempToken == null) {
+          if (_ownsSession && callRevision == _accountRevision) {
             unawaited(forceRefreshFolder('Unread'));
           }
         })
@@ -1651,9 +1505,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       await MailRepository.trashEmail(cleanId, effectiveFolder);
       return true;
     } catch (err) {
-      print(
-        '[DELETE EMAIL ERROR] trashEmail failed for $cleanId ($effectiveFolder): $err',
-      );
+      if (kDebugMode) debugPrint('[DELETE_EMAIL_ERROR]');
       // Roll back optimistic move and expose error; do not rethrow to avoid
       // unhandled exceptions from UI gesture callbacks.
       state = state.copyWith(emails: previous, error: err.toString());
@@ -1672,9 +1524,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       await MailRepository.permanentlyDeleteEmail(cleanId, folder: folder);
       return true;
     } catch (err) {
-      print(
-        '[PERMANENT DELETE ERROR] permanentlyDeleteEmail failed for $cleanId ($folder): $err',
-      );
+      if (kDebugMode) debugPrint('[PERMANENT_DELETE_ERROR]');
       // Roll back optimistic removal and expose error without crashing UI.
       state = state.copyWith(emails: previous, error: err.toString());
       return false;
@@ -1757,14 +1607,10 @@ class EmailNotifier extends StateNotifier<EmailState> {
           );
         }
       } else {
-        print(
-          '[FETCH EMAIL DETAILS ERROR] fetchFullEmailDetails failed for $cleanId: $e',
-        );
+        if (kDebugMode) debugPrint('[FETCH_EMAIL_DETAILS_ERROR]');
       }
     } catch (e) {
-      print(
-        '[FETCH EMAIL DETAILS WARNING] fetchFullEmailDetails failed for $cleanId: $e',
-      );
+      if (kDebugMode) debugPrint('[FETCH_EMAIL_DETAILS_WARNING]');
     }
   }
 
@@ -1783,7 +1629,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       await MailRepository.restoreFromTrash(cleanId);
       return true;
     } catch (err) {
-      print('[RESTORE EMAIL ERROR] restoreFromTrash failed for $cleanId: $err');
+      if (kDebugMode) debugPrint('[RESTORE_EMAIL_ERROR]');
       if (previous != null) _updateLocal(emailId, (_) => previous);
       return false;
     }
@@ -1815,7 +1661,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       await _reconcileFoldersAfterMove({folder, 'Archive', 'Inbox'});
       return true;
     } catch (err) {
-      print('[ARCHIVE WARNING] Backend archive failed for $emailId: $err');
+      if (kDebugMode) debugPrint('[ARCHIVE_WARNING]');
       if (previous != null) {
         _updateLocal(emailId, (_) => previous!);
       }
@@ -1856,7 +1702,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       await _reconcileFoldersAfterMove({'Archive', 'Inbox'});
       return true;
     } catch (err) {
-      print('[UNARCHIVE WARNING] Backend unarchive failed for $emailId: $err');
+      if (kDebugMode) debugPrint('[UNARCHIVE_WARNING]');
       if (previous != null) {
         _updateLocal(emailId, (_) => previous!);
       }
@@ -1972,7 +1818,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       await _reconcileFoldersAfterMove(foldersToRefresh);
       return true;
     } catch (err) {
-      print('[PROVIDER SNOOZE ERROR] Failed to snooze id=$emailId: $err — rolling back');
+      if (kDebugMode) debugPrint('[PROVIDER_SNOOZE_ERROR]');
       _snoozeGraceKeys.remove(cleanId);
       if (prev.id.isNotEmpty) {
         _snoozeGraceKeys.remove(prev.canonicalKey);
@@ -2043,7 +1889,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       await _reconcileFoldersAfterMove({'Snoozed', 'Inbox'});
       return true;
     } catch (err) {
-      print('[PROVIDER UNSNOOZE ERROR] Failed to unsnooze id=$emailId: $err — rolling back');
+      if (kDebugMode) debugPrint('[PROVIDER_UNSNOOZE_ERROR]');
       _unsnoozeGraceKeys.remove(cleanId);
       if (prev.id.isNotEmpty) {
         _unsnoozeGraceKeys.remove(prev.canonicalKey);
@@ -2093,7 +1939,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
     bool isHtml = false,
     DateTime? scheduledAt,
     List<AttachmentModel> attachments = const [],
-  }) async {
+  }) => _runForOwner(() async {
+    _requireOwner();
     if (isDraft) {
       final plainBody = body
           .replaceAll(RegExp(r'<[^>]*>|&nbsp;'), '')
@@ -2120,6 +1967,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
         attachments: attachments,
       );
 
+      _requireOwner();
       if (savedDraft != null) {
         final updatedEmails = state.emails
             .where(
@@ -2142,6 +1990,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     // 1. Generate local optimistic copy and add to state immediately
     final userName = await TokenService.getUserName() ?? 'Me';
     final userEmail = await TokenService.getUserEmail() ?? '';
+    _requireOwner();
     final tempId = 'local_${DateTime.now().millisecondsSinceEpoch}';
     final newEmail = EmailModel(
       id: tempId,
@@ -2183,6 +2032,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
           bcc: bcc,
           attachments: attachments,
         );
+        _requireOwner();
         // Promote optimistic local item to server ID/timestamp immediately so
         // it never disappears while waiting for forceRefreshFolder('Scheduled').
         if (scheduled.id != null && scheduled.id!.isNotEmpty) {
@@ -2214,6 +2064,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
         );
       }
     } catch (e) {
+      if (!_ownsSession) rethrow;
       // Roll back optimistic item on failure so state stays truthful.
       state = state.copyWith(
         emails: state.emails.where((e) => e.id != tempId).toList(),
@@ -2221,6 +2072,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       rethrow;
     }
 
+    _requireOwner();
     // 3. Refresh affected folders so local state matches server state.
     if (isScheduled) {
       await forceRefreshFolder('Scheduled');
@@ -2230,7 +2082,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       await forceRefreshFolder('Draft');
     }
     return null;
-  }
+  });
 
   // ── Scheduled Email Actions ───────────────────────────────────────────────
 
@@ -2268,7 +2120,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
         attachments: existing.attachments,
       );
     } catch (err) {
-      print('[ERROR] rescheduleScheduledEmail API call failed: $err');
+      if (kDebugMode) debugPrint('[ERROR]');
     }
 
     await forceRefreshFolder('Scheduled');
@@ -2301,7 +2153,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
         await MailRepository.permanentDelete(cleanId);
       } catch (_) {}
     } catch (err) {
-      print('[ERROR] sendScheduledEmailNow API call failed: $err');
+      if (kDebugMode) debugPrint('[ERROR]');
     }
 
     await forceRefreshFolder('Scheduled');
@@ -2320,7 +2172,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     try {
       await MailRepository.cancelScheduledEmail(cleanId);
     } catch (err) {
-      print('[ERROR] cancelScheduledEmail API call failed: $err');
+      if (kDebugMode) debugPrint('[ERROR]');
       // Fallback to trash so a scheduled item is never orphaned.
       try {
         await MailRepository.trashEmail(cleanId, 'Scheduled');
@@ -2344,7 +2196,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       await forceRefreshFolder('Trash');
       return true;
     } catch (e) {
-      print('[ERROR] emptyTrash failed: $e');
+      if (kDebugMode) debugPrint('[ERROR]');
       return false;
     }
   }
@@ -2472,26 +2324,16 @@ class EmailNotifier extends StateNotifier<EmailState> {
         for (final mail in dueMails) {
           _dispatchingIds.add(mail.id);
           try {
-            print(
-              '[SCHEDULED DISPATCH] Dispatching mail "${mail.subject}" to ${mail.recipient}...',
-            );
             await sendScheduledEmailNow(mail);
-            print(
-              '[SCHEDULED DISPATCH SUCCESS] Mail "${mail.subject}" sent to ${mail.recipient} successfully.',
-            );
           } catch (err) {
-            print(
-              '[SCHEDULED DISPATCH ERROR] Failed to send scheduled mail ${mail.id}: $err',
-            );
+            if (kDebugMode) debugPrint('[SCHEDULED_DISPATCH_ERROR]');
           } finally {
             _dispatchingIds.remove(mail.id);
           }
         }
       }
     } catch (e) {
-      print(
-        '[SCHEDULED DISPATCH ERROR] Error in checkAndDispatchScheduledMails: $e',
-      );
+      if (kDebugMode) debugPrint('[SCHEDULED_DISPATCH_ERROR]');
     } finally {
       _isDispatchingScheduled = false;
     }
@@ -2500,14 +2342,27 @@ class EmailNotifier extends StateNotifier<EmailState> {
   @override
   void dispose() {
     _pollingTimer?.cancel();
+    _folderCancelToken?.cancel('Mailbox scope disposed');
+    final owner = _owner;
+    if (owner != null &&
+        state.emails.isNotEmpty &&
+        owner.credentialVersion ==
+            TokenService.vault.credentialVersion(owner.email)) {
+      _accountCaches[owner.email] = state.copyWith(isLoading: false);
+    }
     super.dispose();
   }
 }
 
 // ── Provider ──────────────────────────────────────────────────────────────────
 
+final _emailAccountCacheProvider = Provider((ref) => <String, EmailState>{});
+
 final emailProvider = StateNotifierProvider<EmailNotifier, EmailState>((ref) {
-  return EmailNotifier();
+  return EmailNotifier(
+    owner: ref.watch(accountSessionProvider),
+    cache: ref.read(_emailAccountCacheProvider),
+  );
 });
 
 // ── Convenience providers consumed by the UI ──────────────────────────────────

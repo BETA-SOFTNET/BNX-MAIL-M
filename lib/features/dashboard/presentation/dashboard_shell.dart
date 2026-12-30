@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bit_tool_module/bit_tool_module.dart';
 import '../../../core/network/token_service.dart';
+import '../../../core/network/session_coordinator.dart';
 import '../../../data/app_state_provider.dart';
 import '../../../data/account_provider.dart';
 import '../../../data/settings_provider.dart';
@@ -18,11 +19,7 @@ import '../../../core/widgets/compose_dialog.dart';
 import '../../../core/widgets/avatar_widget.dart';
 import '../../../core/widgets/bnx_animations.dart';
 import '../../../models/account_model.dart';
-import '../../../data/repositories/auth_repository.dart';
-import '../../../data/email_provider.dart';
 import '../../../data/colab_provider.dart';
-import '../../../data/all_inboxes_provider.dart';
-import '../../auth/presentation/notifiers/auth_notifier.dart';
 import '../../../core/widgets/notification_centre_panel.dart';
 import '../../../core/widgets/bnx_calculator.dart';
 import '../../../core/widgets/virtual_keyboard.dart';
@@ -37,6 +34,64 @@ final globalNotesListProvider = StateProvider<List<Map<String, String>>>(
 );
 final weatherDetectedProvider = StateProvider<bool>((ref) => false);
 
+final _mailboxScrollBuckets = Provider(
+  (ref) => <(String, int), PageStorageBucket>{},
+);
+
+class AccountScopedShell extends ConsumerStatefulWidget {
+  const AccountScopedShell({super.key, required this.child});
+  final Widget child;
+
+  @override
+  ConsumerState<AccountScopedShell> createState() => _AccountScopedShellState();
+}
+
+class _AccountScopedShellState extends ConsumerState<AccountScopedShell> {
+  int? _presentedEpoch;
+
+  @override
+  Widget build(BuildContext context) {
+    ref.watch(accountsProvider.notifier);
+    final session = ref.watch(accountSessionProvider);
+    final manager = AccountSessionManager.instance;
+    const loading = Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (session == null && manager.isSwitching) return loading;
+    final route = GoRouterState.of(context).uri.path;
+    final accountOwnedRoute =
+        route.startsWith('/email/') ||
+        route.startsWith('/draft/') ||
+        route == '/compose';
+    if (session != null &&
+        _presentedEpoch != null &&
+        _presentedEpoch != session.epoch &&
+        accountOwnedRoute) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            manager.owns(session) &&
+            GoRouterState.of(context).uri.path == route) {
+          context.go('/home');
+        }
+      });
+      return loading;
+    }
+    _presentedEpoch = session?.epoch;
+    final shell = DashboardShell(
+      key: ValueKey(session?.epoch),
+      child: widget.child,
+    );
+    if (session == null) return shell;
+    final bucket = ref.read(_mailboxScrollBuckets).putIfAbsent((
+      session.email,
+      session.credentialVersion,
+    ), PageStorageBucket.new);
+    return PageStorage(
+      key: ValueKey(session.epoch),
+      bucket: bucket,
+      child: shell,
+    );
+  }
+}
+
 class DashboardShell extends ConsumerWidget {
   final Widget child;
 
@@ -45,48 +100,17 @@ class DashboardShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final uiState = ref.watch(appUiProvider);
-    final activeAccount = ref.watch(activeAccountProvider);
     final settingsState = ref.watch(settingsProvider);
     final wallpaper = WallpaperImage.sanitizeSource(settingsState.wallpaper);
     final bool hasWallpaper = WallpaperImage.isValidSource(wallpaper);
     final isDark = uiState.isDarkMode;
     final isVirtualKeyboardOpen = ref.watch(isVirtualKeyboardOpenProvider);
 
-    // Ensure settings & wallpaper are always loaded for the active account
-    final activeEmailLower = activeAccount.email.trim().toLowerCase();
-    if (activeAccount.id != 'loading' &&
-        activeEmailLower.isNotEmpty &&
-        settingsState.accountEmail != activeEmailLower &&
-        !settingsState.isLoading) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref.read(settingsProvider.notifier).loadAllSettings();
-      });
-    }
-
-    // Keep Bit Tool token, account, and navigation callback synchronized with host app
-    if (ref.read(bitToolTokenProvider) == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref.read(bitToolTokenProvider.notifier).state = () =>
-            TokenService.getAccessToken();
-      });
-    }
-    final currentBitToolAccount = ref.watch(bitToolActiveAccountProvider);
-    if (currentBitToolAccount.id != activeAccount.id ||
-        currentBitToolAccount.email != activeAccount.email ||
-        currentBitToolAccount.name != activeAccount.name) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref
-            .read(bitToolActiveAccountProvider.notifier)
-            .state = BitToolHostAccount(
-          id: activeAccount.id,
-          email: activeAccount.email,
-          name: activeAccount.name,
-        );
-      });
-    }
     if (ref.read(bitToolNavigationCallbackProvider) == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
         ref.read(bitToolNavigationCallbackProvider.notifier).state = (target) {
+          if (!context.mounted) return;
           switch (target.toLowerCase()) {
             case 'mail':
             case 'bnx mail':
@@ -3563,7 +3587,10 @@ class DashboardShell extends ConsumerWidget {
                       isDark: isDark,
                       onTap: () {
                         Navigator.of(ctx).pop();
-                        context.push('/login');
+                        context.push(
+                          '/login',
+                          extra: const {'addAccount': true},
+                        );
                       },
                     ),
                     // Sign out of this account
@@ -3599,15 +3626,10 @@ class DashboardShell extends ConsumerWidget {
                       isDanger: true,
                       onTap: () async {
                         Navigator.of(ctx).pop();
-                        await AuthRepository.logout();
-                        ref.read(emailProvider.notifier).clear();
-                        ref.read(accountsProvider.notifier).clear();
-                        ref.read(allInboxesProvider.notifier).clear();
-                        ref.invalidate(settingsProvider);
-                        ref.read(authProvider.notifier).logout();
-                        if (context.mounted) {
-                          context.go('/login');
-                        }
+                        await ref
+                            .read(accountsProvider.notifier)
+                            .signOutAllAccounts(ref);
+                        if (context.mounted) {}
                       },
                     ),
                   ],

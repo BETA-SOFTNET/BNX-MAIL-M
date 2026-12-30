@@ -12,10 +12,6 @@ import '../../../core/theme/neumorphic.dart';
 import '../../../core/widgets/avatar_widget.dart';
 import '../../../data/app_state_provider.dart';
 import '../../../data/account_provider.dart';
-import '../../auth/presentation/notifiers/auth_notifier.dart';
-import '../../../data/email_provider.dart';
-import '../../../data/all_inboxes_provider.dart';
-import '../../../data/repositories/auth_repository.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -460,7 +456,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       title: 'Add another account',
                       isDark: isDark,
                       onTap: () {
-                        context.push('/login');
+                        context.push(
+                          '/login',
+                          extra: const {'addAccount': true},
+                        );
                       },
                     ),
 
@@ -491,17 +490,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       color: Colors.redAccent,
                       isDark: isDark,
                       onTap: () async {
-                        // Wipe all session tokens & saved account registries completely
-                        await AuthRepository.logout();
-
-                        // Clear local state providers AFTER await (not during build)
-                        ref.read(emailProvider.notifier).clear();
-                        ref.read(accountsProvider.notifier).clear();
-                        ref.read(allInboxesProvider.notifier).clear();
-                        ref.read(authProvider.notifier).logout();
-
+                        await ref
+                            .read(accountsProvider.notifier)
+                            .signOutAllAccounts(ref);
                         if (context.mounted) {
-                          context.go('/login');
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
                               content: Text(

@@ -1,3 +1,4 @@
+import '../core/network/session_coordinator.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'repositories/vault_repository.dart';
@@ -52,6 +53,9 @@ class VaultFilesNotifier extends StateNotifier<AsyncValue<List<VaultFile>>> {
 }
 
 final vaultFilesProvider =
-    StateNotifierProvider<VaultFilesNotifier, AsyncValue<List<VaultFile>>>((ref) {
-  return VaultFilesNotifier();
-});
+    StateNotifierProvider<VaultFilesNotifier, AsyncValue<List<VaultFile>>>((
+      ref,
+    ) {
+      ref.watch(accountSessionProvider);
+      return VaultFilesNotifier();
+    });

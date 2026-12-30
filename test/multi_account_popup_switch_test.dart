@@ -1,6 +1,7 @@
+import 'support/account_test_support.dart';
+import 'package:flutter_bnx_mail/core/network/session_coordinator.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bnx_mail/core/network/token_service.dart';
 import 'package:flutter_bnx_mail/data/account_provider.dart';
 import 'package:flutter_bnx_mail/features/dashboard/presentation/dashboard_shell.dart';
@@ -25,7 +26,6 @@ class _StubAccountsNotifier extends AccountsNotifier {
     switched = true;
     switchedTarget = id;
     final clean = id.trim().toLowerCase();
-    await TokenService.switchActiveAccountSession(clean);
     state = state
         .map((a) => a.copyWith(isActive: a.email.trim().toLowerCase() == clean))
         .toList();
@@ -35,76 +35,45 @@ class _StubAccountsNotifier extends AccountsNotifier {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  final Map<String, String> secureStore = <String, String>{};
-  const MethodChannel secureStorageChannel = MethodChannel(
-    'plugins.it_nomads.com/flutter_secure_storage',
+  setUp(() async {
+    installAccountStorage();
+    await TokenService.clearAll();
+  });
+  tearDown(AccountSessionManager.instance.reset);
+
+  test(
+    'TokenService registry preserves multiple accounts and switches sessions cleanly',
+    () async {
+      await seedAccount(
+        'chandran123@bnxmail.com',
+        'token-1',
+        refreshToken: 'refresh-1',
+      );
+      await activateAccount(
+        'itsokletssee123@bnxmail.com',
+        'token-2',
+        refreshToken: 'refresh-2',
+      );
+
+      expect(
+        await TokenService.hasSavedSession('chandran123@bnxmail.com'),
+        isTrue,
+      );
+      expect(
+        await TokenService.hasSavedSession('itsokletssee123@bnxmail.com'),
+        isTrue,
+      );
+      expect(await TokenService.getAccessToken(), 'token-2');
+      expect(await TokenService.getUserEmail(), 'itsokletssee123@bnxmail.com');
+
+      await AccountSessionManager.instance.switchAccount(
+        'chandran123@bnxmail.com',
+      );
+      expect(await TokenService.getAccessToken(), 'token-1');
+      expect(await TokenService.getRefreshToken(), 'refresh-1');
+      expect(await TokenService.getUserEmail(), 'chandran123@bnxmail.com');
+    },
   );
-
-  setUp(() {
-    secureStore.clear();
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(secureStorageChannel, (MethodCall call) async {
-      final args = Map<String, dynamic>.from(call.arguments as Map? ?? {});
-      final key = args['key']?.toString();
-      switch (call.method) {
-        case 'read':
-          return key != null ? secureStore[key] : null;
-        case 'write':
-          if (key != null && args['value'] != null) {
-            secureStore[key] = args['value'].toString();
-          }
-          return null;
-        case 'delete':
-          if (key != null) secureStore.remove(key);
-          return null;
-        case 'deleteAll':
-          secureStore.clear();
-          return null;
-        case 'readAll':
-          return Map<String, String>.from(secureStore);
-        default:
-          return null;
-      }
-    });
-  });
-
-  tearDown(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(secureStorageChannel, null);
-  });
-
-  test('TokenService registry preserves multiple accounts and switches sessions cleanly', () async {
-    await TokenService.saveTokens(
-      accessToken: 'token-1',
-      refreshToken: 'refresh-1',
-    );
-    await TokenService.saveUserInfo(
-      email: 'chandran123@bnxmail.com',
-      name: 'chandran123',
-    );
-
-    await TokenService.saveTokens(
-      accessToken: 'token-2',
-      refreshToken: 'refresh-2',
-    );
-    await TokenService.saveUserInfo(
-      email: 'itsokletssee123@bnxmail.com',
-      name: 'itsokletssee123',
-    );
-
-    expect(await TokenService.hasSavedSession('chandran123@bnxmail.com'), isTrue);
-    expect(
-      await TokenService.hasSavedSession('itsokletssee123@bnxmail.com'),
-      isTrue,
-    );
-    expect(await TokenService.getAccessToken(), 'token-2');
-    expect(await TokenService.getUserEmail(), 'itsokletssee123@bnxmail.com');
-
-    await TokenService.switchActiveAccountSession('chandran123@bnxmail.com');
-    expect(await TokenService.getAccessToken(), 'token-1');
-    expect(await TokenService.getRefreshToken(), 'refresh-1');
-    expect(await TokenService.getUserEmail(), 'chandran123@bnxmail.com');
-  });
 
   testWidgets(
     'Account popup lists added accounts like web and switches directly into clicked account',
@@ -116,22 +85,9 @@ void main() {
           await tester.binding.setSurfaceSize(null);
         });
 
-        await TokenService.saveAccountToRegistry(
-          email: 'chandran123@bnxmail.com',
-          name: 'chandran123',
-          accessToken: 'jwt-1',
+        await tester.runAsync(
+          () => seedAccount('itsokletssee123@bnxmail.com', 'popup-token'),
         );
-        await TokenService.saveAccountToRegistry(
-          email: 'itsokletssee123@bnxmail.com',
-          name: 'itsokletssee123',
-          accessToken: 'jwt-2',
-        );
-        await TokenService.saveAccountToRegistry(
-          email: 'ravinew2004@bnxmail.com',
-          name: 'ravinew2004',
-          accessToken: 'jwt-3',
-        );
-        await TokenService.switchActiveAccountSession('chandran123@bnxmail.com');
 
         final stubNotifier = _StubAccountsNotifier(const [
           AccountModel(
@@ -175,9 +131,7 @@ void main() {
 
         await tester.pumpWidget(
           ProviderScope(
-            overrides: [
-              accountsProvider.overrideWith((_) => stubNotifier),
-            ],
+            overrides: [accountsProvider.overrideWith((_) => stubNotifier)],
             child: MaterialApp.router(routerConfig: router),
           ),
         );
@@ -185,7 +139,8 @@ void main() {
 
         // Open profile popup from top-right header pill
         await tester.tap(find.text('chandran123').first);
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
 
         // Active account + Manage + Both other accounts + Actions are visible
         expect(find.text('chandran123@bnxmail.com'), findsOneWidget);
@@ -198,12 +153,12 @@ void main() {
 
         // Tap the second account -> switches session cleanly into it
         await tester.tap(find.text('itsokletssee123@bnxmail.com'));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
 
         expect(stubNotifier.switched, isTrue);
         expect(stubNotifier.switchedTarget, 'itsokletssee123@bnxmail.com');
-        expect(await TokenService.getUserEmail(), 'itsokletssee123@bnxmail.com');
-        expect(await TokenService.getAccessToken(), 'jwt-2');
         expect(find.text('itsokletssee123'), findsWidgets);
         expect(tester.takeException(), isNull);
       } finally {

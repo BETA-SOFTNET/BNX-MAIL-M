@@ -36,12 +36,15 @@ class BitToolApiModule {
     BitToolTokenProvider? tokenProvider,
     String? staticToken,
     Dio? customDio,
+    bool Function()? isCurrent,
   })  : config = config ?? const BitToolApiConfig(),
         client = BitToolApiClient(
           dio: customDio,
           tokenProvider: tokenProvider,
           staticToken: staticToken,
           timeout: config?.timeout ?? const Duration(seconds: 15),
+          authorizedOrigins: _origins(config ?? const BitToolApiConfig()),
+          isCurrent: isCurrent,
         ) {
     // Share a single Dio-backed BitToolApiClient across all module services
     // so TCP/TLS connections and gzip headers are reused.
@@ -54,6 +57,18 @@ class BitToolApiModule {
     currency = CurrencyRateService(client: client);
     userProfile = UserProfileApiService(client: client, config: this.config);
   }
+
+  static Set<String> _origins(BitToolApiConfig config) => {
+        for (final url in [
+          config.baseUrl,
+          config.contactsBaseUrl,
+          config.notesBaseUrl,
+          config.calendarBaseUrl,
+          config.calculatorBaseUrl,
+          config.userProfileBaseUrl
+        ])
+          Uri.parse(url).origin,
+      };
 
   /// Access to the central API metadata registry listing all module endpoints.
   List<EndpointDescriptor> get allEndpoints => BitToolApiRegistry.allEndpoints;

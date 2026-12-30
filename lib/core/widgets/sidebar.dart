@@ -10,7 +10,6 @@ import 'wallpaper_image.dart';
 import '../../data/email_provider.dart';
 import '../../data/account_provider.dart';
 import '../../data/storage_provider.dart';
-import '../../data/repositories/storage_repository.dart';
 import '../../models/email_model.dart';
 import '../../models/label_model.dart';
 import '../../data/colab_provider.dart';
@@ -1723,9 +1722,6 @@ class SidebarStorageCardWidget extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final quotaAsync = ref.watch(storageQuotaProvider);
-    StorageDebug.log(
-      '[SIDEBAR STORAGE CARD] build: state=$quotaAsync, email=${quotaAsync.valueOrNull?.email}, used=${quotaAsync.valueOrNull?.usedFormatted}',
-    );
 
     final quota = quotaAsync.valueOrNull;
 

@@ -22,9 +22,11 @@ import '../../../models/label_model.dart';
 import '../../../models/account_model.dart';
 import '../../../data/account_provider.dart';
 import '../../../data/all_inboxes_provider.dart';
-import '../../../data/repositories/mail_repository.dart';
+import '../../../data/account_scoped_selector.dart';
 import 'templates_view.dart';
 import 'subscriptions_view.dart';
+
+final _mailboxPages = Provider((ref) => <(String, int, String, int), int>{});
 
 class EmailListScreen extends ConsumerStatefulWidget {
   const EmailListScreen({super.key});
@@ -41,6 +43,14 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
   final ScrollController _mobileScrollController = ScrollController();
   final ScrollController _headerTabsScrollController = ScrollController();
   int _desktopCurrentPage = 1;
+  (String, int, String, int)? _pageKey;
+
+  void _changeDesktopPage(int page) {
+    final key = _pageKey;
+    if (key != null) ref.read(_mailboxPages)[key] = page;
+    setState(() => _desktopCurrentPage = page);
+  }
+
   List<String> _lastPublishedVisibleIds = const [];
   String? _lastTrackedFolder;
   String? _lastTrackedLabel;
@@ -283,6 +293,9 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       effectiveFolder = uiState.activeFolder;
     }
 
+    String rowSelectionKey(EmailModel email) =>
+        AllInboxesNotifier.selectionKey(email, effectiveFolder);
+
     // Reactively load folder or category only when activeFolder changes
     ref.listen<String>(appUiProvider.select((s) => s.activeFolder), (
       previous,
@@ -418,90 +431,20 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       }
     }
 
-    // Filter out Casbox secure messages from regular email folders (Primary, Starred, Sent, etc.)
-    final List<EmailModel> importantRawCandidates =
-        (kDebugMode && effectiveFolder == 'Important' && uiState.activeLabel == null)
-        ? emails.where((e) => e.memberOfFolders.contains('Important')).toList()
-        : const [];
-    final int preCasboxCount = filtered.length;
+    final important =
+        effectiveFolder == 'Important' && uiState.activeLabel == null;
+    final importantMessages = important
+        ? emails.where(AccountScopedSelector.isImportant).toList()
+        : const <EmailModel>[];
+    final preCasboxCount = filtered.length;
     if (effectiveFolder != 'All Mail' &&
         effectiveFolder != 'Trash' &&
         effectiveFolder != 'Starred') {
-      final beforeCasbox = filtered;
       filtered = filtered
           .where((e) => !e.labels.any((l) => l.toLowerCase() == 'casbox'))
           .toList();
-      if (kDebugMode &&
-          effectiveFolder == 'Important' &&
-          filtered.length != beforeCasbox.length) {
-        for (final e in beforeCasbox) {
-          if (e.labels.any((l) => l.toLowerCase() == 'casbox')) {
-            print(
-              '[IMPORTANT UI EXCLUDED] reason=casboxLabel id=${e.id} subject="${e.subject}"',
-            );
-          }
-        }
-      }
     }
-
-    if (kDebugMode && effectiveFolder == 'Important' && uiState.activeLabel == null) {
-      if (importantRawCandidates.length != filtered.length) {
-        print(
-          '[IMPORTANT COUNT BREAKDOWN] stateWithImportant=${importantRawCandidates.length} '
-          'preCasbox=$preCasboxCount rendered=${filtered.length}',
-        );
-        for (final e in importantRawCandidates) {
-          final isTrashed = e.isTrash || e.memberOfFolders.contains('Trash');
-          final isSpammed = e.isSpam || e.memberOfFolders.contains('Spam');
-          final isCasbox = e.labels.any((l) => l.toLowerCase() == 'casbox');
-          if (isTrashed || isSpammed) {
-            final reason = isTrashed ? 'trash' : 'spam';
-            print(
-              '[IMPORTANT UI EXCLUDED] reason=$reason id=${e.id} '
-              'folders=${e.memberOfFolders} labels=${e.labels} subject="${e.subject}"',
-            );
-          } else if (isCasbox) {
-            print(
-              '[IMPORTANT UI EXCLUDED] reason=casboxLabel id=${e.id} '
-              'folders=${e.memberOfFolders} labels=${e.labels} subject="${e.subject}"',
-            );
-          }
-        }
-      }
-    }
-
-    if (kDebugMode) {
-      final session = SessionCoordinator.instance;
-      final isAllInboxesView =
-          effectiveFolder == 'All Inboxes' ||
-          effectiveFolder == 'All inboxes';
-      if (isAllInboxesView) {
-        final aiState = ref.read(allInboxesProvider);
-        if (!aiState.hasLoadedOnce) {
-          print(
-            '[STAGE 6: UI SYNCING] [epoch=${session.epoch} account=${session.activeAccountEmail}] '
-            'ActiveFolder: "$effectiveFolder" | Status: awaiting initial sync (isLoading=${aiState.isLoading})',
-          );
-        } else {
-          print(
-            '[STAGE 6: UI FILTERED] [epoch=${session.epoch} account=${session.activeAccountEmail}] ActiveFolder: "$effectiveFolder" | SubTab: $currentTabIndex | Total State Emails: ${aiState.emails.length} | Rendered Count: ${filtered.length}',
-          );
-        }
-      } else {
-        print(
-          '[STAGE 6: UI FILTERED] [epoch=${session.epoch} account=${session.activeAccountEmail}] ActiveFolder: "$effectiveFolder" | SubTab: $currentTabIndex | Total State Emails: ${emails.length} | Rendered Count: ${filtered.length}',
-        );
-        if (emails.isNotEmpty && filtered.isEmpty) {
-          print(
-            '[STAGE 6: EMPTY RESULT EXPLAINED] [epoch=${session.epoch} account=${session.activeAccountEmail}] Folder "$effectiveFolder" has 0 '
-            'matching emails from ${emails.length} loaded state emails. '
-            'Label: ${uiState.activeLabel ?? "none"} | '
-            'Search: "${uiState.searchQuery}" | '
-            'DateFilter: ${ref.read(emailDateFilterProvider).option.name}',
-          );
-        }
-      }
-    }
+    final casboxExcluded = preCasboxCount - filtered.length;
 
     // 2. FILTER EMAILS BY SEARCH QUERY
     if (uiState.searchQuery.isNotEmpty) {
@@ -604,14 +547,17 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       }
     }
 
-    // 3. SORT EMAILS CHRONOLOGICALLY (Newest at top)
-    filtered = List<EmailModel>.from(filtered)
-      ..sort((a, b) => b.date.compareTo(a.date));
-
-    // 4. DEDUPLICATE BY EMAIL ID TO PREVENT DUPLICATE KEY RED SCREEN CRASHES
-    final seenIds = <String>{};
-    filtered = filtered.where((e) => seenIds.add(e.id)).toList();
-
+    final session = ref.watch(accountSessionProvider);
+    final pageKey = session == null
+        ? null
+        : (
+            session.email,
+            session.credentialVersion,
+            effectiveFolder,
+            currentTabIndex,
+          );
+    final changedPageScope = _pageKey != pageKey;
+    _pageKey = pageKey;
     // Reset desktop pagination to page 1 if folder, label, search, subtab, or filters change
     final String currentFolder = effectiveFolder;
     final String? currentLabel = uiState.activeLabel;
@@ -640,56 +586,25 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       _lastTrackedReadStatus = _allMailReadStatus;
       _lastTrackedHasAttachmentOnly = _allMailHasAttachmentOnly;
       _lastTrackedStarredOnly = _allMailStarredOnly;
-      _desktopCurrentPage = 1;
+      _desktopCurrentPage = changedPageScope && pageKey != null
+          ? ref.read(_mailboxPages)[pageKey] ?? 1
+          : 1;
     }
 
-    // Desktop pagination: 20 emails per page
-    const int pageSize = 20;
-    final int serverReported =
-        MailRepository.serverFolderCounts[effectiveFolder] ?? 0;
-    final bool hasActiveAllMailFilter =
-        isFilterToolbarView &&
-        ((_allMailFromFilter?.isNotEmpty ?? false) ||
-            (_allMailToFilter?.isNotEmpty ?? false) ||
-            dateFilter.option != EmailDateFilterOption.allTime ||
-            _allMailReadStatus != 'all' ||
-            _allMailHasAttachmentOnly ||
-            _allMailStarredOnly);
-    final bool hasActiveInboxSubTab =
-        (isInboxView && isDesktopOS && _selectedDesktopTab != 'All') ||
-        (isInboxView && !isDesktopOS);
-    final int totalEmailCount =
-        (serverReported > filtered.length &&
-            uiState.searchQuery.isEmpty &&
-            uiState.activeLabel == null &&
-            !hasActiveAllMailFilter &&
-            !hasActiveInboxSubTab)
-        ? serverReported
-        : filtered.length;
-    final int maxAvailablePages = filtered.isEmpty
-        ? 1
-        : ((filtered.length + pageSize - 1) ~/ pageSize);
-    final int totalPages = maxAvailablePages;
-    final int safePage = _desktopCurrentPage.clamp(1, totalPages);
-    if (_desktopCurrentPage != safePage) {
-      _desktopCurrentPage = safePage;
-    }
-    final int startIndex = filtered.isEmpty ? 0 : (safePage - 1) * pageSize;
-    final int safeSliceStart = startIndex.clamp(0, filtered.length);
-    final int safeSliceEnd = (safeSliceStart + pageSize).clamp(
-      safeSliceStart,
-      filtered.length,
+    final selection = AccountScopedSelector(
+      filtered,
+      requestedPage: _desktopCurrentPage,
     );
-    final int startItem = filtered.isEmpty ? 0 : (safeSliceStart + 1);
-    final int endItem = safeSliceEnd;
-
-    final List<EmailModel> pagedList = filtered.isEmpty
-        ? <EmailModel>[]
-        : filtered.sublist(safeSliceStart, safeSliceEnd);
-    final List<EmailModel> desktopPagedList = pagedList;
+    filtered = selection.rows;
+    final totalEmailCount = selection.rows.length;
+    final totalPages = selection.totalPages;
+    final safePage = selection.page;
+    final startItem = selection.start;
+    final endItem = selection.end;
+    final desktopPagedList = selection.pageRows;
 
     // Publish exact visible IDs so mobile Select All matches the displayed list.
-    final visibleIdsNow = filtered.map((e) => e.id).toList(growable: false);
+    final visibleIdsNow = filtered.map(rowSelectionKey).toList(growable: false);
     if (!listEquals(visibleIdsNow, _lastPublishedVisibleIds)) {
       _lastPublishedVisibleIds = visibleIdsNow;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -700,9 +615,23 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       });
     }
 
-    if (kDebugMode) {
-      print(
-        '[UI RENDER DIAGNOSTIC] Active Folder: $effectiveFolder | SubTab: $currentTabIndex | Total Provider State Emails: ${emails.length} | UI Filtered Rendered Count: ${filtered.length} | Page: $safePage/$totalPages (Showing $startItem-$endItem)',
+    if (kDebugMode && important) {
+      final spamExcluded = importantMessages
+          .where(AccountScopedSelector.isSpam)
+          .length;
+      final trashExcluded = importantMessages
+          .where(
+            (item) =>
+                !AccountScopedSelector.isSpam(item) &&
+                AccountScopedSelector.isTrash(item),
+          )
+          .length;
+      debugPrint(
+        '[MAIL_SELECTOR] epoch=${AccountSessionManager.instance.epoch} '
+        'folder=Important candidates=${importantMessages.length} spamExcluded=$spamExcluded '
+        'trashExcluded=$trashExcluded casboxExcluded=$casboxExcluded '
+        'duplicates=${selection.duplicates} rows=$totalEmailCount '
+        'page=$safePage/$totalPages showing=$startItem-$endItem',
       );
     }
 
@@ -906,6 +835,11 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                       );
                     }
                     return ListView.separated(
+                      key: PageStorageKey((
+                        effectiveFolder,
+                        _selectedDesktopTab,
+                        safePage,
+                      )),
                       controller: _desktopScrollController,
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       itemCount: desktopPagedList.length,
@@ -930,13 +864,13 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                         return EmailTile(
                           email: email,
                           isSelected: uiState.selectedEmailIds.contains(
-                            email.id,
+                            rowSelectionKey(email),
                           ),
                           onTap: () {
                             if (uiState.isSelectionMode) {
                               ref
                                   .read(appUiProvider.notifier)
-                                  .toggleEmailSelection(email.id);
+                                  .toggleEmailSelection(rowSelectionKey(email));
                             } else if (email.isDraft ||
                                 email.memberOfFolders.contains('Draft') ||
                                 effectiveFolder == 'Draft') {
@@ -1036,22 +970,27 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                                 return true;
                               },
                               child: ListView.builder(
+                                key: PageStorageKey((
+                                  effectiveFolder,
+                                  currentTabIndex,
+                                )),
                                 controller: _mobileScrollController,
                                 physics: const AlwaysScrollableScrollPhysics(),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 6,
                                   vertical: 8,
                                 ),
-                                itemCount: pagedList.length + 1,
+                                itemCount: desktopPagedList.length + 1,
                                 itemBuilder: (context, idx) {
-                                  if (idx == pagedList.length) {
+                                  if (idx == desktopPagedList.length) {
                                     return const SizedBox(
                                       height: 16,
                                     ); // Bottom breathing room above pinned pagination
                                   }
-                                  final email = pagedList[idx];
+                                  final email = desktopPagedList[idx];
                                   final isFirst = idx == 0;
-                                  final isLast = idx == pagedList.length - 1;
+                                  final isLast =
+                                      idx == desktopPagedList.length - 1;
 
                                   final borderColor = isDark
                                       ? Colors.white.withValues(alpha: 0.1)
@@ -1100,14 +1039,17 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                                             : Radius.zero,
                                       ),
                                       child: Column(
-                                        key: ValueKey(
-                                          'email_item_${email.id}_$idx',
-                                        ),
+                                        key: ValueKey((
+                                          email.ownerEmail,
+                                          email.canonicalKey,
+                                        )),
                                         children: [
                                           EmailTile(
                                             email: email,
                                             isSelected: uiState.selectedEmailIds
-                                                .contains(email.id),
+                                                .contains(
+                                                  rowSelectionKey(email),
+                                                ),
                                             onTap: () {
                                               if (uiState.isSelectionMode) {
                                                 ref
@@ -1115,7 +1057,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                                                       appUiProvider.notifier,
                                                     )
                                                     .toggleEmailSelection(
-                                                      email.id,
+                                                      rowSelectionKey(email),
                                                     );
                                               } else if (email.isDraft ||
                                                   email.memberOfFolders
@@ -1251,6 +1193,32 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
   }
 
   Widget _buildEmptyState(String folder, bool isDark) {
+    final aggregate = AllInboxesNotifier.isFolder(folder);
+    final error = aggregate
+        ? ref.watch(allInboxesProvider).error
+        : ref.watch(emailProvider.select((state) => state.error));
+    if (error != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(error),
+            TextButton(
+              onPressed: () async {
+                if (aggregate) {
+                  await ref
+                      .read(allInboxesProvider.notifier)
+                      .loadAllInboxes(forceRefresh: true);
+                } else {
+                  await ref.read(emailProvider.notifier).refresh(folder);
+                }
+              },
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
     final bool isDesktop =
         !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.macOS ||
@@ -1339,7 +1307,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       ref.watch(settingsProvider.select((s) => s.wallpaper)),
     );
     final selectedIds = uiState.selectedEmailIds;
-    final visibleIds = visibleEmails.map((e) => e.id).toList();
+    final aggregate = AllInboxesNotifier.isFolder(effectiveFolder);
+    String selectionKey(EmailModel email) =>
+        AllInboxesNotifier.selectionKey(email, effectiveFolder);
+    final visibleIds = visibleEmails.map(selectionKey).toList();
     final bool allSelected =
         visibleIds.isNotEmpty && visibleIds.every(selectedIds.contains);
     final bool isArchiveSection = effectiveFolder == 'Archive';
@@ -1350,7 +1321,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
         effectiveFolder.toLowerCase() == 'sent';
 
     final selectedEmails = visibleEmails
-        .where((e) => selectedIds.contains(e.id))
+        .where((e) => selectedIds.contains(selectionKey(e)))
         .toList();
     final bool allSelectedRead =
         selectedEmails.isNotEmpty && selectedEmails.every((e) => e.isRead);
@@ -1385,6 +1356,25 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
           ),
         ),
       );
+    }
+
+    Future<void> actOnOwners(
+      Future<void> Function(AllInboxesNotifier, EmailModel) action,
+    ) async {
+      final all = ref.read(allInboxesProvider.notifier);
+      final ui = ref.read(appUiProvider.notifier);
+      try {
+        await Future.wait(selectedEmails.map((email) => action(all, email)));
+        if (context.mounted) ui.clearSelection();
+      } catch (_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Some selected messages could not be updated.'),
+            ),
+          );
+        }
+      }
     }
 
     final Color iconColor = isDark ? Colors.white70 : const Color(0xFF475569);
@@ -1556,7 +1546,13 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
               IconButton(
                 icon: Icon(Icons.push_pin_outlined, size: 18, color: iconColor),
                 tooltip: 'Pin / Star',
-                onPressed: () {
+                onPressed: () async {
+                  if (aggregate) {
+                    await actOnOwners(
+                      (all, email) => all.toggleStar(email, 'Inbox'),
+                    );
+                    return;
+                  }
                   for (final id in selectedIds) {
                     ref
                         .read(emailProvider.notifier)
@@ -1577,7 +1573,13 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                   color: iconColor,
                 ),
                 tooltip: isArchiveSection ? 'Unarchive' : 'Archive',
-                onPressed: () {
+                onPressed: () async {
+                  if (aggregate) {
+                    await actOnOwners(
+                      (all, email) => all.archive(email, 'Inbox'),
+                    );
+                    return;
+                  }
                   for (final id in selectedIds) {
                     if (isArchiveSection) {
                       ref.read(emailProvider.notifier).unarchiveEmail(id);
@@ -1631,7 +1633,11 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                   color: iconColor,
                 ),
                 tooltip: 'Report spam',
-                onPressed: () {
+                onPressed: () async {
+                  if (aggregate) {
+                    await actOnOwners((all, email) => all.markSpam(email));
+                    return;
+                  }
                   for (final id in selectedIds) {
                     ref
                         .read(emailProvider.notifier)
@@ -1683,6 +1689,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
               ),
               tooltip: isTrashSection ? 'Delete permanently' : 'Delete',
               onPressed: () async {
+                if (aggregate) {
+                  await actOnOwners((all, email) => all.trash(email, 'Inbox'));
+                  return;
+                }
                 final ids = selectedIds.toList();
                 if (ids.isEmpty) return;
                 final messenger = ScaffoldMessenger.maybeOf(context);
@@ -1724,6 +1734,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
             offset: const Offset(0, 40),
             padding: EdgeInsets.zero,
             onSelected: (val) {
+              if (aggregate && val == 'report_spam') {
+                actOnOwners((all, email) => all.markSpam(email));
+                return;
+              }
               if (val == 'read') {
                 for (final id in selectedIds) {
                   ref
@@ -1906,12 +1920,22 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
     );
   }
 
-  void _showBulkLabelDialog(
+  Future<void> _showBulkLabelDialog(
     BuildContext context,
     WidgetRef ref,
     Set<String> selectedIds,
-  ) {
-    final customLabels = ref.read(customLabelsProvider);
+  ) async {
+    final aggregated = AllInboxesNotifier.isFolder(
+      ref.read(appUiProvider).activeFolder,
+    );
+    final all = ref.read(allInboxesProvider.notifier);
+    final selected = aggregated
+        ? all.selected(selectedIds)
+        : const <EmailModel>[];
+    final customLabels = aggregated
+        ? await all.commonLabels(selected)
+        : ref.read(customLabelsProvider);
+    if (!context.mounted) return;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     showDialog(
@@ -1940,7 +1964,31 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                       ),
                     ),
                     title: Text(l.name),
-                    onTap: () {
+                    onTap: () async {
+                      if (aggregated) {
+                        Navigator.pop(ctx);
+                        try {
+                          await Future.wait(
+                            selected.map(
+                              (message) => all.applyLabel(message, l.name),
+                            ),
+                          );
+                          if (context.mounted) {
+                            ref.read(appUiProvider.notifier).clearSelection();
+                          }
+                        } catch (_) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Some labels could not be applied.',
+                                ),
+                              ),
+                            );
+                          }
+                        }
+                        return;
+                      }
                       final allLabels = ref.read(customLabelsProvider);
                       ref
                           .read(emailProvider.notifier)
@@ -1961,21 +2009,22 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                     },
                   ),
                 ),
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.add, color: Color(0xFF2563EB)),
-                  title: const Text(
-                    'Create New Label',
-                    style: TextStyle(
-                      color: Color(0xFF2563EB),
-                      fontWeight: FontWeight.w600,
+                if (!aggregated) const Divider(),
+                if (!aggregated)
+                  ListTile(
+                    leading: const Icon(Icons.add, color: Color(0xFF2563EB)),
+                    title: const Text(
+                      'Create New Label',
+                      style: TextStyle(
+                        color: Color(0xFF2563EB),
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
+                    onTap: () async {
+                      Navigator.pop(ctx);
+                      await CreateLabelDialog.show(context);
+                    },
                   ),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await CreateLabelDialog.show(context);
-                  },
-                ),
               ],
             ),
           ),
@@ -2291,12 +2340,10 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
       case 'Important':
         return emails
             .where(
-              (e) =>
-                  (e.isImportant || e.memberOfFolders.contains('Important')) &&
-                  !e.isTrash &&
-                  !e.memberOfFolders.contains('Trash') &&
-                  !e.isSpam &&
-                  !e.memberOfFolders.contains('Spam'),
+              (email) =>
+                  AccountScopedSelector.isImportant(email) &&
+                  !AccountScopedSelector.isSpam(email) &&
+                  !AccountScopedSelector.isTrash(email),
             )
             .toList();
       case 'Job':
@@ -3367,9 +3414,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                     : (isDark ? Colors.white24 : Colors.grey.shade300),
                 onPressed: canPrev
                     ? () {
-                        setState(() {
-                          _desktopCurrentPage = currentPage - 1;
-                        });
+                        _changeDesktopPage(currentPage - 1);
                         if (_desktopScrollController.hasClients) {
                           _desktopScrollController.jumpTo(0);
                         }
@@ -3399,9 +3444,7 @@ class _EmailListScreenState extends ConsumerState<EmailListScreen>
                     : (isDark ? Colors.white24 : Colors.grey.shade300),
                 onPressed: canNext
                     ? () {
-                        setState(() {
-                          _desktopCurrentPage = currentPage + 1;
-                        });
+                        _changeDesktopPage(currentPage + 1);
                         if (_desktopScrollController.hasClients) {
                           _desktopScrollController.jumpTo(0);
                         }

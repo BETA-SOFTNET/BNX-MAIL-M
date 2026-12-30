@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/network/session_coordinator.dart';
+import '../core/network/api_exception.dart';
 import '../core/network/token_service.dart';
 import '../models/email_model.dart';
 import 'repositories/mail_repository.dart';
+import 'repositories/label_repository.dart';
+import '../models/label_model.dart';
 
 class AllInboxesState {
   final List<EmailModel> emails;
@@ -68,167 +72,203 @@ class AllInboxesNotifier extends StateNotifier<AllInboxesState> {
     super.dispose();
   }
 
-  /// Merges Inbox emails from all logged-in accounts into a single sorted virtual inbox list.
-  /// - Preserves valid existing [state.emails] during refresh and on transient errors.
-  /// - Sets `isLoading = true` synchronously before any `await` on initial load
-  ///   so the UI renders a loading state instead of flashing an empty list.
-  /// - Uses a monotonic [_fetchGeneration] + [SessionCoordinator.epoch] guard so
-  ///   outdated responses can NEVER overwrite newer state.
   Future<void> loadAllInboxes({
     bool forceRefresh = false,
     bool silent = false,
   }) async {
     if (_isFetching && !forceRefresh) return;
-
-    final int gen = ++_fetchGeneration;
-    final int startEpoch = SessionCoordinator.instance.epoch;
+    final generation = ++_fetchGeneration;
     _isFetching = true;
-
-    bool isCurrent() =>
-        mounted &&
-        gen == _fetchGeneration &&
-        SessionCoordinator.instance.epoch == startEpoch;
-
-    // Flip loading synchronously before any async call when we have no cached
-    // emails yet, eliminating the 1-frame empty-state flicker.
-    if (state.emails.isEmpty && !silent && mounted) {
-      state = state.copyWith(isLoading: true, clearError: true);
-    } else if (!silent && mounted) {
+    bool current() => mounted && generation == _fetchGeneration;
+    if (!silent || !state.hasLoadedOnce) {
       state = state.copyWith(isLoading: true, clearError: true);
     }
-
+    final manager = AccountSessionManager.instance;
     try {
-      // Cold-start guard: this aggregates authenticated accounts.
-      if (!await TokenService.hasActiveSession()) {
-        if (isCurrent()) {
-          state = state.copyWith(isLoading: false);
-        }
-        return;
-      }
-      if (!isCurrent()) return;
-
-      final savedRegistry = await TokenService.getSavedAccountsFromRegistry();
-      final activeEmail = await TokenService.getUserEmail();
-      final activeToken = await TokenService.getAccessToken();
-      if (!isCurrent()) return;
-
-      final accountsMap = <String, String>{};
-
-      // 1. Include current active account session
-      if (activeEmail != null &&
-          activeEmail.isNotEmpty &&
-          activeToken != null &&
-          activeToken.isNotEmpty) {
-        accountsMap[activeEmail.trim().toLowerCase()] = activeToken;
-      }
-
-      // 2. Include all saved registry accounts
-      for (final acc in savedRegistry) {
-        final email = acc['email']?.toString().trim().toLowerCase() ?? '';
-        final token = acc['accessToken']?.toString() ?? '';
-        if (email.isNotEmpty && token.isNotEmpty) {
-          accountsMap[email] = token;
-        }
-      }
-
-      if (accountsMap.isEmpty) {
-        if (isCurrent()) {
-          state = state.copyWith(
-            isLoading: false,
-            hasLoadedOnce: true,
-            emails: const [],
-            clearError: true,
-          );
-        }
-        return;
-      }
-
-      print(
-        '[ALL INBOXES AUTO-SYNC] [epoch=$startEpoch gen=$gen] Fetching Inbox in parallel for ${accountsMap.length} accounts: ${accountsMap.keys.toList()}',
-      );
-
-      final failedAccounts = <String>{};
-      final entries = accountsMap.entries.toList();
-
-      // Parallel execution across all logged-in accounts
+      final accounts = await TokenService.vault.getAllAccounts();
+      if (!current()) return;
       final results = await Future.wait(
-        entries.map((entry) async {
+        accounts.map((account) async {
+          final owner = account.email;
           try {
-            final list = await MailRepository.fetchFolderWithToken(
-              entry.value,
-              'Inbox',
-              limit: silent ? 50 : 100,
-              ownerEmail: entry.key,
-              throwOnError: true,
+            final messages = await manager.runForAccount(
+              owner,
+              () => MailRepository.fetchFolder(
+                'Inbox',
+                limit: silent ? 50 : 100,
+                expandPagination: false,
+              ),
             );
-            return MapEntry(entry.key, list);
-          } catch (e) {
-            print(
-              '[ALL INBOXES WARNING] Failed to fetch Inbox for account "${entry.key}": $e',
-            );
-            failedAccounts.add(entry.key);
-            return MapEntry(entry.key, <EmailModel>[]);
+            return MapEntry(owner, messages);
+          } catch (_) {
+            return MapEntry<String, List<EmailModel>?>(owner, null);
           }
         }),
       );
-
-      if (!isCurrent()) {
-        print(
-          '[ALL INBOXES STALE DROPPED] Ignoring outdated response [epoch=$startEpoch gen=$gen currentGen=$_fetchGeneration currentEpoch=${SessionCoordinator.instance.epoch}]',
-        );
-        return;
-      }
-
-      final mergedMap = <String, EmailModel>{};
-
+      if (!current()) return;
+      final saved = await TokenService.vault.getAllAccounts();
+      if (!current()) return;
+      final included = saved.map((account) => account.email).toSet();
+      final failed = <String>{};
+      final merged = <(String, String), EmailModel>{};
       for (final result in results) {
-        final ownerEmail = result.key;
-        final folderList = result.value;
-        for (final email in folderList) {
-          final ownedEmail =
-              email.ownerEmail == null || email.ownerEmail!.isEmpty
-              ? email.copyWith(ownerEmail: ownerEmail)
-              : email;
-          final key = '${ownedEmail.ownerEmail}_${ownedEmail.canonicalKey}';
-          mergedMap[key] = ownedEmail;
+        final owner = result.key;
+        if (!included.contains(owner)) continue;
+        if (result.value == null) failed.add(owner);
+        final messages =
+            result.value ??
+            state.emails.where((item) => item.ownerEmail == owner);
+        for (final item in messages) {
+          if (item.ownerEmail != null && item.ownerEmail != owner) continue;
+          merged[(owner, item.canonicalKey)] = item.copyWith(ownerEmail: owner);
         }
       }
-
-      final mergedList = mergedMap.values.toList()
-        ..sort((a, b) => b.date.compareTo(a.date));
-
-      print(
-        '[ALL INBOXES SYNC COMPLETE] [epoch=$startEpoch gen=$gen] Total merged emails: ${mergedList.length} across ${accountsMap.length} accounts (failed: ${failedAccounts.length}).',
-      );
-
-      // Preserve existing valid emails if ALL accounts failed during a refresh.
-      final bool allFailed =
-          failedAccounts.length == accountsMap.length && mergedList.isEmpty;
-      final List<EmailModel> nextEmails =
-          (allFailed && state.emails.isNotEmpty) ? state.emails : mergedList;
-
-      state = state.copyWith(
-        emails: nextEmails,
-        isLoading: false,
+      state = AllInboxesState(
+        emails: merged.values.toList()
+          ..sort((a, b) => b.date.compareTo(a.date)),
         hasLoadedOnce: true,
-        failedAccounts: failedAccounts,
-        clearError: !allFailed,
+        failedAccounts: failed,
+        error: failed.isEmpty ? null : 'Some inboxes could not be loaded.',
       );
-    } catch (e) {
-      print('[ALL INBOXES ERROR] [epoch=$startEpoch gen=$gen] Failed to load all inboxes: $e');
-      if (isCurrent()) {
-        // Keep valid existing emails intact on transient failure.
+    } catch (_) {
+      if (current()) {
         state = state.copyWith(
           isLoading: false,
           hasLoadedOnce: true,
-          error: e.toString(),
+          error: 'Could not synchronize inboxes.',
         );
       }
     } finally {
-      if (gen == _fetchGeneration) {
-        _isFetching = false;
-      }
+      if (current()) _isFetching = false;
     }
+  }
+
+  void removeAccount(String email) {
+    _fetchGeneration++;
+    _isFetching = false;
+    state = state.copyWith(
+      isLoading: false,
+      emails: state.emails.where((item) => item.ownerEmail != email).toList(),
+      failedAccounts: state.failedAccounts.difference({email}),
+    );
+  }
+
+  static bool isFolder(String folder) => folder.toLowerCase() == 'all inboxes';
+
+  static String selectionKey(EmailModel message, String folder) =>
+      isFolder(folder)
+      ? jsonEncode([message.ownerEmail, message.id])
+      : message.id;
+
+  List<EmailModel> selected(Iterable<String> keys) => state.emails
+      .where((message) => keys.contains(selectionKey(message, 'All Inboxes')))
+      .toList();
+
+  Future<void> setRead(EmailModel message, bool read) async {
+    await withOwner(
+      message,
+      () => read
+          ? MailRepository.markRead(message.id, 'Inbox')
+          : MailRepository.markUnread(message.id, 'Inbox'),
+    );
+    if (mounted) updateEmail(message, (mail) => mail.copyWith(isRead: read));
+  }
+
+  Future<void> markSpam(EmailModel message) async {
+    await withOwner(
+      message,
+      () => MailRepository.markSpam(message.id, 'Inbox'),
+    );
+    if (mounted) removeEmail(message);
+  }
+
+  Future<void> snooze(EmailModel message, DateTime until) async {
+    await withOwner(
+      message,
+      () => MailRepository.snoozeEmail(message.id, until, 'Inbox'),
+    );
+    if (mounted) removeEmail(message);
+  }
+
+  Future<List<LabelModel>> commonLabels(List<EmailModel> messages) async {
+    final owners = <String>{};
+    final catalogs = await Future.wait([
+      for (final mail in messages)
+        if (mail.ownerEmail != null && owners.add(mail.ownerEmail!))
+          withOwner(mail, LabelRepository.fetchLabels),
+    ]);
+    if (catalogs.isEmpty) return [];
+    return catalogs.first
+        .where(
+          (label) => catalogs.every(
+            (catalog) => catalog.any(
+              (entry) => entry.name.toLowerCase() == label.name.toLowerCase(),
+            ),
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> applyLabel(EmailModel message, String name) async {
+    await withOwner(message, () async {
+      final labels = await LabelRepository.fetchLabels();
+      final ownerLabel = labels
+          .where((label) => label.name.toLowerCase() == name.toLowerCase())
+          .firstOrNull;
+      if (ownerLabel == null ||
+          !await LabelRepository.applyLabel(
+            MailRepository.cleanUid(message.id),
+            ownerLabel.id,
+          )) {
+        throw const ApiException(
+          statusCode: 400,
+          message: 'Label could not be applied',
+        );
+      }
+    });
+    if (mounted) {
+      updateEmail(
+        message,
+        (mail) => mail.copyWith(labels: {...mail.labels, name}.toList()),
+      );
+    }
+  }
+
+  Future<T> withOwner<T>(EmailModel message, Future<T> Function() operation) {
+    final owner = message.ownerEmail;
+    if (owner == null || owner.isEmpty) {
+      throw const ApiException(
+        statusCode: 400,
+        message: 'Mailbox owner is missing',
+      );
+    }
+    return AccountSessionManager.instance.runForAccount(owner, operation);
+  }
+
+  Future<void> toggleStar(EmailModel message, String folder) async {
+    await withOwner(
+      message,
+      () => MailRepository.toggleStar(message.id, folder),
+    );
+    if (mounted) {
+      updateEmail(message, (mail) => mail.copyWith(isStarred: !mail.isStarred));
+    }
+  }
+
+  Future<void> archive(EmailModel message, String folder) async {
+    await withOwner(
+      message,
+      () => MailRepository.archiveEmail(message.id, folder),
+    );
+    if (mounted) removeEmail(message);
+  }
+
+  Future<void> trash(EmailModel message, String folder) async {
+    await withOwner(
+      message,
+      () => MailRepository.trashEmail(message.id, folder),
+    );
+    if (mounted) removeEmail(message);
   }
 
   void updateEmail(EmailModel target, EmailModel Function(EmailModel) update) {
@@ -241,9 +281,15 @@ class AllInboxesNotifier extends StateNotifier<AllInboxesState> {
     state = state.copyWith(emails: updatedList);
   }
 
-  void removeEmail(String id) {
+  void removeEmail(EmailModel target) {
     state = state.copyWith(
-      emails: state.emails.where((e) => e.id != id).toList(),
+      emails: state.emails
+          .where(
+            (item) =>
+                item.ownerEmail != target.ownerEmail ||
+                item.canonicalKey != target.canonicalKey,
+          )
+          .toList(),
     );
   }
 

@@ -8,7 +8,6 @@ import '../../../../core/network/token_service.dart';
 import '../../../../core/widgets/bnx_auth_widgets.dart';
 import '../../../../data/repositories/user_repository.dart';
 import '../../../../data/account_provider.dart';
-import '../../../../data/email_provider.dart';
 import '../notifiers/auth_notifier.dart';
 
 class BusinessOnboardingScreen extends ConsumerStatefulWidget {
@@ -421,8 +420,7 @@ class _BusinessOnboardingScreenState
       // 6. Ensure Auth status and context switch
       ref.read(authProvider.notifier).login();
       if (email.isNotEmpty) {
-        ref.read(emailProvider.notifier).switchAccountContext(email);
-        ref.read(accountsProvider.notifier).loadMailboxes();
+        await ref.read(accountsProvider.notifier).switchAccount(email);
       }
 
       if (!mounted) return;

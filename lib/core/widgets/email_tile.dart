@@ -1,3 +1,4 @@
+import '../../data/all_inboxes_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -171,12 +172,53 @@ class _EmailTileState extends ConsumerState<EmailTile> {
     return s;
   }
 
+  Future<void> _aggregateAction(
+    Future<void> Function(AllInboxesNotifier all) action,
+  ) async {
+    final all = ref.read(allInboxesProvider.notifier);
+    try {
+      await action(all);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not update the message.')),
+        );
+      }
+    }
+  }
+
+  void _toggleStar(EmailModel email, AppUiState ui) {
+    if (AllInboxesNotifier.isFolder(ui.activeFolder)) {
+      _aggregateAction((all) => all.toggleStar(email, 'Inbox'));
+    } else {
+      ref
+          .read(emailProvider.notifier)
+          .toggleStar(email.id, _resolveStarFolder(ui, email));
+    }
+  }
+
+  void _archive(EmailModel email, AppUiState ui) {
+    if (AllInboxesNotifier.isFolder(ui.activeFolder)) {
+      _aggregateAction((all) => all.archive(email, 'Inbox'));
+    } else {
+      ref.read(emailProvider.notifier).archiveEmail(email.id, ui.activeFolder);
+    }
+  }
+
+  void _trash(EmailModel email, AppUiState ui) {
+    if (AllInboxesNotifier.isFolder(ui.activeFolder)) {
+      _aggregateAction((all) => all.trash(email, 'Inbox'));
+    } else {
+      ref.read(emailProvider.notifier).deleteEmail(email.id, ui.activeFolder);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final uiState = ref.watch(appUiProvider);
     final isDark = uiState.isDarkMode;
     final email = widget.email;
-    final isSelectedForBulk = uiState.selectedEmailIds.contains(email.id);
+    final isSelectedForBulk = uiState.selectedEmailIds.contains(AllInboxesNotifier.selectionKey(email, uiState.activeFolder));
     final bool isAllInboxes =
         uiState.activeFolder.toLowerCase() == 'all inboxes';
 
@@ -230,13 +272,13 @@ class _EmailTileState extends ConsumerState<EmailTile> {
         child: GestureDetector(
           onTap: () {
             if (uiState.selectedEmailIds.isNotEmpty) {
-              ref.read(appUiProvider.notifier).toggleEmailSelection(email.id);
+              ref.read(appUiProvider.notifier).toggleEmailSelection(AllInboxesNotifier.selectionKey(email, uiState.activeFolder));
             } else {
               widget.onTap();
             }
           },
           onLongPress: () {
-            ref.read(appUiProvider.notifier).toggleEmailSelection(email.id);
+            ref.read(appUiProvider.notifier).toggleEmailSelection(AllInboxesNotifier.selectionKey(email, uiState.activeFolder));
           },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
@@ -258,7 +300,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                   onTap: () {
                     ref
                         .read(appUiProvider.notifier)
-                        .toggleEmailSelection(email.id);
+                        .toggleEmailSelection(AllInboxesNotifier.selectionKey(email, uiState.activeFolder));
                   },
                   child: SizedBox(
                     width: 36,
@@ -367,7 +409,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                                 ),
                                 if (email.labels.isNotEmpty) ...[
                                   () {
-                                    final customLabels = ref.watch(customLabelsProvider);
+                                    final customLabels = isAllInboxes ? const <LabelModel>[] : ref.watch(customLabelsProvider);
                                     final activeChips = email.labels.where((l) {
                                       final norm = l.trim().toLowerCase();
                                       const system = {
@@ -379,7 +421,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                                         'updates',
                                         'purchases',
                                       };
-                                      if (system.contains(norm)) return true;
+                                      if (isAllInboxes || system.contains(norm)) return true;
                                       return customLabels.any(
                                         (cl) =>
                                             cl.name.trim().toLowerCase() == norm ||
@@ -480,10 +522,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                           // Star Icon
                           GestureDetector(
                             onTap: () {
-                              ref.read(emailProvider.notifier).toggleStar(
-                                    email.id,
-                                    _resolveStarFolder(uiState, email),
-                                  );
+                              _toggleStar(email, uiState);
                             },
                             child: AnimatedStarIcon(
                               isStarred: email.isStarred,
@@ -552,13 +591,13 @@ class _EmailTileState extends ConsumerState<EmailTile> {
       child: GestureDetector(
         onTap: () {
           if (uiState.selectedEmailIds.isNotEmpty) {
-            ref.read(appUiProvider.notifier).toggleEmailSelection(email.id);
+            ref.read(appUiProvider.notifier).toggleEmailSelection(AllInboxesNotifier.selectionKey(email, uiState.activeFolder));
           } else {
             widget.onTap();
           }
         },
         onLongPress: () {
-          ref.read(appUiProvider.notifier).toggleEmailSelection(email.id);
+          ref.read(appUiProvider.notifier).toggleEmailSelection(AllInboxesNotifier.selectionKey(email, uiState.activeFolder));
         },
         child: AnimatedContainer(
           duration: defaultTargetPlatform == TargetPlatform.macOS
@@ -614,10 +653,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                   size: 20,
                 ),
                 onPressed: () {
-                  ref.read(emailProvider.notifier).toggleStar(
-                        email.id,
-                        _resolveStarFolder(uiState, email),
-                      );
+                  _toggleStar(email, uiState);
                 },
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
@@ -627,7 +663,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                 onTap: () {
                   ref
                       .read(appUiProvider.notifier)
-                      .toggleEmailSelection(email.id);
+                      .toggleEmailSelection(AllInboxesNotifier.selectionKey(email, uiState.activeFolder));
                 },
                 child: MouseRegion(
                   child: Container(
@@ -651,7 +687,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                                     onChanged: (val) {
                                       ref
                                           .read(appUiProvider.notifier)
-                                          .toggleEmailSelection(email.id);
+                                          .toggleEmailSelection(AllInboxesNotifier.selectionKey(email, uiState.activeFolder));
                                     },
                                   ),
                                 )
@@ -921,9 +957,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                                                   .read(emailProvider.notifier)
                                                   .unarchiveEmail(email.id);
                                             } else {
-                                              ref
-                                                  .read(emailProvider.notifier)
-                                                  .archiveEmail(email.id, uiState.activeFolder);
+                                              _archive(email, uiState);
                                             }
                                           },
                                         ),
@@ -931,12 +965,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                                           icon: Icons.delete_outline_rounded,
                                           tooltip: 'Delete',
                                           onTap: () {
-                                            ref
-                                                .read(emailProvider.notifier)
-                                                .deleteEmail(
-                                                  email.id,
-                                                  uiState.activeFolder,
-                                                );
+                                            _trash(email, uiState);
                                           },
                                         ),
                                         if (!hideReadUnread)
@@ -1013,7 +1042,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
       child: InkWell(
         onTap: () {
           if (uiState.selectedEmailIds.isNotEmpty) {
-            ref.read(appUiProvider.notifier).toggleEmailSelection(email.id);
+            ref.read(appUiProvider.notifier).toggleEmailSelection(AllInboxesNotifier.selectionKey(email, uiState.activeFolder));
           } else {
             widget.onTap();
           }
@@ -1049,7 +1078,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                 onTap: () {
                   ref
                       .read(appUiProvider.notifier)
-                      .toggleEmailSelection(email.id);
+                      .toggleEmailSelection(AllInboxesNotifier.selectionKey(email, uiState.activeFolder));
                 },
                 child: SizedBox(
                   width: 32,
@@ -1157,10 +1186,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                           const SizedBox(width: 6),
                           GestureDetector(
                             onTap: () {
-                              ref.read(emailProvider.notifier).toggleStar(
-                                    email.id,
-                                    _resolveStarFolder(uiState, email),
-                                  );
+                              _toggleStar(email, uiState);
                             },
                             child: Icon(
                               email.isStarred
@@ -1230,7 +1256,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
       child: GestureDetector(
         onTap: () {
           if (uiState.selectedEmailIds.isNotEmpty) {
-            ref.read(appUiProvider.notifier).toggleEmailSelection(email.id);
+            ref.read(appUiProvider.notifier).toggleEmailSelection(AllInboxesNotifier.selectionKey(email, uiState.activeFolder));
           } else {
             widget.onTap();
           }
@@ -1267,7 +1293,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                 onTap: () {
                   ref
                       .read(appUiProvider.notifier)
-                      .toggleEmailSelection(email.id);
+                      .toggleEmailSelection(AllInboxesNotifier.selectionKey(email, uiState.activeFolder));
                 },
                 child: Icon(
                   isSelectedForBulk
@@ -1285,10 +1311,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
               if (!isTrashRow) ...[
                 GestureDetector(
                   onTap: () {
-                    ref.read(emailProvider.notifier).toggleStar(
-                          email.id,
-                          _resolveStarFolder(uiState, email),
-                        );
+                    _toggleStar(email, uiState);
                   },
                   child: Icon(
                     email.isStarred
@@ -1539,12 +1562,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                                                 .read(emailProvider.notifier)
                                                 .unarchiveEmail(email.id);
                                           } else {
-                                            ref
-                                                .read(emailProvider.notifier)
-                                                .archiveEmail(
-                                                  email.id,
-                                                  uiState.activeFolder,
-                                                );
+                                            _archive(email, uiState);
                                           }
                                         },
                                       ),
@@ -1552,12 +1570,7 @@ class _EmailTileState extends ConsumerState<EmailTile> {
                                         icon: Icons.delete_outline_rounded,
                                         tooltip: 'Delete',
                                         onTap: () {
-                                          ref
-                                              .read(emailProvider.notifier)
-                                              .deleteEmail(
-                                                email.id,
-                                                uiState.activeFolder,
-                                              );
+                                          _trash(email, uiState);
                                         },
                                       ),
                                       _buildQuickAction(

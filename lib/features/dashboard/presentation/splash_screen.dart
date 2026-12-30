@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -6,10 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../auth/presentation/notifiers/auth_notifier.dart';
 
 import '../../../../core/network/token_service.dart';
-import '../../../../data/email_provider.dart';
+import '../../../../core/network/session_coordinator.dart';
 import '../../../../data/account_provider.dart';
-import '../../../../data/colab_provider.dart';
-import '../../../../data/app_state_provider.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -58,52 +55,25 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   }
 
   Future<void> _initializeApp() async {
-    final isLoggedIn = await TokenService.hasToken();
-    if (!mounted) return;
-
-    if (isLoggedIn) {
-      final email = await TokenService.getUserEmail() ?? '';
+    try {
+      final manager = AccountSessionManager.instance;
+      final email =
+          manager.activeSession?.email ??
+          await TokenService.vault.getLastActiveEmail();
       if (!mounted) return;
-      ref.read(authProvider.notifier).login();
-      ref.read(appUiProvider.notifier).selectFolder('Inbox');
-
-      final casboxNotifier = ref.read(casboxMessagesProvider.notifier);
-
-      // Navigate to /home immediately (cache-first) so re-entering the app has
-      // zero artificial waiting time; hydrate fresh data in the background.
-      unawaited(casboxNotifier.hydrateFromCache());
-      unawaited(ref.read(accountsProvider.notifier).loadMailboxes());
-      unawaited(ref.read(emailProvider.notifier).initialLoad());
-      unawaited(casboxNotifier.fetchMessages());
-      _loadSecondaryDataInBackground(email);
-
-      if (mounted) {
-        context.go('/home');
+      if (email != null) {
+        await ref.read(accountsProvider.notifier).switchAccount(email);
+        if (!mounted) return;
+        if (manager.activeSession != null) {
+          ref.read(authProvider.notifier).login();
+          context.go('/home');
+          return;
+        }
       }
-    } else {
-      ref.read(authProvider.notifier).logout();
-      if (mounted) {
-        context.go('/login');
-      }
+    } catch (_) {
+      // A saved session can be recovered by signing in again.
     }
-  }
-
-  void _loadSecondaryDataInBackground(String email) {
-    unawaited(Future.microtask(() async {
-      try {
-        await Future.wait<void>([
-          ref.read(colabListProvider.notifier).loadGroups(),
-          ref.read(colabInvitationsProvider.notifier).loadInvitations(force: true),
-          if (email.isNotEmpty)
-            ref.read(appUiProvider.notifier).loadUserSettings(email),
-          ref.read(casboxConnectionsProvider.notifier).fetchConnections(),
-          ref.read(casboxBlockedContactsProvider.notifier).fetchBlockedContacts(),
-          ref.read(casboxAliasesProvider.notifier).fetchAliases(),
-        ]);
-      } catch (e) {
-        print('[SECONDARY LOAD] Background hydration notice: $e');
-      }
-    }));
+    if (mounted) context.go('/login');
   }
 
   @override

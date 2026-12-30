@@ -6,17 +6,13 @@ import '../../../../core/widgets/bnx_auth_widgets.dart';
 import '../pages/forgot_password_screen.dart';
 import '../notifiers/login_notifier.dart';
 import '../notifiers/auth_notifier.dart';
-import '../../../../data/email_provider.dart';
 import '../../../../data/account_provider.dart';
-import '../../../../data/all_inboxes_provider.dart';
-import '../../../../data/colab_provider.dart';
-import '../../../../data/app_state_provider.dart';
-import '../../../../data/settings_provider.dart';
-import '../../../../data/storage_provider.dart';
+import '../../../../core/network/session_coordinator.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   final String? initialEmail;
-  const LoginScreen({super.key, this.initialEmail});
+  final bool addAccount;
+  const LoginScreen({super.key, this.initialEmail, this.addAccount = false});
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -95,26 +91,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               .trim()
               .toLowerCase();
 
-      // Instantly set logged in state
-      ref.read(authProvider.notifier).login();
-
-      // Update provider contexts to the new account to prevent old data flashing
-      ref.read(allInboxesProvider.notifier).clear();
-      ref.read(emailProvider.notifier).switchAccountContext(newEmail);
-      ref.read(customLabelsProvider.notifier).switchAccountContext(newEmail);
-      ref.read(colabListProvider.notifier).switchAccountContext(newEmail);
-      ref.read(colabInvitationsProvider.notifier).switchAccountContext(newEmail);
-      ref.read(casboxMessagesProvider.notifier).switchAccountContext(newEmail);
-      ref.read(storageQuotaProvider.notifier).onAccountSwitched();
-      ref.read(appUiProvider.notifier).selectFolder('Inbox');
-      ref.read(appUiProvider.notifier).loadUserSettings(newEmail);
-      ref.read(accountsProvider.notifier).loadMailboxes();
-      ref.invalidate(settingsProvider);
-      ref.read(settingsProvider.notifier).loadAllSettings(force: true);
-
-      if (mounted) {
-        ref.read(appUiProvider.notifier).selectFolder('Inbox');
-        context.go('/');
+      final accounts = ref.read(accountsProvider.notifier);
+      try {
+        if (widget.addAccount) {
+          await accounts.loadMailboxes();
+          if (mounted && context.canPop()) context.pop();
+          return;
+        }
+        await accounts.switchAccount(newEmail);
+        if (!mounted ||
+            AccountSessionManager.instance.activeAccountEmail != newEmail) {
+          return;
+        }
+        ref.read(authProvider.notifier).login();
+        context.go('/home');
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not activate the account. Please try again.'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
       }
     } else if (mounted && _loginNotifier.value.generalError != null) {
       ScaffoldMessenger.of(context).showSnackBar(

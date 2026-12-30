@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'account_vault.dart';
+import 'session_coordinator.dart';
 
 /// Secure wrapper around [FlutterSecureStorage] for JWT token persistence.
 /// Tokens survive app restarts and cannot be read by other apps on device.
@@ -15,12 +17,23 @@ class TokenService {
     mOptions: MacOsOptions(useDataProtectionKeyChain: false),
   );
 
-  static const _kAccess = 'bnx_access_token';
-  static const _kRefresh = 'bnx_refresh_token';
-  static const _kEmail = 'bnx_user_email';
-  static const _kName = 'bnx_user_name';
+  static final vault = AccountVault(
+    storage: _storage,
+    readLegacy: _readLegacyCredential,
+    deleteLegacy: _deleteLegacyCredential,
+  );
 
-  static String? cachedAccessToken;
+  static Future<String?> _readLegacyCredential(String key) async {
+    _ensureFallbackLoaded();
+    if (_memoryFallback.containsKey(key)) return _memoryFallback[key];
+    return _storage.read(key: key);
+  }
+
+  static Future<void> _deleteLegacyCredential(String key) async {
+    _ensureFallbackLoaded();
+    if (_memoryFallback.remove(key) != null) _persistFallback();
+    await _storage.delete(key: key);
+  }
 
   // On desktop platforms (macOS/Linux/Windows) or Web, use resilient local disk storage
   // directly to avoid Keychain OSStatus error 13 / -34018 entitlement blockers.
@@ -34,7 +47,9 @@ class TokenService {
 
   static File? _resolveFallbackFile() {
     try {
-      if (kIsWeb) return null;
+      if (kIsWeb || Platform.environment.containsKey('FLUTTER_TEST')) {
+        return null;
+      }
       Directory? baseDir;
       if (Platform.isMacOS) {
         final home = Platform.environment['HOME'];
@@ -86,6 +101,7 @@ class TokenService {
   }
 
   static void _persistFallback() {
+    if (AccountVault.legacyKeys.any(_memoryFallback.containsKey)) return;
     try {
       final file = _resolveFallbackFile();
       if (file != null) {
@@ -148,370 +164,69 @@ class TokenService {
     }
   }
 
-  static Future<void> _safeDeleteAll() async {
-    _ensureFallbackLoaded();
-    // Preserve account onboarding states, user settings, and avatars
-    final preserved = <String, String>{};
-    _memoryFallback.forEach((k, v) {
-      if (k.startsWith('bnx_biz_onboarded_') ||
-          k.startsWith('bnx_user_settings_') ||
-          k.startsWith('bnx_user_avatar_')) {
-        preserved[k] = v;
-      }
-    });
-    _memoryFallback.clear();
-    _memoryFallback.addAll(preserved);
-    _persistFallback();
-
-    if (!_useFallbackDirectly) {
-      try {
-        await _safeDelete(key: _kAccess);
-        await _safeDelete(key: _kRefresh);
-        await _safeDelete(key: _kEmail);
-        await _safeDelete(key: _kName);
-        await _safeDelete(key: _kSavedAccountsRegistry);
-      } catch (e) {
-        print('[TOKEN SERVICE] Secure storage clear error ($e).');
-      }
-    }
-  }
-
-  // ── Write ────────────────────────────────────────────────────────────────
-
-  static Future<void> saveTokens({
-    required String accessToken,
-    required String refreshToken,
-  }) async {
-    cachedAccessToken = accessToken;
-    await _safeWrite(key: _kAccess, value: accessToken);
-    await _safeWrite(key: _kRefresh, value: refreshToken);
-  }
-
-  static Future<void> clearTokens() async {
-    cachedAccessToken = null;
-    await _safeDelete(key: _kAccess);
-    await _safeDelete(key: _kRefresh);
-    await _safeDelete(key: _kEmail);
-    await _safeDelete(key: _kName);
-  }
-
-  /// Clears only the active session tokens while keeping every saved account
-  /// (and its tokens) in the multi-account registry. Used when a single
-  /// refresh fails so a transient error cannot log the user out of all
-  /// accounts.
-  static Future<void> clearActiveSessionPreservingAccounts() async {
-    cachedAccessToken = null;
-    await _safeDelete(key: _kAccess);
-    await _safeDelete(key: _kRefresh);
-    await _safeDelete(key: _kEmail);
-    await _safeDelete(key: _kName);
-  }
-
   static Future<void> saveUserInfo({
     required String email,
     required String name,
-  }) async {
-    final cleanEmail = email.trim().toLowerCase();
-    await _safeWrite(key: _kEmail, value: cleanEmail);
-    await _safeWrite(key: _kName, value: name);
-    final token = await getAccessToken();
-    final refreshToken = await getRefreshToken();
-    if (token != null && token.isNotEmpty && cleanEmail.isNotEmpty) {
-      await saveAccountToRegistry(
-        email: cleanEmail,
-        name: name,
-        accessToken: token,
-        refreshToken: refreshToken,
-      );
-    }
-  }
+  }) => vault.updateFields(email, {'name': name});
 
-  // ── Multi-Account Registry ───────────────────────────────────────────────
-  static const _kSavedAccountsRegistry = 'bnx_saved_accounts_registry';
+  static Future<bool> hasSavedSession(String email) =>
+      vault.containsAccount(email);
 
-  /// Save account credentials to multi-account registry
-  static Future<void> saveAccountToRegistry({
-    required String email,
-    required String name,
-    required String accessToken,
-    String? refreshToken,
-    String? avatarUrl,
-  }) async {
-    final cleanEmail = email.trim().toLowerCase();
-    if (cleanEmail.isEmpty) return;
+  static Future<List<Map<String, dynamic>>>
+  getSavedAccountsFromRegistry() async =>
+      (await vault.getAllAccounts()).map((account) => account.fields).toList();
 
-    final existing = await getSavedAccountsFromRegistry();
-    final prevEntry = existing.firstWhere(
-      (a) => a['email']?.toString().trim().toLowerCase() == cleanEmail,
-      orElse: () => {},
-    );
-    final updated = existing
-        .where((a) => a['email']?.toString().trim().toLowerCase() != cleanEmail)
-        .toList();
-
-    final effectiveRefresh = (refreshToken != null && refreshToken.isNotEmpty)
-        ? refreshToken
-        : (prevEntry['refreshToken']?.toString() ?? '');
-    final effectiveAvatar = (avatarUrl != null && avatarUrl.isNotEmpty)
-        ? avatarUrl
-        : (prevEntry['avatarUrl']?.toString() ?? '');
-    final effectiveName = name.isNotEmpty ? name : cleanEmail.split('@').first;
-
-    // Auth/sync paths call this on every token refresh and profile response.
-    // Skip the write (and the log) when the stored entry is already identical,
-    // otherwise every response churns secure storage for no reason.
-    if (prevEntry.isNotEmpty &&
-        prevEntry['accessToken']?.toString() == accessToken &&
-        prevEntry['refreshToken']?.toString() == effectiveRefresh &&
-        prevEntry['avatarUrl']?.toString() == effectiveAvatar &&
-        prevEntry['name']?.toString() == effectiveName) {
-      return;
-    }
-
-    updated.add({
-      'email': cleanEmail,
-      'name': effectiveName,
-      'accessToken': accessToken,
-      'refreshToken': effectiveRefresh,
-      'avatarUrl': effectiveAvatar,
-    });
-
-    await _safeWrite(key: _kSavedAccountsRegistry, value: jsonEncode(updated));
-    print('[TOKEN SERVICE] Account $cleanEmail saved to registry. Total accounts: ${updated.length}');
-  }
-
-  /// Returns true if [email] has a non-empty saved session token in registry.
-  static Future<bool> hasSavedSession(String email) async {
-    final cleanEmail = email.trim().toLowerCase();
-    if (cleanEmail.isEmpty) return false;
-    final accounts = await getSavedAccountsFromRegistry();
-    final target = accounts.firstWhere(
-      (a) => a['email']?.toString().trim().toLowerCase() == cleanEmail,
-      orElse: () => {},
-    );
-    final token = target['accessToken']?.toString() ?? '';
-    return token.isNotEmpty;
-  }
-
-  /// Get list of all saved accounts from registry
-  static Future<List<Map<String, dynamic>>> getSavedAccountsFromRegistry() async {
-    final raw = await _safeRead(key: _kSavedAccountsRegistry);
-    if (raw == null || raw.isEmpty) return [];
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is List) {
-        return decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      }
-    } catch (e) {
-      print('[TOKEN SERVICE ERROR] Failed to parse saved accounts registry: $e');
-    }
-    return [];
-  }
-
-  /// Resolves the bearer token bound to a specific [email] from the account
-  /// registry, falling back to the active session token only when the active
-  /// session email matches [email]. Prevents sending Account A's token on a
-  /// request addressed to Account B during rapid switching.
-  static Future<String?> getAccessTokenForAccount(String email) async {
-    final cleanEmail = email.trim().toLowerCase();
-    if (cleanEmail.isEmpty) return getAccessToken();
-
-    final accounts = await getSavedAccountsFromRegistry();
-    final target = accounts.firstWhere(
-      (a) => a['email']?.toString().trim().toLowerCase() == cleanEmail,
-      orElse: () => const <String, dynamic>{},
-    );
-    final registryToken = target['accessToken']?.toString() ?? '';
-    if (registryToken.isNotEmpty) {
-      return registryToken;
-    }
-
-    final activeEmail = (await getUserEmail() ?? '').trim().toLowerCase();
-    if (activeEmail == cleanEmail) {
-      return getAccessToken();
-    }
-    return null;
-  }
-
-  /// Atomically updates active credentials (in-memory token + persistent keys
-  /// + multi-account registry) under the serialized [_switchSessionLock].
-  static Future<void> setActiveCredentialsAtomic({
-    required String email,
-    required String accessToken,
-    String? refreshToken,
-    String? name,
-  }) async {
-    final prev = _switchSessionLock;
-    final completer = Completer<void>();
-    _switchSessionLock = completer.future;
-    if (prev != null) {
-      try {
-        await prev;
-      } catch (_) {}
-    }
-    try {
-      final cleanEmail = email.trim().toLowerCase();
-      final effectiveName = (name != null && name.isNotEmpty)
-          ? name
-          : cleanEmail.split('@').first;
-      await saveTokens(
-        accessToken: accessToken,
-        refreshToken: refreshToken ?? '',
-      );
-      await _safeWrite(key: _kEmail, value: cleanEmail);
-      await _safeWrite(key: _kName, value: effectiveName);
-      await saveAccountToRegistry(
-        email: cleanEmail,
-        name: effectiveName,
-        accessToken: accessToken,
-        refreshToken: refreshToken,
-      );
-    } finally {
-      completer.complete();
-      if (identical(_switchSessionLock, completer.future)) {
-        _switchSessionLock = null;
-      }
-    }
-  }
-
-  static Future<void>? _switchSessionLock;
-
-  /// Set selected account as active session. Serialized with a queue lock so
-  /// rapid back-and-forth account switches can never interleave secure-storage
-  /// writes out of order.
-  static Future<void> switchActiveAccountSession(String email) async {
-    final prev = _switchSessionLock;
-    final completer = Completer<void>();
-    _switchSessionLock = completer.future;
-    if (prev != null) {
-      try {
-        await prev;
-      } catch (_) {}
-    }
-    try {
-      await _switchActiveAccountSessionImpl(email);
-    } finally {
-      completer.complete();
-      if (identical(_switchSessionLock, completer.future)) {
-        _switchSessionLock = null;
-      }
-    }
-  }
-
-  static Future<void> _switchActiveAccountSessionImpl(String email) async {
-    final cleanEmail = email.trim().toLowerCase();
-    if (cleanEmail.isEmpty) return;
-
-    final accounts = await getSavedAccountsFromRegistry();
-    final target = accounts.firstWhere(
-      (a) => a['email']?.toString().trim().toLowerCase() == cleanEmail,
-      orElse: () => {},
-    );
-
-    if (target.isNotEmpty) {
-      final accessToken = target['accessToken']?.toString() ?? '';
-      final refreshToken = target['refreshToken']?.toString() ?? '';
-      final name = target['name']?.toString() ?? cleanEmail.split('@').first;
-      final avatar = target['avatarUrl']?.toString() ?? '';
-
-      if (accessToken.isNotEmpty) {
-        await saveTokens(accessToken: accessToken, refreshToken: refreshToken);
-        await _safeWrite(key: _kEmail, value: cleanEmail);
-        await _safeWrite(key: _kName, value: name);
-        if (avatar.isNotEmpty) {
-          await saveUserAvatar(cleanEmail, avatar);
-        }
-        print('[TOKEN SERVICE] Active session switched to: $cleanEmail');
-      } else {
-        cachedAccessToken = null;
-        await _safeDelete(key: _kAccess);
-        await _safeDelete(key: _kRefresh);
-        await _safeWrite(key: _kEmail, value: cleanEmail);
-      }
-    } else {
-      cachedAccessToken = null;
-      await _safeDelete(key: _kAccess);
-      await _safeDelete(key: _kRefresh);
-      await _safeWrite(key: _kEmail, value: cleanEmail);
-      print('[TOKEN SERVICE] Active session email updated to: $cleanEmail');
-    }
-  }
-
-  /// Remove account from registry (on logout)
-  static Future<void> removeAccountFromRegistry(String email) async {
-    final cleanEmail = email.trim().toLowerCase();
-    final existing = await getSavedAccountsFromRegistry();
-    final updated = existing.where((a) => a['email']?.toString().trim().toLowerCase() != cleanEmail).toList();
-    await _safeWrite(key: _kSavedAccountsRegistry, value: jsonEncode(updated));
-  }
-
-  // ── Read ─────────────────────────────────────────────────────────────────
+  static Future<String?> getAccessTokenForAccount(String email) async =>
+      (await vault.getAccount(email))?.accessToken;
 
   static Future<String?> getAccessToken() async {
-    if (cachedAccessToken != null && cachedAccessToken!.isNotEmpty) {
-      return cachedAccessToken;
-    }
-    cachedAccessToken = await _safeRead(key: _kAccess);
-    return cachedAccessToken;
+    final manager = AccountSessionManager.instance;
+    final session = manager.requestSession;
+    if (session == null || !manager.owns(session)) return null;
+    final account = await vault.getAccount(session.email);
+    return manager.owns(session) ? account?.accessToken : null;
   }
 
-  static Future<String?> getRefreshToken() async =>
-      _safeRead(key: _kRefresh);
+  static Future<String?> getRefreshToken() async {
+    final session = AccountSessionManager.instance.requestSession;
+    return session == null
+        ? null
+        : (await vault.getAccount(session.email))?.refreshToken;
+  }
 
-  static Future<String?> getUserEmail() async => _safeRead(key: _kEmail);
+  static Future<String?> getUserEmail() async {
+    final manager = AccountSessionManager.instance;
+    final session = manager.requestSession;
+    return session == null || !manager.owns(session) ? null : session.email;
+  }
 
-  static Future<String?> getUserName() async => _safeRead(key: _kName);
-
-  static const _kGlobalAvatar = 'bnx_user_avatar_global';
+  static Future<String?> getUserName() async {
+    final email = await getUserEmail();
+    return email == null
+        ? null
+        : (await vault.getAccount(email))?.fields['name']?.toString();
+  }
 
   static String _kAvatarKey(String email) =>
       'bnx_user_avatar_${email.trim().toLowerCase()}';
 
-  /// Update avatarUrl for an account in the saved accounts registry
-  static Future<void> updateAccountAvatarInRegistry(String email, String avatarUrl) async {
-    final cleanEmail = email.trim().toLowerCase();
-    if (cleanEmail.isEmpty) return;
-    try {
-      final existing = await getSavedAccountsFromRegistry();
-      if (existing.isEmpty) return;
-      final updated = existing.map((a) {
-        if (a['email']?.toString().trim().toLowerCase() == cleanEmail) {
-          return {...a, 'avatarUrl': avatarUrl};
-        }
-        return a;
-      }).toList();
-      await _safeWrite(key: _kSavedAccountsRegistry, value: jsonEncode(updated));
-    } catch (_) {}
-  }
-
   static Future<void> saveUserAvatar(String email, String avatarUrl) async {
     final cleanEmail = email.trim().toLowerCase();
-    if (avatarUrl.isNotEmpty) {
-      await _safeWrite(key: _kGlobalAvatar, value: avatarUrl);
-      if (cleanEmail.isNotEmpty) {
-        await _safeWrite(key: _kAvatarKey(cleanEmail), value: avatarUrl);
-        await updateAccountAvatarInRegistry(cleanEmail, avatarUrl);
-      }
+    if (cleanEmail.isEmpty) return;
+    if (avatarUrl.isEmpty) {
+      await _safeDelete(key: _kAvatarKey(cleanEmail));
     } else {
-      await _safeDelete(key: _kGlobalAvatar);
-      if (cleanEmail.isNotEmpty) {
-        await _safeDelete(key: _kAvatarKey(cleanEmail));
-        await updateAccountAvatarInRegistry(cleanEmail, '');
-      }
+      await _safeWrite(key: _kAvatarKey(cleanEmail), value: avatarUrl);
     }
+    await vault.updateFields(cleanEmail, {'avatarUrl': avatarUrl});
   }
 
   static Future<String?> getUserAvatar(String email) async {
     final cleanEmail = email.trim().toLowerCase();
-    if (cleanEmail.isNotEmpty) {
-      final val = await _safeRead(key: _kAvatarKey(cleanEmail));
-      if (val != null) {
-        return val.isNotEmpty ? val : null;
-      }
-      return null;
-    }
-    final globalVal = await _safeRead(key: _kGlobalAvatar);
-    return (globalVal != null && globalVal.isNotEmpty) ? globalVal : null;
+    if (cleanEmail.isEmpty) return null;
+    final value = await _safeRead(key: _kAvatarKey(cleanEmail));
+    return value ??
+        (await vault.getAccount(cleanEmail))?.fields['avatarUrl']?.toString();
   }
 
   static String _kSettingsKey(String email) =>
@@ -742,27 +457,19 @@ class TokenService {
 
   static List<String> _casboxArchivedKeys(String? userEmail) {
     final email = userEmail?.trim().toLowerCase() ?? '';
-    final handle = email.contains('@') ? email.split('@').first : email;
     return [
       if (email.isNotEmpty) 'bnx_casbox_archived_message_ids_$email',
-      if (handle.isNotEmpty && handle != email) 'bnx_casbox_archived_message_ids_$handle',
-      'bnx_casbox_archived_message_ids',
+
       if (email.isNotEmpty) 'bnx_archived_casbox_ids_$email',
-      if (handle.isNotEmpty && handle != email) 'bnx_archived_casbox_ids_$handle',
-      'bnx_archived_casbox_ids',
     ];
   }
 
   static List<String> _casboxUnarchivedKeys(String? userEmail) {
     final email = userEmail?.trim().toLowerCase() ?? '';
-    final handle = email.contains('@') ? email.split('@').first : email;
     return [
       if (email.isNotEmpty) 'bnx_casbox_unarchived_message_ids_$email',
-      if (handle.isNotEmpty && handle != email) 'bnx_casbox_unarchived_message_ids_$handle',
-      'bnx_casbox_unarchived_message_ids',
+
       if (email.isNotEmpty) 'bnx_unarchived_casbox_ids_$email',
-      if (handle.isNotEmpty && handle != email) 'bnx_unarchived_casbox_ids_$handle',
-      'bnx_unarchived_casbox_ids',
     ];
   }
 
@@ -867,20 +574,18 @@ class TokenService {
 
   static List<String> _casboxStarredKeys(String? userEmail) {
     final email = userEmail?.trim().toLowerCase() ?? '';
-    final handle = email.contains('@') ? email.split('@').first : email;
     return [
       if (email.isNotEmpty) 'bnx_casbox_starred_messages_$email',
-      if (handle.isNotEmpty && handle != email) 'bnx_casbox_starred_messages_$handle',
+
       'bnx_casbox_starred_messages',
     ];
   }
 
   static List<String> _casboxUnstarredKeys(String? userEmail) {
     final email = userEmail?.trim().toLowerCase() ?? '';
-    final handle = email.contains('@') ? email.split('@').first : email;
     return [
       if (email.isNotEmpty) 'bnx_casbox_unstarred_messages_$email',
-      if (handle.isNotEmpty && handle != email) 'bnx_casbox_unstarred_messages_$handle',
+
       'bnx_casbox_unstarred_messages',
     ];
   }
@@ -961,6 +666,7 @@ class TokenService {
     final email = (accountEmail != null && accountEmail.trim().isNotEmpty)
         ? accountEmail.trim().toLowerCase()
         : (await getUserEmail() ?? '').trim().toLowerCase();
+    if (email.isEmpty) return {};
     final str = await _safeRead(key: _assignedLabelsKey(email));
     if (str == null || str.isEmpty) return {};
     try {
@@ -1056,63 +762,39 @@ class TokenService {
 
   // ── Colab Groups Persistence ─────────────────────────────────────────────
 
-  static Future<void> saveLocalColabGroupsRaw(String jsonStr) async {
-    await _safeWrite(key: 'bnx_local_colab_groups', value: jsonStr);
-  }
-
-  static Future<String?> loadLocalColabGroupsRaw() async {
-    return await _safeRead(key: 'bnx_local_colab_groups');
-  }
-
   static List<String> _colabArchiveKeys(String? userEmail) {
     final email = userEmail?.trim().toLowerCase() ?? '';
-    final handle = email.contains('@') ? email.split('@').first : email;
     return [
       if (email.isNotEmpty) 'bnx_colab_archived_group_ids_$email',
-      if (handle.isNotEmpty && handle != email) 'bnx_colab_archived_group_ids_$handle',
-      'bnx_colab_archived_group_ids',
+
       if (email.isNotEmpty) 'bnx_archived_colab_group_ids_$email',
-      if (handle.isNotEmpty && handle != email) 'bnx_archived_colab_group_ids_$handle',
-      'bnx_archived_colab_group_ids',
     ];
   }
 
   static List<String> _colabUnarchiveKeys(String? userEmail) {
     final email = userEmail?.trim().toLowerCase() ?? '';
-    final handle = email.contains('@') ? email.split('@').first : email;
     return [
       if (email.isNotEmpty) 'bnx_colab_unarchived_group_ids_$email',
-      if (handle.isNotEmpty && handle != email) 'bnx_colab_unarchived_group_ids_$handle',
-      'bnx_colab_unarchived_group_ids',
+
       if (email.isNotEmpty) 'bnx_unarchived_colab_group_ids_$email',
-      if (handle.isNotEmpty && handle != email) 'bnx_unarchived_colab_group_ids_$handle',
-      'bnx_unarchived_colab_group_ids',
     ];
   }
 
   static List<String> _colabStarKeys(String? userEmail) {
     final email = userEmail?.trim().toLowerCase() ?? '';
-    final handle = email.contains('@') ? email.split('@').first : email;
     return [
       if (email.isNotEmpty) 'bnx_colab_starred_group_ids_$email',
-      if (handle.isNotEmpty && handle != email) 'bnx_colab_starred_group_ids_$handle',
-      'bnx_colab_starred_group_ids',
+
       if (email.isNotEmpty) 'bnx_starred_colab_group_ids_$email',
-      if (handle.isNotEmpty && handle != email) 'bnx_starred_colab_group_ids_$handle',
-      'bnx_starred_colab_group_ids',
     ];
   }
 
   static List<String> _colabUnstarKeys(String? userEmail) {
     final email = userEmail?.trim().toLowerCase() ?? '';
-    final handle = email.contains('@') ? email.split('@').first : email;
     return [
       if (email.isNotEmpty) 'bnx_colab_unstarred_group_ids_$email',
-      if (handle.isNotEmpty && handle != email) 'bnx_colab_unstarred_group_ids_$handle',
-      'bnx_colab_unstarred_group_ids',
+
       if (email.isNotEmpty) 'bnx_unstarred_colab_group_ids_$email',
-      if (handle.isNotEmpty && handle != email) 'bnx_unstarred_colab_group_ids_$handle',
-      'bnx_unstarred_colab_group_ids',
     ];
   }
 
@@ -1323,13 +1005,12 @@ class TokenService {
 
   // ── Delete ───────────────────────────────────────────────────────────────
 
-  /// Clears active session tokens AND wipes the saved accounts registry completely
   static Future<void> clearAll() async {
-    try {
-      await _safeDeleteAll();
-      print('[TOKEN SERVICE] All tokens and account registries wiped completely.');
-    } catch (e) {
-      print('[TOKEN SERVICE] Warning during clearAll: $e');
+    AccountSessionManager.instance.endSession();
+    final accounts = await vault.getAllAccounts();
+    await vault.removeAllAccounts();
+    for (final account in accounts) {
+      AccountSessionManager.instance.invalidateAccount(account.email);
     }
   }
 }

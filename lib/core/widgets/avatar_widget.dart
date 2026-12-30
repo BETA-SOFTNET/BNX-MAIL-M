@@ -1,3 +1,4 @@
+import '../network/session_coordinator.dart';
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
@@ -27,7 +28,13 @@ class AvatarImageCache {
   static final Map<String, DateTime> _recentFailures = <String, DateTime>{};
   static Future<Directory?>? _cacheDirFuture;
 
-  static Uint8List? getFromMemory(String key) {
+  static String _scopeKey(String url, [AccountSession? owner]) {
+    final session = owner ?? AccountSessionManager.instance.requestSession;
+    return jsonEncode([session?.email, session?.credentialVersion, url]);
+  }
+
+  static Uint8List? getFromMemory(String url) {
+    final key = _scopeKey(url);
     final bytes = _memoryCache.remove(key);
     if (bytes != null) {
       // Refresh LRU position.
@@ -36,7 +43,8 @@ class AvatarImageCache {
     return bytes;
   }
 
-  static void put(String key, Uint8List bytes) {
+  static void put(String url, Uint8List bytes) {
+    final key = _scopeKey(url);
     if (bytes.isEmpty) return;
     _recentFailures.remove(key);
     _memoryCache.remove(key);
@@ -49,7 +57,9 @@ class AvatarImageCache {
     }
   }
 
-  static void putMemoryOnly(String key, Uint8List bytes) {
+  static void putMemoryOnly(String url, Uint8List bytes) => _putScoped(_scopeKey(url), bytes);
+
+  static void _putScoped(String key, Uint8List bytes) {
     if (bytes.isEmpty) return;
     _memoryCache.remove(key);
     _memoryCache[key] = bytes;
@@ -58,7 +68,8 @@ class AvatarImageCache {
     }
   }
 
-  static void evict(String key) {
+  static void evict(String url) {
+    final key = _scopeKey(url);
     _memoryCache.remove(key);
     _recentFailures.remove(key);
     if (!kIsWeb) {
@@ -70,30 +81,38 @@ class AvatarImageCache {
     final cached = getFromMemory(absoluteUrl);
     if (cached != null) return SynchronousFuture<Uint8List?>(cached);
 
-    final failedAt = _recentFailures[absoluteUrl];
+    final owner = AccountSessionManager.instance.requestSession;
+    final key = _scopeKey(absoluteUrl, owner);
+    final failedAt = _recentFailures[key];
     if (failedAt != null &&
         DateTime.now().difference(failedAt) < _failureCooldown) {
       return SynchronousFuture<Uint8List?>(null);
     }
-
-    final existing = _inFlight[absoluteUrl];
+    final existing = _inFlight[key];
     if (existing != null) return existing;
-
-    final future = _loadFromDiskOrNetwork(absoluteUrl).whenComplete(() {
-      _inFlight.remove(absoluteUrl);
-    });
-    _inFlight[absoluteUrl] = future;
+    final future = _loadFromDiskOrNetwork(absoluteUrl, key, owner).whenComplete(
+      () {
+        _inFlight.remove(key);
+      },
+    );
+    _inFlight[key] = future;
     return future;
   }
 
-  static Future<Uint8List?> _loadFromDiskOrNetwork(String absoluteUrl) async {
+  static Future<Uint8List?> _loadFromDiskOrNetwork(
+    String absoluteUrl,
+    String key,
+    AccountSession? owner,
+  ) async {
+    bool current() =>
+        owner == null || AccountSessionManager.instance.owns(owner);
     if (!kIsWeb) {
       try {
-        final file = await _cacheFileFor(absoluteUrl);
+        final file = await _cacheFileFor(key);
         if (file != null && await file.exists()) {
           final diskBytes = await file.readAsBytes();
-          if (diskBytes.isNotEmpty) {
-            putMemoryOnly(absoluteUrl, diskBytes);
+          if (current() && diskBytes.isNotEmpty) {
+            _putScoped(key, diskBytes);
             return diskBytes;
           }
         }
@@ -101,29 +120,34 @@ class AvatarImageCache {
     }
 
     try {
-      final isInternalApi = absoluteUrl.startsWith(ApiClient.baseUrl);
+      if (!current()) return null;
+      final isInternalApi =
+          Uri.parse(absoluteUrl).origin == Uri.parse(ApiClient.baseUrl).origin;
       final response = await DioClient.instance.get<List<int>>(
         absoluteUrl,
+        cancelToken: owner?.cancelToken,
         options: Options(
           responseType: ResponseType.bytes,
-          extra: <String, dynamic>{'auth': isInternalApi},
+          extra: <String, dynamic>{'auth': isInternalApi, '_session': owner},
         ),
       );
       final data = response.data;
-      if (response.statusCode != null &&
+      if (current() &&
+          response.statusCode != null &&
           response.statusCode! >= 200 &&
           response.statusCode! < 300 &&
           data != null &&
           data.isNotEmpty) {
         final bytes = Uint8List.fromList(data);
-        put(absoluteUrl, bytes);
+        _putScoped(key, bytes);
+        if (!kIsWeb) unawaited(_writeToDisk(key, bytes));
         return bytes;
       }
-      _recentFailures[absoluteUrl] = DateTime.now();
+      _recentFailures[key] = DateTime.now();
     } catch (e) {
-      _recentFailures[absoluteUrl] = DateTime.now();
+      _recentFailures[key] = DateTime.now();
       if (kDebugMode) {
-        print('[AVATAR IMAGE LOAD ERROR] URL: $absoluteUrl | Error: $e');
+        debugPrint('[AVATAR_IMAGE_LOAD_ERROR]');
       }
     }
     return null;

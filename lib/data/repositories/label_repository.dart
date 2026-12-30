@@ -11,8 +11,9 @@ class LabelRepository {
     int? switchEpoch,
   }) async {
     try {
-      final coordinator = SessionCoordinator.instance;
-      final int epoch = switchEpoch ?? coordinator.epoch;
+      final coordinator = AccountSessionManager.instance;
+      final int epoch =
+          switchEpoch ?? coordinator.requestSession?.epoch ?? coordinator.epoch;
       final activeEmail = (await TokenService.getUserEmail() ?? '')
           .trim()
           .toLowerCase();

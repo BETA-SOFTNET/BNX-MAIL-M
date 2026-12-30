@@ -9,9 +9,11 @@ import 'core/theme/theme.dart';
 import 'core/router/router.dart';
 import 'core/network/connectivity_service.dart';
 import 'core/network/token_service.dart';
+import 'core/network/session_coordinator.dart';
 import 'core/network/token_refresh_service.dart';
 import 'data/app_state_provider.dart';
 import 'data/account_provider.dart';
+import 'features/auth/presentation/notifiers/auth_notifier.dart';
 import 'data/settings_provider.dart';
 import 'models/account_model.dart';
 import 'core/notifications/notification_service.dart';
@@ -29,9 +31,25 @@ Future<void> main() async {
   runApp(
     ProviderScope(
       overrides: [
-        bitToolTokenProvider.overrideWith(
-          (ref) => () => TokenService.getAccessToken(),
-        ),
+        bitToolSessionGuardProvider.overrideWith((ref) {
+          final owner = ref.watch(accountSessionProvider);
+          return owner == null
+              ? null
+              : () => AccountSessionManager.instance.owns(owner);
+        }),
+        bitToolTokenProvider.overrideWith((ref) {
+          final session = ref.watch(accountSessionProvider);
+          return () async {
+            if (session == null ||
+                !AccountSessionManager.instance.owns(session)) {
+              return null;
+            }
+            final token = await TokenService.getAccessTokenForAccount(
+              session.email,
+            );
+            return AccountSessionManager.instance.owns(session) ? token : null;
+          };
+        }),
       ],
       child: const MainApp(),
     ),
@@ -62,17 +80,7 @@ class _MainAppState extends ConsumerState<MainApp> {
       ConnectivityService.instance.start();
       TokenRefreshService.instance.start();
       _syncBitToolAccount(ref.read(activeAccountProvider));
-      // Defer Firebase/FCM/permission work slightly so it does not compete with
-      // the first Inbox fetch on cold start. Still runs early enough for
-      // notification tap routing.
-      unawaited(Future<void>.delayed(
-        const Duration(milliseconds: 600),
-        () {
-          if (mounted) {
-            NotificationService.instance.initialize(ref);
-          }
-        },
-      ));
+      if (mounted) unawaited(NotificationService.instance.initialize(ref));
     });
   }
 
@@ -91,11 +99,21 @@ class _MainAppState extends ConsumerState<MainApp> {
     );
     final accent = BNXTheme.parseAccentColor(accentHex);
     ref.listen<AccountModel>(activeAccountProvider, (prev, next) {
-      if (prev?.id != next.id ||
-          prev?.email != next.email ||
-          prev?.name != next.name) {
+      if (prev?.id != next.id || prev?.email != next.email) {
         _syncBitToolAccount(next);
       }
+    });
+
+    ref.listen(accountSessionProvider, (previous, next) {
+      final manager = AccountSessionManager.instance;
+      if (previous == null ||
+          next != null ||
+          manager.expiredEpoch != manager.epoch ||
+          !ref.read(authProvider).isLoggedIn) {
+        return;
+      }
+      ref.read(authProvider.notifier).markSignedOut();
+      goRouter.go('/login');
     });
 
     return MaterialApp.router(

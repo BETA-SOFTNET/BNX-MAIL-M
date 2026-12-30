@@ -1,34 +1,16 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/network/account_switch_coordinator.dart';
+import '../../core/network/session_coordinator.dart';
 import '../../core/network/token_service.dart';
 import 'repositories/storage_repository.dart';
-import 'account_provider.dart';
 
 class StorageQuotaNotifier extends StateNotifier<AsyncValue<StorageQuota>> {
-  static StorageQuotaNotifier? instance;
-
-  // Guards are set synchronously (before any await) so multiple triggers in
-  // the same tick — constructor, login, account-switch and the email listener
-  // — coalesce into a single HTTP request.
   bool _isFetching = false;
   bool _pendingRefresh = false;
   int _fetchGeneration = 0;
   String? _loadedEmail;
 
-  StorageQuotaNotifier() : super(const AsyncValue.loading()) {
-    instance = this;
-    // Defer the initial fetch off the first frame so startup is not blocked.
-    scheduleMicrotask(() {
-      if (mounted) fetchQuota();
-    });
-  }
-
-  @override
-  void dispose() {
-    if (instance == this) instance = null;
-    super.dispose();
-  }
+  StorageQuotaNotifier() : super(const AsyncValue.loading());
 
   /// Resolves the active account and fetches its quota once per account.
   Future<void> fetchQuota({bool force = false}) async {
@@ -41,7 +23,7 @@ class StorageQuotaNotifier extends StateNotifier<AsyncValue<StorageQuota>> {
     }
     _isFetching = true;
     final gen = ++_fetchGeneration;
-    final switchEpoch = AccountSwitchCoordinator.instance.epoch;
+    final switchEpoch = AccountSessionManager.instance.epoch;
     try {
       // Cold-start guard: never hit the protected quota endpoint before login.
       if (!await TokenService.hasActiveSession()) return;
@@ -51,7 +33,7 @@ class StorageQuotaNotifier extends StateNotifier<AsyncValue<StorageQuota>> {
       if (email.isEmpty) return;
       if (!mounted ||
           gen != _fetchGeneration ||
-          !AccountSwitchCoordinator.instance.isCurrent(switchEpoch, email)) {
+          !AccountSessionManager.instance.isCurrent(switchEpoch, email)) {
         return;
       }
 
@@ -71,7 +53,7 @@ class StorageQuotaNotifier extends StateNotifier<AsyncValue<StorageQuota>> {
       if (!mounted ||
           gen != _fetchGeneration ||
           activeEmail != email ||
-          !AccountSwitchCoordinator.instance.isCurrent(switchEpoch, email)) {
+          !AccountSessionManager.instance.isCurrent(switchEpoch, email)) {
         return;
       }
       state = AsyncValue.data(quota);
@@ -79,7 +61,7 @@ class StorageQuotaNotifier extends StateNotifier<AsyncValue<StorageQuota>> {
     } catch (e, st) {
       if (mounted &&
           gen == _fetchGeneration &&
-          AccountSwitchCoordinator.instance.isCurrent(switchEpoch)) {
+          AccountSessionManager.instance.isCurrent(switchEpoch)) {
         state = AsyncValue.error(e, st);
       }
     } finally {
@@ -96,30 +78,12 @@ class StorageQuotaNotifier extends StateNotifier<AsyncValue<StorageQuota>> {
   /// Explicit user refresh: bypass the "already loaded" check but still
   /// respect an in-flight request.
   Future<void> refresh() => fetchQuota(force: true);
-
-  /// Coalesced entry point for the many login / account-switch / listener
-  /// triggers. All callers funnel through [fetchQuota]'s synchronous guard.
-  Future<void> onAccountSwitched() {
-    _loadedEmail = null;
-    state = const AsyncValue.loading();
-    return fetchQuota(force: true);
-  }
 }
 
 final storageQuotaProvider =
-    StateNotifierProvider<StorageQuotaNotifier, AsyncValue<StorageQuota>>((ref) {
-  final notifier = StorageQuotaNotifier();
-
-  // Automatically refresh quota when the active account's email changes.
-  // Duplicate triggers are coalesced inside [onAccountSwitched].
-  ref.listen<String>(
-    activeAccountProvider.select((a) => a.email),
-    (previous, next) {
-      if (previous != next && next.isNotEmpty) {
-        notifier.onAccountSwitched();
-      }
-    },
-  );
-
-  return notifier;
-});
+    StateNotifierProvider<StorageQuotaNotifier, AsyncValue<StorageQuota>>((
+      ref,
+    ) {
+      ref.watch(accountSessionProvider);
+      return StorageQuotaNotifier();
+    });

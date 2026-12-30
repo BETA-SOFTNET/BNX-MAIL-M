@@ -1,3 +1,4 @@
+import '../core/network/session_coordinator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/network/api_exception.dart';
 import '../core/network/token_service.dart';
@@ -185,9 +186,10 @@ class SubscriptionNotifier extends StateNotifier<SubscriptionState> {
 /// Watches `activeAccountProvider` to automatically reload state on account switches.
 final subscriptionProvider =
     StateNotifierProvider<SubscriptionNotifier, SubscriptionState>((ref) {
-  final activeAccount = ref.watch(activeAccountProvider);
-  final notifier = SubscriptionNotifier(ref, accountId: activeAccount.id);
-  // Proactively trigger initial load for the active account
-  notifier.loadBlockedContacts();
-  return notifier;
-});
+      ref.watch(accountSessionProvider);
+      final activeAccount = ref.watch(activeAccountProvider);
+      final notifier = SubscriptionNotifier(ref, accountId: activeAccount.id);
+      // Proactively trigger initial load for the active account
+      notifier.loadBlockedContacts();
+      return notifier;
+    });

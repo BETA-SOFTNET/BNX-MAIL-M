@@ -1,3 +1,4 @@
+import '../../../data/all_inboxes_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/email_provider.dart';
@@ -160,9 +161,22 @@ class _SnoozeSchedulerDialogState extends ConsumerState<SnoozeSchedulerDialog> {
     // Run sequentially so multi-email snooze does not cancel each other's
     // folder refresh CancelToken.
     bool allOk = true;
-    for (final id in widget.emailIds) {
-      final ok = await notifier.snoozeEmail(id, until, widget.folder);
-      if (!ok) allOk = false;
+    if (AllInboxesNotifier.isFolder(widget.folder)) {
+      final all = ref.read(allInboxesProvider.notifier);
+      try {
+        await Future.wait(
+          all
+              .selected(widget.emailIds)
+              .map((email) => all.snooze(email, until)),
+        );
+      } catch (_) {
+        allOk = false;
+      }
+    } else {
+      for (final id in widget.emailIds) {
+        final ok = await notifier.snoozeEmail(id, until, widget.folder);
+        if (!ok) allOk = false;
+      }
     }
 
     if (!mounted) return;

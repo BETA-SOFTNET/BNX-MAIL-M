@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -133,22 +134,17 @@ class ColabInvitation {
 
 // ── Groups Provider ───────────────────────────────────────────────────────
 
-/// Tracks group IDs whose broadcasts have been fetched at least once (top-level for easy UI access)
-final Set<String> broadcastsLoadedIds = {};
-/// Tracks group IDs whose messages have been fetched at least once (top-level for easy UI access)
-final Set<String> messagesLoadedIds = {};
-
 class ColabListNotifier extends StateNotifier<List<ColabGroup>>
     with SessionGuardMixin<List<ColabGroup>> {
-  ColabListNotifier() : super([]) {
-    loadGroups();
-  }
+  ColabListNotifier() : super([]);
+
+  final Set<String> broadcastsLoadedIds = {};
+  final Set<String> messagesLoadedIds = {};
 
   bool _loading = false;
   bool get isLoading => _loading;
   final Set<String> _fetchingMessages = {};
   final Set<String> _fetchingBroadcasts = {};
-  final Map<String, List<ColabGroup>> _accountCaches = {};
   String _currentAccountId = '';
 
   void setGroupsForTesting(List<ColabGroup> groups) {
@@ -165,29 +161,7 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>>
     _unarchivedGroupIds.clear();
     _starredGroupIds.clear();
     _unstarredGroupIds.clear();
-    _accountCaches.clear();
     _currentAccountId = '';
-  }
-
-  Future<void> switchAccountContext(String accountId) async {
-    final cleanId = SessionCoordinator.normalizeKey(accountId);
-    if (_currentAccountId.isNotEmpty && _currentAccountId != cleanId) {
-      _accountCaches[_currentAccountId] = state;
-    }
-    _currentAccountId = cleanId;
-    _loading = false;
-    _archivedGroupIds.clear();
-    _unarchivedGroupIds.clear();
-    _starredGroupIds.clear();
-    _unstarredGroupIds.clear();
-    _fetchingMessages.clear();
-    _fetchingBroadcasts.clear();
-    if (_accountCaches.containsKey(cleanId)) {
-      state = _accountCaches[cleanId]!;
-    } else {
-      state = [];
-    }
-    await loadGroups(cleanId);
   }
 
   final Set<String> _archivedGroupIds = {};
@@ -202,20 +176,18 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>>
         .trim()
         .toLowerCase();
     final email = (userEmail != null && userEmail.trim().isNotEmpty)
-        ? SessionCoordinator.normalizeKey(userEmail)
+        ? AccountSessionManager.normalizeKey(userEmail)
         : activeEmail;
     if (email.isEmpty) return;
     if (activeEmail.isNotEmpty && activeEmail != email) {
-      print(
-        '[COLLAB PROVIDER] Skipping mismatched loadGroups (requested=$email active=$activeEmail)',
-      );
+      if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
       return;
     }
     if (_loading && _currentAccountId == email) return;
     final session = captureSession(email);
     _currentAccountId = email;
     _loading = true;
-    print('[COLLAB PROVIDER] [epoch=${session.epoch} account=$email] Loading groups from backend...');
+    if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
     try {
       final results = await Future.wait<dynamic>([
         TokenService.getArchivedColabGroupIds(email),
@@ -225,7 +197,7 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>>
         GroupRepository.fetchGroups(email, session.epoch),
       ]);
       if (!isSessionCurrent(session)) {
-        print('[COLLAB PROVIDER] Discarding stale groups response [epoch=${session.epoch} account=$email]');
+        if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
         return;
       }
       final persistentArchived = results[0] as Set<String>;
@@ -320,7 +292,7 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>>
         );
       }
     } catch (e) {
-      print('[COLLAB ERROR] Failed to load groups: $e');
+      if (kDebugMode) debugPrint('[COLLAB_ERROR]');
     } finally {
       _loading = false;
     }
@@ -394,8 +366,11 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>>
     String desc = '',
     List<String> members = const [],
   }) async {
-    final cleanMembers = members.map((m) => m.trim()).where((m) => m.isNotEmpty).toList();
-    print('[COLLAB PROVIDER] Creating group: name="$name", members=$cleanMembers');
+    final cleanMembers = members
+        .map((m) => m.trim())
+        .where((m) => m.isNotEmpty)
+        .toList();
+    if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
     final createdGroup = await GroupRepository.createGroup(name, cleanMembers);
     print('[COLLAB PROVIDER] Group created with server id=${createdGroup.id}');
 
@@ -405,7 +380,7 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>>
 
   /// Fetch members for a group via GET /api/chat/{id}/members
   Future<void> fetchMembersForGroup(String groupId) async {
-    print('[COLLAB PROVIDER] Fetching members for group $groupId');
+    if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
     try {
       final memberEmails = await GroupRepository.fetchGroupMembers(groupId);
       state = state.map((g) {
@@ -414,9 +389,9 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>>
         }
         return g;
       }).toList();
-      print('[COLLAB PROVIDER] Members updated for group $groupId: ${memberEmails.length}');
+      if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
     } catch (e) {
-      print('[COLLAB ERROR] Error fetching members for $groupId: $e');
+      if (kDebugMode) debugPrint('[COLLAB_ERROR]');
     }
   }
 
@@ -425,18 +400,23 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>>
     final clean = newMembers.map((m) => m.trim()).where((m) => m.isNotEmpty).toList();
     if (clean.isEmpty) return;
 
-    print('[COLLAB PROVIDER] Adding members to group $groupId: $clean');
+    if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
     await GroupRepository.addMembers(groupId, clean);
     await fetchMembersForGroup(groupId);
   }
 
   /// Fetch broadcasts for a group via GET /api/chat/{id}/broadcasts
   Future<void> fetchBroadcastsForGroup(String groupId) async {
-    if (_fetchingBroadcasts.contains(groupId)) return;
-    _fetchingBroadcasts.add(groupId);
-    print('[COLLAB PROVIDER] Fetching broadcasts for group $groupId');
+    final session = captureSession();
+    if (!isSessionCurrent(session) ||
+        (session.isValid && !state.any((group) => group.id == groupId)) ||
+        !_fetchingBroadcasts.add(groupId)) {
+      return;
+    }
+    if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
     try {
       final broadcasts = await GroupRepository.fetchBroadcasts(groupId);
+      if (!isSessionCurrent(session)) return;
       state = state.map((g) {
         if (g.id == groupId) {
           if (g.broadcasts.length == broadcasts.length &&
@@ -449,10 +429,10 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>>
         return g;
       }).toList();
       broadcastsLoadedIds.add(groupId);
-      print('[COLLAB PROVIDER] Loaded ${broadcasts.length} broadcasts for group $groupId');
+      if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
     } catch (e) {
-      broadcastsLoadedIds.add(groupId); // Mark as loaded even on error to stop spinner
-      print('[COLLAB ERROR] Error fetching broadcasts for $groupId: $e');
+      if (isSessionCurrent(session)) broadcastsLoadedIds.add(groupId);
+      if (kDebugMode) debugPrint('[COLLAB_ERROR]');
     } finally {
       _fetchingBroadcasts.remove(groupId);
     }
@@ -466,7 +446,7 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>>
     required String body,
     List<AttachmentModel> attachments = const [],
   }) async {
-    print('[COLLAB PROVIDER] Sending broadcast to group $groupId | subject="$subject"');
+    if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
     await GroupRepository.sendBroadcast(groupId, subject, body);
     print('[COLLAB PROVIDER] Broadcast sent successfully.');
     await fetchBroadcastsForGroup(groupId);
@@ -475,27 +455,27 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>>
   /// Leave group via POST /api/chat/{chatId}/leave
   /// On success, removes group from state. Throws on failure.
   Future<void> leaveGroup(String groupId) async {
-    print('[COLLAB PROVIDER] Leaving group $groupId');
+    if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
     // Call backend — throws on failure
     await GroupRepository.leaveGroup(groupId);
     state = state.where((group) => group.id != groupId).toList();
-    print('[COLLAB PROVIDER] Left group $groupId');
+    if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
   }
 
   /// Delete group via DELETE /api/chat/{chatId}
   /// On success, removes group from state. Throws on failure.
   Future<void> deleteGroup(String groupId) async {
-    print('[COLLAB PROVIDER] Deleting group $groupId');
+    if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
     // Call backend — throws on failure
     await GroupRepository.deleteGroup(groupId);
     state = state.where((group) => group.id != groupId).toList();
-    print('[COLLAB PROVIDER] Deleted group $groupId');
+    if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
   }
 
   /// Rename group via PATCH /api/chat/{chatId}/name
   /// On success, updates group name in state. Throws on failure.
   Future<void> renameGroup(String groupId, String newName) async {
-    print('[COLLAB PROVIDER] Renaming group $groupId to "$newName"');
+    if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
     // Call backend — throws on failure
     await GroupRepository.renameGroup(groupId, newName);
     state = state.map((group) {
@@ -504,16 +484,21 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>>
       }
       return group;
     }).toList();
-    print('[COLLAB PROVIDER] Renamed group $groupId');
+    if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
   }
 
   /// Fetch chat messages/comments for a group via GET /api/chat/{id}/messages
   Future<void> fetchMessagesForGroup(String groupId) async {
-    if (_fetchingMessages.contains(groupId)) return;
-    _fetchingMessages.add(groupId);
-    print('[COLLAB PROVIDER] Fetching messages for group $groupId');
+    final session = captureSession();
+    if (!isSessionCurrent(session) ||
+        (session.isValid && !state.any((group) => group.id == groupId)) ||
+        !_fetchingMessages.add(groupId)) {
+      return;
+    }
+    if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
     try {
       final rawList = await GroupRepository.fetchMessageHistory(groupId);
+      if (!isSessionCurrent(session)) return;
       final comments = rawList.map((raw) {
         final sender = raw['sender']?.toString() ?? raw['from']?.toString() ?? 'Unknown';
         final message = raw['content']?.toString() ?? raw['message']?.toString() ?? '';
@@ -545,10 +530,10 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>>
         return g;
       }).toList();
       messagesLoadedIds.add(groupId);
-      print('[COLLAB PROVIDER] Loaded ${comments.length} messages for group $groupId');
+      if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
     } catch (e) {
-      messagesLoadedIds.add(groupId); // Mark as loaded even on error to stop spinner
-      print('[COLLAB ERROR] Error fetching messages for $groupId: $e');
+      if (isSessionCurrent(session)) messagesLoadedIds.add(groupId);
+      if (kDebugMode) debugPrint('[COLLAB_ERROR]');
     } finally {
       _fetchingMessages.remove(groupId);
     }
@@ -561,7 +546,7 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>>
     String text, {
     List<AttachmentModel> attachments = const [],
   }) async {
-    print('[COLLAB PROVIDER] Sending chat message to group $groupId | sender=$senderEmail | attachments=${attachments.length}');
+    if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
     try {
       final jsonStr = jsonEncode(attachments.map((a) => a.toJson()).toList());
       await GroupRepository.sendChatMessage(
@@ -573,7 +558,7 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>>
       // Refresh message history from server after sending
       await fetchMessagesForGroup(groupId);
     } catch (e) {
-      print('[COLLAB ERROR] Failed to send message to $groupId: $e');
+      if (kDebugMode) debugPrint('[COLLAB_ERROR]');
       addComment(groupId, senderEmail, text);
       rethrow;
     }
@@ -613,37 +598,15 @@ class ColabListNotifier extends StateNotifier<List<ColabGroup>>
 
 class ColabInvitationsNotifier extends StateNotifier<List<ColabInvitation>>
     with SessionGuardMixin<List<ColabInvitation>> {
-  ColabInvitationsNotifier() : super([]) {
-    loadInvitations();
-  }
+  ColabInvitationsNotifier() : super([]);
 
   bool _loading = false;
   bool get isLoading => _loading;
   String? _loadedForEmail;
-  final Map<String, List<ColabInvitation>> _accountCaches = {};
-  String _currentAccountId = '';
 
   void clear() {
     state = [];
-    _accountCaches.clear();
     _loadedForEmail = null;
-    _currentAccountId = '';
-  }
-
-  Future<void> switchAccountContext(String accountId) async {
-    final cleanId = SessionCoordinator.normalizeKey(accountId);
-    if (_currentAccountId.isNotEmpty && _currentAccountId != cleanId) {
-      _accountCaches[_currentAccountId] = state;
-    }
-    _currentAccountId = cleanId;
-    _loadedForEmail = null;
-    _loading = false;
-    if (_accountCaches.containsKey(cleanId)) {
-      state = _accountCaches[cleanId]!;
-    } else {
-      state = [];
-    }
-    await loadInvitations(force: true);
   }
 
   /// Fetch invitations from GET /api/chat/invitations.
@@ -662,7 +625,7 @@ class ColabInvitationsNotifier extends StateNotifier<List<ColabInvitation>>
       if (!force && _loadedForEmail == email) return;
 
       session = captureSession(email);
-      print('[COLLAB PROVIDER] [epoch=${session.epoch} account=$email] Loading invitations...');
+      if (kDebugMode) debugPrint('[COLLAB_PROVIDER]');
       final invitations = await GroupRepository.fetchInvitations(
         accountEmail: email,
         switchEpoch: session.epoch,
@@ -678,10 +641,11 @@ class ColabInvitationsNotifier extends StateNotifier<List<ColabInvitation>>
         state = invitations;
       }
       _loadedForEmail = email;
-      _accountCaches[email] = state;
-      print('[COLLAB PROVIDER] Invitations loaded. Count: ${invitations.length}');
+      print(
+        '[COLLAB PROVIDER] Invitations loaded. Count: ${invitations.length}',
+      );
     } catch (e) {
-      print('[COLLAB ERROR] Failed to load invitations: $e');
+      if (kDebugMode) debugPrint('[COLLAB_ERROR]');
     } finally {
       if (session == null || isSessionCurrent(session)) {
         _loading = false;
@@ -718,14 +682,24 @@ class ColabInvitationsNotifier extends StateNotifier<List<ColabInvitation>>
 
 final colabListProvider =
     StateNotifierProvider<ColabListNotifier, List<ColabGroup>>((ref) {
+      ref.watch(accountSessionProvider);
       return ColabListNotifier();
     });
 
-final selectedColabIdProvider = StateProvider<String?>((ref) => null);
-final selectedCasboxThreadProvider = StateProvider<String?>((ref) => null);
+final selectedColabIdProvider = StateProvider<String?>((ref) {
+  ref.watch(accountSessionProvider);
+  return null;
+});
+final selectedCasboxThreadProvider = StateProvider<String?>((ref) {
+  ref.watch(accountSessionProvider);
+  return null;
+});
 
 final colabInvitationsProvider =
-    StateNotifierProvider<ColabInvitationsNotifier, List<ColabInvitation>>((ref) {
+    StateNotifierProvider<ColabInvitationsNotifier, List<ColabInvitation>>((
+      ref,
+    ) {
+      ref.watch(accountSessionProvider);
       return ColabInvitationsNotifier();
     });
 
@@ -1024,13 +998,7 @@ class CasboxMessage {
 }
 
 class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
-  CasboxMessagesNotifier() : super(const []) {
-    // Show the last known Casbox messages immediately on cold start while the
-    // normal network refresh (triggered by splash / login / Casbox screen) runs.
-    // No eager network request here: it used to fire before the active account
-    // context was ready and duplicated the startup /api/casbox call.
-    unawaited(hydrateFromCache());
-  }
+  CasboxMessagesNotifier() : super(const []);
 
   bool isLoading = false;
   bool hasSyncedOnce = false;
@@ -1038,8 +1006,6 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
   final Set<String> _readIds = {};
   final Set<String> _explicitlyArchivedIds = {};
   final Set<String> _explicitlyUnarchivedIds = {};
-  final Map<String, List<CasboxMessage>> _accountCaches = {};
-  String _currentAccountId = 'default';
 
   void setMessagesForTesting(List<CasboxMessage> msgs) {
     state = msgs;
@@ -1071,16 +1037,6 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
   void clear() {
     _resetAccountState();
     state = const [];
-    _accountCaches.clear();
-  }
-
-  Future<void> switchAccountContext(String accountId) async {
-    _accountCaches[_currentAccountId] = state;
-    _currentAccountId = accountId;
-    _resetAccountState();
-    state = _accountCaches[accountId] ?? const [];
-    unawaited(hydrateFromCache());
-    await fetchMessages();
   }
 
   /// Populates Casbox state from the versioned on-disk cache (no network call).
@@ -1243,7 +1199,7 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
       if (!await TokenService.hasActiveSession()) return;
       final userEmail = await TokenService.getUserEmail() ?? '';
       if (!mounted || revision != _accountRevision) return;
-      final session = SessionCoordinator.instance.captureSession(userEmail);
+      final session = AccountSessionManager.instance.captureSession(userEmail);
       final fetchedFuture = CasboxRepository.fetchCasbox(
         userEmail,
         session.epoch,
@@ -1477,11 +1433,10 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
     // Sync full inbox & thread in the background without blocking callers
     // (local state already reflects the sent message immediately).
     unawaited(
-      Future.wait([
-        fetchMessages(),
-        fetchThreadMessages(to),
-      ]).catchError((Object error) {
-        print('[CASBOX] Message sent, but refresh failed: $error');
+      Future.wait([fetchMessages(), fetchThreadMessages(to)]).catchError((
+        Object error,
+      ) {
+        if (kDebugMode) debugPrint('[CASBOX]');
         return <void>[];
       }),
     );
@@ -1497,7 +1452,7 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
     try {
       await CasboxRepository.updateStatus(threadId, status);
     } catch (e) {
-      print('[CASBOX WARNING] updateStatus failed: $e');
+      if (kDebugMode) debugPrint('[CASBOX_WARNING]');
     }
   }
 
@@ -1612,7 +1567,7 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
       try {
         CasboxRepository.updateMessagesStatus(idsToMark, 'SEEN');
       } catch (e) {
-        print('[CASBOX WARNING] markThreadAsSeen failed: $e');
+        if (kDebugMode) debugPrint('[CASBOX_WARNING]');
       }
     }
   }
@@ -1643,7 +1598,7 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
       await CasboxRepository.archiveMessage(messageId, archived);
       print('[CASBOX NOTIFIER] archiveMessage backend call completed for $messageId (archived=$archived)');
     } catch (e) {
-      print('[CASBOX NOTIFIER ERROR] archiveMessage backend call failed: $e');
+      if (kDebugMode) debugPrint('[CASBOX_NOTIFIER_ERROR]');
     }
 
     // 3. Immediately retrieve fresh state from the backend API each time
@@ -1681,7 +1636,7 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
       await CasboxRepository.batchArchiveMessages(messageIds, archived);
       print('[CASBOX NOTIFIER] batchArchiveMessages backend call completed for ${messageIds.length} msgs (archived=$archived)');
     } catch (e) {
-      print('[CASBOX NOTIFIER ERROR] batchArchiveMessages backend call failed: $e');
+      if (kDebugMode) debugPrint('[CASBOX_NOTIFIER_ERROR]');
     }
 
     // 3. Immediately retrieve fresh state from the backend API each time
@@ -1697,7 +1652,7 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
     try {
       await CasboxRepository.deleteConversation(contactEmail);
     } catch (e) {
-      print('[CASBOX WARNING] deleteConversation failed: $e');
+      if (kDebugMode) debugPrint('[CASBOX_WARNING]');
     }
   }
 
@@ -1712,7 +1667,7 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
     try {
       await CasboxRepository.editMessage(messageId, newBody);
     } catch (e) {
-      print('[CASBOX WARNING] editMessage failed: $e');
+      if (kDebugMode) debugPrint('[CASBOX_WARNING]');
     }
   }
 
@@ -1777,6 +1732,7 @@ class CasboxMessagesNotifier extends StateNotifier<List<CasboxMessage>> {
 
 final casboxMessagesProvider =
     StateNotifierProvider<CasboxMessagesNotifier, List<CasboxMessage>>((ref) {
+      ref.watch(accountSessionProvider);
       return CasboxMessagesNotifier();
     });
 
@@ -1784,25 +1740,11 @@ final casboxMessagesProvider =
 
 class CasboxBlockedContactsNotifier extends StateNotifier<List<String>>
     with SessionGuardMixin<List<String>> {
-  CasboxBlockedContactsNotifier() : super(const []) {
-    fetchBlockedContacts();
-  }
+  CasboxBlockedContactsNotifier() : super(const []);
 
   bool isLoading = false;
   bool hasSyncedOnce = false;
   String? _loadedForEmail;
-  final Map<String, List<String>> _accountCaches = {};
-
-  void switchAccountContext(String accountEmail) {
-    final clean = SessionCoordinator.normalizeKey(accountEmail);
-    if (_loadedForEmail != null && _loadedForEmail != clean) {
-      _accountCaches[_loadedForEmail!] = state;
-    }
-    _loadedForEmail = null;
-    isLoading = false;
-    state = _accountCaches[clean] ?? const [];
-    unawaited(fetchBlockedContacts(force: true));
-  }
 
   Future<void> fetchBlockedContacts({bool force = false}) async {
     if (isLoading) return;
@@ -1821,9 +1763,8 @@ class CasboxBlockedContactsNotifier extends StateNotifier<List<String>>
       if (!isSessionCurrent(session)) return;
       state = contacts.toSet().toList();
       _loadedForEmail = email;
-      _accountCaches[email] = state;
     } catch (e) {
-      print('[BLOCKED CONTACTS] fetch error: $e');
+      if (kDebugMode) debugPrint('[BLOCKED_CONTACTS]');
     } finally {
       if (session == null || isSessionCurrent(session)) {
         isLoading = false;
@@ -1843,7 +1784,7 @@ class CasboxBlockedContactsNotifier extends StateNotifier<List<String>>
     try {
       await CasboxRepository.blockContact(clean, reason: reason);
     } catch (e) {
-      print('[BLOCKED CONTACTS] block error: $e');
+      if (kDebugMode) debugPrint('[BLOCKED_CONTACTS]');
     }
   }
 
@@ -1859,40 +1800,27 @@ class CasboxBlockedContactsNotifier extends StateNotifier<List<String>>
     try {
       await CasboxRepository.unblockContact(clean);
     } catch (e) {
-      print('[BLOCKED CONTACTS] unblock error: $e');
+      if (kDebugMode) debugPrint('[BLOCKED_CONTACTS]');
     }
   }
 }
 
 final casboxBlockedContactsProvider =
     StateNotifierProvider<CasboxBlockedContactsNotifier, List<String>>((ref) {
-  return CasboxBlockedContactsNotifier();
-});
+      ref.watch(accountSessionProvider);
+      return CasboxBlockedContactsNotifier();
+    });
 
 // ── Connections Provider ──────────────────────────────────────────────────
 
 class CasboxConnectionsNotifier
     extends StateNotifier<List<Map<String, dynamic>>>
     with SessionGuardMixin<List<Map<String, dynamic>>> {
-  CasboxConnectionsNotifier() : super(const []) {
-    fetchConnections();
-  }
+  CasboxConnectionsNotifier() : super(const []);
 
   bool isLoading = false;
   bool hasSyncedOnce = false;
   String? _loadedForEmail;
-  final Map<String, List<Map<String, dynamic>>> _accountCaches = {};
-
-  void switchAccountContext(String accountEmail) {
-    final clean = SessionCoordinator.normalizeKey(accountEmail);
-    if (_loadedForEmail != null && _loadedForEmail != clean) {
-      _accountCaches[_loadedForEmail!] = state;
-    }
-    _loadedForEmail = null;
-    isLoading = false;
-    state = _accountCaches[clean] ?? const [];
-    unawaited(fetchConnections(clean, true));
-  }
 
   Future<void> fetchConnections([String? userEmail, bool force = false]) async {
     if (isLoading) return;
@@ -2081,11 +2009,12 @@ class CasboxConnectionsNotifier
       if (isSessionCurrent(session)) {
         state = merged.values.toList();
         _loadedForEmail = myEmail;
-        _accountCaches[myEmail] = state;
-        print('[CASBOX CONNECTIONS] fetchConnections loaded ${state.length} unique connections (no duplicates)');
+        print(
+          '[CASBOX CONNECTIONS] fetchConnections loaded ${state.length} unique connections (no duplicates)',
+        );
       }
     } catch (e) {
-      print('[CASBOX CONNECTIONS] fetch error: $e');
+      if (kDebugMode) debugPrint('[CASBOX_CONNECTIONS]');
     } finally {
       if (mounted && (session == null || isSessionCurrent(session))) {
         isLoading = false;
@@ -2126,7 +2055,7 @@ class CasboxConnectionsNotifier
       try {
         await CasboxRepository.updateConnectionStatus(numericId, newStatus);
       } catch (e) {
-        print('[CASBOX CONNECTIONS] update error: $e');
+        if (kDebugMode) debugPrint('[CASBOX_CONNECTIONS]');
       }
     }
 
@@ -2146,38 +2075,28 @@ class CasboxConnectionsNotifier
       }
       await CasboxRepository.updateAuthorizedContacts(updated);
     } catch (e) {
-      print('[CASBOX CONNECTIONS] authorized contacts update error: $e');
+      if (kDebugMode) debugPrint('[CASBOX_CONNECTIONS]');
     }
   }
 }
 
 final casboxConnectionsProvider =
-    StateNotifierProvider<CasboxConnectionsNotifier, List<Map<String, dynamic>>>((ref) {
-  return CasboxConnectionsNotifier();
-});
+    StateNotifierProvider<
+      CasboxConnectionsNotifier,
+      List<Map<String, dynamic>>
+    >((ref) {
+      ref.watch(accountSessionProvider);
+      return CasboxConnectionsNotifier();
+    });
 
 // ── Contact Aliases Provider ──────────────────────────────────────────────
 
 class CasboxAliasesNotifier extends StateNotifier<Map<String, String>>
     with SessionGuardMixin<Map<String, String>> {
-  CasboxAliasesNotifier() : super(const {}) {
-    fetchAliases();
-  }
+  CasboxAliasesNotifier() : super(const {});
 
   bool _isFetching = false;
   String? _loadedForEmail;
-  final Map<String, Map<String, String>> _accountCaches = {};
-
-  void switchAccountContext(String accountEmail) {
-    final clean = SessionCoordinator.normalizeKey(accountEmail);
-    if (_loadedForEmail != null && _loadedForEmail != clean) {
-      _accountCaches[_loadedForEmail!] = state;
-    }
-    _loadedForEmail = null;
-    _isFetching = false;
-    state = _accountCaches[clean] ?? const {};
-    unawaited(fetchAliases(force: true));
-  }
 
   Future<void> fetchAliases({bool force = false}) async {
     if (_isFetching) return;
@@ -2196,9 +2115,8 @@ class CasboxAliasesNotifier extends StateNotifier<Map<String, String>>
       if (!isSessionCurrent(session)) return;
       state = Map<String, String>.from(aliases);
       _loadedForEmail = email;
-      _accountCaches[email] = state;
     } catch (e) {
-      print('[CASBOX ALIASES] fetch error: $e');
+      if (kDebugMode) debugPrint('[CASBOX_ALIASES]');
     } finally {
       if (session == null || isSessionCurrent(session)) {
         _isFetching = false;
@@ -2212,7 +2130,7 @@ class CasboxAliasesNotifier extends StateNotifier<Map<String, String>>
     try {
       await CasboxRepository.setContactAlias(contactUserId, customName);
     } catch (e) {
-      print('[CASBOX ALIASES] set error: $e');
+      if (kDebugMode) debugPrint('[CASBOX_ALIASES]');
     }
   }
 
@@ -2223,12 +2141,13 @@ class CasboxAliasesNotifier extends StateNotifier<Map<String, String>>
     try {
       await CasboxRepository.deleteContactAlias(contactUserId);
     } catch (e) {
-      print('[CASBOX ALIASES] delete error: $e');
+      if (kDebugMode) debugPrint('[CASBOX_ALIASES]');
     }
   }
 }
 
 final casboxAliasesProvider =
     StateNotifierProvider<CasboxAliasesNotifier, Map<String, String>>((ref) {
-  return CasboxAliasesNotifier();
-});
+      ref.watch(accountSessionProvider);
+      return CasboxAliasesNotifier();
+    });

@@ -1,3 +1,4 @@
+import '../../../core/network/session_coordinator.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
@@ -70,30 +71,28 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
   String _archiveFilterTab = 'All';
   String _starFilterTab = 'All';
   Timer? _activeGroupSyncTimer;
-  bool _isLoadingGroups = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      ref.read(colabInvitationsProvider.notifier).loadInvitations(force: true);
-      if (ref.read(colabListProvider).isEmpty) {
-        setState(() => _isLoadingGroups = true);
-        try {
-          await ref.read(colabListProvider.notifier).loadGroups();
-        } finally {
-          if (mounted) setState(() => _isLoadingGroups = false);
-        }
-      } else {
-        ref.read(colabListProvider.notifier).loadGroups();
+    final account = AccountSessionManager.instance.activeSession;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || (account != null && !AccountSessionManager.instance.owns(account))) {
+        return;
+      }
+      final group = ref.read(selectedColabIdProvider);
+      if (group != null && group.isNotEmpty) {
+        final chats = ref.read(colabListProvider.notifier);
+        unawaited(chats.fetchMessagesForGroup(group));
+        unawaited(chats.fetchBroadcastsForGroup(group));
       }
     });
-    // Fast real-time sync for active open chat & live invitations (when Colab is active)
+    // Synchronize invitations and open discussions while Colab is visible.
     _activeGroupSyncTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       if (!mounted) return;
+      if (account != null && !AccountSessionManager.instance.owns(account)) { return; }
       final activeFolder = ref.read(appUiProvider).activeFolder;
-      if (activeFolder == 'Casbox') return;
+      if (activeFolder != 'Chat' && activeFolder != 'Colab' && activeFolder != 'ColabArchive' && activeFolder != 'ColabStar') { return; }
       ref.read(colabInvitationsProvider.notifier).loadInvitations(force: true);
       final selectedGroupId = ref.read(selectedColabIdProvider);
       if (selectedGroupId != null && selectedGroupId.isNotEmpty) {
@@ -429,8 +428,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
                 // Group list or Empty state
                 Expanded(
                   child: displayedGroups.isEmpty
-                      ? (_isLoadingGroups ||
-                              ref.read(colabListProvider.notifier).isLoading)
+                      ? (ref.read(colabListProvider.notifier).isLoading)
                           ? const Center(
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
@@ -3621,7 +3619,7 @@ class _ColabScreenState extends ConsumerState<ColabScreen> {
           const Divider(height: 1),
           Expanded(
             child:
-                !broadcastsLoadedIds.contains(group.id) &&
+                !ref.read(colabListProvider.notifier).broadcastsLoadedIds.contains(group.id) &&
                     group.broadcasts.isEmpty
                 ? Center(
                     child: Column(
@@ -4684,8 +4682,10 @@ class _CasboxInteractiveWidgetState
 
   void _startPeriodicPolling() {
     _casboxPollingTimer?.cancel();
+    final account = AccountSessionManager.instance.activeSession;
     _casboxPollingTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
       if (!mounted || _isPolling) return;
+      if (account != null && !AccountSessionManager.instance.owns(account)) { return; }
       final path = GoRouter.maybeOf(context)
           ?.routeInformationProvider
           .value
@@ -9016,7 +9016,7 @@ class _CommentsSectionState extends State<CommentsSection> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // Only fetch if messages haven't been loaded yet for this group
-      if (!messagesLoadedIds.contains(widget.group.id)) {
+      if (!widget.ref.read(colabListProvider.notifier).messagesLoadedIds.contains(widget.group.id)) {
         widget.ref
             .read(colabListProvider.notifier)
             .fetchMessagesForGroup(widget.group.id);
@@ -9784,7 +9784,7 @@ class _CommentsSectionState extends State<CommentsSection> {
           // Comments list
           Expanded(
             child:
-                !messagesLoadedIds.contains(widget.group.id) &&
+                !widget.ref.read(colabListProvider.notifier).messagesLoadedIds.contains(widget.group.id) &&
                     widget.group.comments.isEmpty
                 ? Center(
                     child: Column(
@@ -10275,8 +10275,10 @@ class _CasboxDetailPageState extends ConsumerState<_CasboxDetailPage> {
 
   void _startThreadPolling() {
     _threadPollingTimer?.cancel();
+    final account = AccountSessionManager.instance.activeSession;
     _threadPollingTimer = Timer.periodic(const Duration(seconds: 4), (_) async {
       if (!mounted || _isThreadPolling) return;
+      if (account != null && !AccountSessionManager.instance.owns(account)) { return; }
       _isThreadPolling = true;
       try {
         final initialMsg = widget.initialMsg;

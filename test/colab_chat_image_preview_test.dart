@@ -56,8 +56,6 @@ void main() {
         broadcasts: [],
       );
 
-      messagesLoadedIds.add('group_1');
-
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp(

@@ -3,363 +3,376 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_bnx_mail/core/network/api_client.dart';
+import 'package:flutter_bnx_mail/core/network/api_exception.dart';
 import 'package:flutter_bnx_mail/core/network/dio_client.dart';
 import 'package:flutter_bnx_mail/core/network/session_coordinator.dart';
 import 'package:flutter_bnx_mail/core/network/token_service.dart';
+import 'package:flutter_bnx_mail/data/all_inboxes_provider.dart';
+import 'package:flutter_bnx_mail/data/repositories/auth_repository.dart';
+import 'package:flutter_bnx_mail/data/repositories/group_repository.dart';
+import 'package:flutter_bnx_mail/data/repositories/label_repository.dart';
+import 'package:flutter_bnx_mail/data/repositories/mail_repository.dart';
+import 'package:flutter_test/flutter_test.dart';
 
-class _GuardedTestNotifier extends StateNotifier<List<String>>
-    with SessionGuardMixin<List<String>> {
-  _GuardedTestNotifier() : super(const []);
+import 'support/account_test_support.dart';
 
-  Future<void> loadWithDelay(
-    String expectedEmail,
-    Future<List<String>> future,
-  ) async {
-    final session = captureSession(expectedEmail);
-    final result = await future;
-    if (!isSessionCurrent(session)) return;
-    state = result;
-  }
-}
+const a = 'a@bnxmail.com';
+const b = 'b+team@bnxmail.com';
 
-class _CountingAdapter implements HttpClientAdapter {
-  _CountingAdapter(this.handler);
-
-  final Future<ResponseBody> Function(RequestOptions options) handler;
-  int callCount = 0;
-  final List<RequestOptions> requests = [];
+class Adapter implements HttpClientAdapter {
+  Adapter(this.handle);
+  final FutureOr<ResponseBody> Function(RequestOptions request) handle;
+  final requests = <RequestOptions>[];
 
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
-    Stream<Uint8List>? requestStream,
+    Stream<Uint8List>? stream,
     Future<void>? cancelFuture,
   ) async {
-    callCount++;
     requests.add(options);
-    return handler(options);
+    return handle(options);
   }
 
   @override
   void close({bool force = false}) {}
 }
 
-ResponseBody _jsonBody(Map<String, dynamic> data, {int statusCode = 200}) {
-  return ResponseBody.fromString(
-    jsonEncode(data),
-    statusCode,
-    headers: {
-      Headers.contentTypeHeader: [Headers.jsonContentType],
+ResponseBody response(Object value, [int status = 200]) =>
+    ResponseBody.fromString(
+      jsonEncode(value),
+      status,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+
+ResponseBody inbox(String owner) => response({
+  'data': [
+    {
+      'uid': '123',
+      'from': 'sender@bnxmail.com',
+      'to': owner,
+      'subject': 'Inbox for $owner',
     },
-  );
-}
+  ],
+});
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  late HttpClientAdapter originalAdapter;
+  final manager = AccountSessionManager.instance;
+  late HttpClientAdapter previous;
+  late HttpClientAdapter previousRefresh;
 
   setUp(() async {
-    originalAdapter = ApiClient.dio.httpClientAdapter;
-    SessionCoordinator.instance.reset();
+    installAccountStorage();
+    await TokenService.clearAll();
+    previous = ApiClient.dio.httpClientAdapter;
+    previousRefresh = DioClient.refreshClient.httpClientAdapter;
     ApiClient.resetInFlightDedupe();
-    ApiClient.resetRefreshState();
+    await activateAccount(a, 'token-a', refreshToken: 'refresh-a');
+    await seedAccount(b, 'token-b', refreshToken: 'refresh-b');
   });
 
   tearDown(() {
-    ApiClient.dio.httpClientAdapter = originalAdapter;
-    SessionCoordinator.instance.reset();
-    ApiClient.resetInFlightDedupe();
+    ApiClient.dio.httpClientAdapter = previous;
+    DioClient.refreshClient.httpClientAdapter = previousRefresh;
+    manager.reset();
   });
 
   test(
-    'switchAccount executes atomically: bumps epoch, cancels previous tokens, swaps creds before event',
+    'successful and failed add-account authentication leave A selected',
     () async {
-      final coordinator = SessionCoordinator.instance;
-      final order = <String>[];
-
-      final sub = coordinator.events.listen((event) {
-        order.add('event:${event.email}:e${event.epoch}');
+      final session = manager.activeSession;
+      final transport = Adapter((request) {
+        expect(request.headers['Authorization'], isNull);
+        final body =
+            (request.data is String
+                    ? jsonDecode(request.data as String)
+                    : request.data)
+                as Map;
+        return body['password'] == 'wrong'
+            ? response({'message': 'Invalid login'}, 401)
+            : response({
+                'data': {
+                  'accessToken': 'token-c',
+                  'refreshToken': 'refresh-c',
+                  'user': {
+                    'email': ' C@BNXMAIL.COM ',
+                    'id': 3,
+                    'accountType': 'PERSONAL',
+                    'role': 'USER',
+                  },
+                },
+              });
       });
-      addTearDown(sub.cancel);
-
-      final eventA = await coordinator.switchAccount(
-        'alice@bnxmail.com',
-        userId: 'u_alice',
-        onResetTransientUi: () => order.add('resetA'),
-        swapCredentialsOverride: (email) async {
-          order.add('swap:$email');
-        },
+      ApiClient.dio.httpClientAdapter = transport;
+      await expectLater(
+        AuthRepository.login('c@bnxmail.com', 'wrong'),
+        throwsA(isA<ApiException>()),
       );
-      final auxTokenA = CancelToken();
-      coordinator.registerCancelToken(eventA.epoch, auxTokenA);
-      await Future<void>.delayed(Duration.zero);
-
-      final eventB = await coordinator.switchAccount(
-        'bob@bnxmail.com',
-        userId: 'u_bob',
-        onResetTransientUi: () => order.add('resetB'),
-        swapCredentialsOverride: (email) async {
-          order.add('swap:$email');
-        },
+      expect(await TokenService.vault.getAccount('c@bnxmail.com'), isNull);
+      expect(
+        (await AuthRepository.login('c@bnxmail.com', 'password')).email,
+        'c@bnxmail.com',
       );
-      await Future<void>.delayed(Duration.zero);
+      expect(
+        (await TokenService.vault.getAccount('c@bnxmail.com'))?.userId,
+        '3',
+      );
+      expect(manager.activeSession, same(session));
+      expect(await TokenService.getAccessToken(), 'token-a');
+      expect(
+        transport.requests.map((request) => request.path),
+        everyElement('/api/auth/login'),
+      );
+    },
+  );
 
-      expect(eventB.epoch, greaterThan(eventA.epoch));
-      expect(eventA.cancelToken.isCancelled, isTrue);
-      expect(auxTokenA.isCancelled, isTrue);
-      expect(eventB.cancelToken.isCancelled, isFalse);
-      expect(coordinator.activeAccountEmail, 'bob@bnxmail.com');
-      expect(coordinator.activeUserId, 'u_bob');
-      expect(order, [
-        'resetA',
-        'swap:alice@bnxmail.com',
-        'event:alice@bnxmail.com:e${eventA.epoch}',
-        'resetB',
-        'swap:bob@bnxmail.com',
-        'event:bob@bnxmail.com:e${eventB.epoch}',
-      ]);
+  test('delayed 401 and 403 are discarded through A to B to A', () async {
+    final gate = Completer<void>();
+    final started = Completer<void>();
+    var incoming = 0;
+    final transport = Adapter((req) async {
+      if (req.headers['Authorization'] == 'Bearer token-a' &&
+          req.path != '/fresh') {
+        if (++incoming == 2) started.complete();
+        await gate.future;
+        return response({}, req.path == '/401' ? 401 : 403);
+      }
+      return response({'success': true});
+    });
+    ApiClient.dio.httpClientAdapter = transport;
+    final originalA = manager.activeSession!;
+    final pending = [
+      for (final code in [401, 403])
+        expectLater(
+          ApiClient.get('/$code'),
+          throwsA(
+            isA<ApiException>().having((e) => e.isCancelled, 'cancelled', true),
+          ),
+        ),
+    ];
+    await started.future;
+    await manager.switchAccount(b);
+    expect(await TokenService.getAccessToken(), 'token-b');
+    final intermediate = manager.activeSession!;
+    await manager.switchAccount(a);
+    gate.complete();
+    await Future.wait(pending);
+    expect(originalA.isDisposed, isTrue);
+    expect(intermediate.isDisposed, isTrue);
+    expect(manager.activeSession!.epoch, greaterThan(originalA.epoch));
+    expect(await ApiClient.get('/fresh'), {'success': true});
+    expect(await TokenService.getAccessToken(), 'token-a');
+  });
+
+  test('chat and labels use the selected owner and encoded email', () async {
+    final transport = Adapter((_) => response({'data': []}));
+    ApiClient.dio.httpClientAdapter = transport;
+    for (final (owner, token) in [(a, 'token-a'), (b, 'token-b')]) {
+      await manager.switchAccount(owner);
+      await GroupRepository.fetchGroups(owner);
+      await LabelRepository.fetchLabels(expectedEmail: owner);
+      final chat = transport.requests[transport.requests.length - 2];
+      final labels = transport.requests.last;
+      expect(chat.path, '/api/chat/user/${Uri.encodeComponent(owner)}');
+      expect(labels.uri.queryParameters['userEmail'], owner);
+      for (final req in [chat, labels]) {
+        expect(req.extra['_requestAccount'], owner);
+        expect(req.headers['Authorization'], 'Bearer $token');
+      }
+    }
+  });
+
+  test(
+    'same-owner GETs coalesce while query variants and detached owners do not',
+    () async {
+      final gate = Completer<void>();
+      final started = Completer<void>();
+      var count = 0;
+      final transport = Adapter((request) async {
+        if (++count == 3) started.complete();
+        await gate.future;
+        return inbox(request.extra['_requestAccount'] as String);
+      });
+      ApiClient.dio.httpClientAdapter = transport;
+      final requests = [
+        ApiClient.get(
+          '/api/mail/inbox',
+          queryParams: {'page': '1', 'limit': '20'},
+        ),
+        ApiClient.get(
+          '/api/mail/inbox',
+          queryParams: {'limit': '20', 'page': '1'},
+        ),
+        ApiClient.get(
+          '/api/mail/inbox',
+          queryParams: {'page': '2', 'limit': '20'},
+        ),
+        manager.runForAccount(
+          b,
+          () => ApiClient.get(
+            '/api/mail/inbox',
+            queryParams: {'page': '1', 'limit': '20'},
+          ),
+        ),
+      ];
+      await started.future;
+      gate.complete();
+      await Future.wait(requests);
+      expect(transport.requests, hasLength(3));
+      expect(
+        transport.requests.where(
+          (req) => req.headers['Authorization'] == 'Bearer token-b',
+        ),
+        hasLength(1),
+      );
     },
   );
 
   test(
-    'rapid A -> B -> A drops late slow response from first A epoch',
+    'Casbox delivery shares identical operations and accepts plain HTTP 200',
     () async {
-      final coordinator = SessionCoordinator.instance;
-      final notifier = _GuardedTestNotifier();
-      addTearDown(notifier.dispose);
-
-      final slowEpoch1A = Completer<List<String>>();
-      final fastEpoch3A = Completer<List<String>>();
-
-      // Epoch 1: Account A starts slow fetch
-      await coordinator.switchAccount(
-        'a@bnxmail.com',
-        swapCredentialsOverride: (_) async {},
-      );
-      final f1 = notifier.loadWithDelay('a@bnxmail.com', slowEpoch1A.future);
-
-      // Epoch 2: Switch to Account B
-      await coordinator.switchAccount(
-        'b@bnxmail.com',
-        swapCredentialsOverride: (_) async {},
-      );
-
-      // Epoch 3: Switch back to Account A and commit fresh data
-      await coordinator.switchAccount(
-        'a@bnxmail.com',
-        swapCredentialsOverride: (_) async {},
-      );
-      final f3 = notifier.loadWithDelay('a@bnxmail.com', fastEpoch3A.future);
-
-      fastEpoch3A.complete(['fresh-a-epoch3']);
-      await f3;
-      expect(notifier.state, ['fresh-a-epoch3']);
-
-      // Now epoch 1's slow response arrives late — MUST be dropped even though
-      // the active email is A again!
-      slowEpoch1A.complete(['stale-a-epoch1']);
-      await f1;
-      expect(notifier.state, ['fresh-a-epoch3']);
-    },
-  );
-
-  test(
-    '401/403 from stale epoch is isolated, suppresses toast, and never overwrites active token',
-    () async {
-      final coordinator = SessionCoordinator.instance;
-      await TokenService.setActiveCredentialsAtomic(
-        email: 'a@bnxmail.com',
-        accessToken: 'token-a',
-        refreshToken: 'refresh-a',
-      );
-      await TokenService.saveAccountToRegistry(
-        email: 'b@bnxmail.com',
-        name: 'Bob',
-        accessToken: 'token-b',
-        refreshToken: 'refresh-b',
-      );
-      final eventA = await coordinator.switchAccount(
-        'a@bnxmail.com',
-        accessToken: 'token-a',
-        refreshToken: 'refresh-a',
-      );
-
-      final responseGate = Completer<void>();
-      final adapter = _CountingAdapter((options) async {
-        await responseGate.future;
-        return _jsonBody({'message': 'Forbidden'}, statusCode: 403);
-      });
-      final testDio = DioClient.createConfiguredDio(baseUrl: 'https://test.local');
-      testDio.httpClientAdapter = adapter;
-
-      // Start request bound to Account A's epoch
-      final reqFuture = testDio.get<dynamic>(
-        '/api/chat/user/a%40bnxmail.com',
-        options: Options(
-          extra: {
-            '_requestEpoch': eventA.epoch,
-            '_requestAccount': 'a@bnxmail.com',
+      final adapter = Adapter(
+        (_) => ResponseBody.fromString(
+          'OK',
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
           },
         ),
       );
-
-      // Give onRequest a microtask to dispatch with token-a
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-      expect(adapter.requests.single.headers['Authorization'], 'Bearer token-a');
-
-      // Switch to Account B while A's request is still in flight
-      await coordinator.switchAccount(
-        'b@bnxmail.com',
-        accessToken: 'token-b',
-        refreshToken: 'refresh-b',
-      );
-
-      // Release the 403 from Account A
-      responseGate.complete();
-      DioException? caught;
-      try {
-        await reqFuture;
-      } on DioException catch (e) {
-        caught = e;
-      }
-
-      expect(caught, isNotNull);
-      expect(caught!.requestOptions.extra['_staleEpochError'], isTrue);
-      expect(caught.requestOptions.extra['_suppressErrorToast'], isTrue);
-      expect(adapter.callCount, 1); // No retry with token-b
-      expect(await TokenService.getAccessToken(), 'token-b');
-      expect(await TokenService.getUserEmail(), 'b@bnxmail.com');
-    },
-  );
-
-  test(
-    'stale request queued before switch is aborted before dispatch (prevents 403 mismatch)',
-    () async {
-      final coordinator = SessionCoordinator.instance;
-      final eventA = await coordinator.switchAccount(
-        'a@bnxmail.com',
-        accessToken: 'token-a',
-      );
-      await coordinator.switchAccount(
-        'b@bnxmail.com',
-        accessToken: 'token-b',
-      );
-
-      final adapter = _CountingAdapter(
-        (_) async => _jsonBody({'success': true}),
-      );
-      final testDio = DioClient.createConfiguredDio(baseUrl: 'https://test.local');
-      testDio.httpClientAdapter = adapter;
-
-      DioException? caught;
-      try {
-        await testDio.get<dynamic>(
-          '/api/chat/user/b%40bnxmail.com',
-          options: Options(
-            extra: {
-              '_requestEpoch': eventA.epoch,
-              '_requestAccount': 'a@bnxmail.com',
-            },
-          ),
-        );
-      } on DioException catch (e) {
-        caught = e;
-      }
-
-      expect(caught, isNotNull);
-      expect(caught!.type, DioExceptionType.cancel);
-      expect(caught.requestOptions.extra['_staleEpochError'], isTrue);
-      expect(caught.requestOptions.extra['_suppressErrorToast'], isTrue);
-      expect(adapter.callCount, 0);
-    },
-  );
-
-  test(
-    'concurrent GET settings/quota/casbox and POST casbox/delivered are deduplicated per (account, epoch)',
-    () async {
-      final coordinator = SessionCoordinator.instance;
-      await coordinator.switchAccount(
-        'a@bnxmail.com',
-        accessToken: 'token-a',
-      );
-
-      final gate = Completer<void>();
-      final adapter = _CountingAdapter((options) async {
-        await gate.future;
-        return _jsonBody({'success': true, 'path': options.path});
-      });
       ApiClient.dio.httpClientAdapter = adapter;
+      final result = await Future.wait([
+        ApiClient.post('/api/casbox/delivered', body: {'id': '1'}),
+        ApiClient.post('/api/casbox/delivered', body: {'id': '1'}),
+        ApiClient.post('/api/casbox/delivered', body: {'id': '2'}),
+      ]);
+      expect(adapter.requests, hasLength(2));
+      expect(result.map((entry) => entry['success']), everyElement(true));
+      await ApiClient.post('/api/casbox/delivered', body: {'id': '1'});
+      expect(adapter.requests, hasLength(3));
+    },
+  );
 
-      final calls = <Future<Map<String, dynamic>>>[
-        ApiClient.get('/api/users/settings'),
-        ApiClient.get('/api/users/settings'),
-        ApiClient.get('/api/mail/storage-quota'),
-        ApiClient.get('/api/mail/storage-quota'),
-        ApiClient.get('/api/casbox'),
-        ApiClient.get('/api/casbox'),
-        ApiClient.post('/api/casbox/delivered'),
-        ApiClient.post('/api/casbox/delivered'),
-      ];
-
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      gate.complete();
-      final results = await Future.wait(calls);
-
-      expect(results.length, 8);
-      // Exactly 1 request per unique endpoint: settings, quota, casbox, delivered
-      expect(adapter.callCount, 4);
-      final paths = adapter.requests.map((r) => '${r.method} ${r.path}').toSet();
-      expect(paths, {
-        'GET /api/users/settings',
-        'GET /api/mail/storage-quota',
-        'GET /api/casbox',
-        'POST /api/casbox/delivered',
+  test(
+    'All Inboxes preserves equal IDs, partial results, and owner actions',
+    () async {
+      var failB = false;
+      final transport = Adapter((req) {
+        final owner = req.extra['_requestAccount'] as String;
+        if (req.method != 'GET') return response({'success': true});
+        return failB && owner == b ? response({}, 503) : inbox(owner);
       });
+      ApiClient.dio.httpClientAdapter = transport;
+      final all = AllInboxesNotifier();
+      addTearDown(all.dispose);
+      final initial = all.loadAllInboxes();
+      expect(all.state.isInitialSyncPending, isTrue);
+      await initial;
+      expect(
+        all.state.emails.map((email) => (email.ownerEmail, email.id)).toSet(),
+        {(a, '123'), (b, '123')},
+      );
+      failB = true;
+      await all.loadAllInboxes();
+      expect(all.state.failedAccounts, {b});
+      expect(all.state.emails, hasLength(2));
+      final message = all.state.emails.singleWhere(
+        (email) => email.ownerEmail == b,
+      );
+      await all.toggleStar(message, 'Inbox');
+      await all.withOwner(
+        message,
+        () =>
+            MailRepository.sendEmail(to: a, subject: 'Reply', content: 'Reply'),
+      );
+      await all.archive(message, 'Inbox');
+      await all.trash(message, 'Inbox');
+      final writes = transport.requests.where((req) => req.method != 'GET');
+      expect(writes.map((req) => req.path).toSet(), {
+        '/api/mail/star/123',
+        '/api/mail/send',
+        '/api/mail/archive/123',
+        '/api/mail/trash/123',
+      });
+      expect(
+        writes.map((req) => req.headers['Authorization']),
+        everyElement('Bearer token-b'),
+      );
+      expect(manager.activeAccountEmail, a);
     },
   );
 
   test(
-    'non-JSON 200 responses normalize safely without throwing FormatException',
+    'refresh is independent per account and a removed account cannot return',
     () async {
-      final plain = await ApiClient.normalizeResponseForTesting(
-        'OK',
-        statusCode: 200,
-      );
-      expect(plain['success'], isTrue);
-      expect(plain['rawBody'], 'OK');
-
-      final html = await ApiClient.normalizeResponseForTesting(
-        '<html><body>OK</body></html>',
-        statusCode: 200,
-      );
-      expect(html['success'], isTrue);
-      expect(html['rawBody'], '<html><body>OK</body></html>');
-
-      final empty = await ApiClient.normalizeResponseForTesting(
-        '',
-        statusCode: 200,
-      );
-      expect(empty['success'], isTrue);
+      final bGate = Completer<void>();
+      final bStarted = Completer<void>();
+      final transport = Adapter((req) async {
+        final body =
+            (req.data is String ? jsonDecode(req.data as String) : req.data)
+                as Map;
+        final refresh = body['refreshToken'];
+        if (refresh == 'refresh-b') {
+          bStarted.complete();
+          await bGate.future;
+        }
+        return response({
+          'accessToken': '$refresh-rotated',
+          'refreshToken': '$refresh-next',
+        });
+      });
+      DioClient.refreshClient.httpClientAdapter = transport;
+      final refreshA = Future.wait([
+        ApiClient.refreshSessionSilently(targetEmail: a),
+        ApiClient.refreshSessionSilently(targetEmail: a),
+      ]);
+      final refreshB = ApiClient.refreshSessionSilently(targetEmail: b);
+      await bStarted.future;
+      expect(await refreshA, [true, true]);
+      await TokenService.vault.removeAccount(b);
+      bGate.complete();
+      expect(await refreshB, isFalse);
+      expect(await TokenService.vault.getAccount(b), isNull);
+      expect(await TokenService.getAccessToken(), 'refresh-a-rotated');
+      expect(transport.requests, hasLength(2));
     },
   );
 
   test(
-    'assigned email labels are isolated per accountEmail',
+    'multipart begun by A cannot dispatch under B after preparing its file',
     () async {
-      await TokenService.saveAssignedEmailLabel(
-        'uid-10',
-        'Finance',
-        'a@bnxmail.com',
+      final transport = Adapter((_) => response({'success': true}));
+      ApiClient.dio.httpClientAdapter = transport;
+      final file = Completer<FormData>();
+      final pending = expectLater(
+        ApiClient.uploadFormData(
+          '/api/mail/drafts/123/attachments',
+          formDataBuilder: () => file.future,
+        ),
+        throwsA(
+          isA<ApiException>().having((e) => e.isCancelled, 'cancelled', true),
+        ),
       );
-      final labelsA = await TokenService.getAssignedEmailLabels('a@bnxmail.com');
-      final labelsB = await TokenService.getAssignedEmailLabels('b@bnxmail.com');
+      await manager.switchAccount(b);
+      file.complete(FormData.fromMap({'file': 'test'}));
+      await pending;
+      expect(transport.requests, isEmpty);
+    },
+  );
 
-      expect(labelsA['uid-10'], ['Finance']);
-      expect(labelsB['uid-10'], isNull);
+  test(
+    'foreign hosts and redirect responses cannot receive account headers',
+    () async {
+      final transport = Adapter((req) => response({'success': true}));
+      ApiClient.dio.httpClientAdapter = transport;
+      await ApiClient.get('https://unrelated.example/image');
+      await ApiClient.get('/api/mail/inbox');
+      expect(transport.requests.first.headers['Authorization'], isNull);
+      expect(transport.requests.last.followRedirects, isFalse);
     },
   );
 }

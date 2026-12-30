@@ -1,66 +1,58 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/account_provider.dart';
 import '../../data/app_state_provider.dart';
+import '../network/session_coordinator.dart';
+import '../network/token_service.dart';
 import '../router/router.dart';
 import 'notification_model.dart';
 
-/// Dedicated NotificationRouter responsible for routing notification tap events
-/// to the correct account and opening the email in the existing email detail screen.
 class NotificationRouter {
-  /// Routes a notification event by selecting the target account (if needed)
-  /// and opening the email detail screen reusing existing application navigation.
   static Future<void> routeNotification(
     NotificationEvent event,
     WidgetRef ref,
   ) async {
+    final manager = AccountSessionManager.instance;
+    final originatingSession = manager.activeSession;
+    final originatingEpoch = manager.epoch;
+    final target = AccountSessionManager.normalizeKey(
+      event.effectiveAccountIdentifier ?? '',
+    );
     try {
-      final targetAccount = event.effectiveAccountIdentifier;
+      AccountSession? destination = originatingSession;
+      if (target.isNotEmpty && target != originatingSession?.email) {
+        final accounts = ref.read(accountsProvider.notifier);
+        final records = await TokenService.vault.getAllAccounts();
+        if (originatingEpoch != manager.epoch) return;
+        final account = records
+            .where(
+              (entry) =>
+                  entry.email == target || entry.userId.toLowerCase() == target,
+            )
+            .firstOrNull;
+        if (account == null) return;
+        await accounts.switchAccount(account.email);
+        destination = manager.activeSession;
+        if (destination?.email != account.email) return;
+      }
+      if (destination == null ||
+          !manager.owns(destination) ||
+          !ref.context.mounted) {
+        return;
+      }
       final emailId = event.effectiveEmailId;
-
-      print('[NOTIFICATION] Routing to account: ${targetAccount ?? "current active"}');
-
-      // Step 1: Account Switching (if notification specifies an account)
-      if (targetAccount != null && targetAccount.isNotEmpty) {
-        final activeAccount = ref.read(activeAccountProvider);
-        final currentEmail = activeAccount.email.trim().toLowerCase();
-        final currentId = activeAccount.id.trim().toLowerCase();
-        final cleanTarget = targetAccount.trim().toLowerCase();
-
-        if (currentEmail != cleanTarget && currentId != cleanTarget) {
-          print('[NOTIFICATION] Switching active account to $targetAccount');
-          final accounts = ref.read(accountsProvider);
-          final matchingAcc = accounts.firstWhere(
-            (a) =>
-                a.email.trim().toLowerCase() == cleanTarget ||
-                a.id.trim().toLowerCase() == cleanTarget,
-            orElse: () => activeAccount,
-          );
-
-          if (matchingAcc.id.isNotEmpty && matchingAcc.id != 'loading') {
-            await ref
-                .read(accountsProvider.notifier)
-                .switchAccount(matchingAcc.id, ref);
-          }
-        }
-      }
-
-      // Step 2: Email Detail Navigation (reusing existing email detail route)
-      if (emailId != null && emailId.isNotEmpty) {
-        print('[NOTIFICATION] Opening email: $emailId');
-        // Update selected email in app state
-        ref.read(appUiProvider.notifier).selectEmail(emailId);
-
-        // Navigate using existing router path /email/:id
-        goRouter.go('/email/$emailId');
-        print('[NOTIFICATION] Navigation completed');
-      } else {
-        print('[NOTIFICATION] No email ID provided, opening Inbox');
-        ref.read(appUiProvider.notifier).selectFolder('Inbox');
+      final ui = ref.read(appUiProvider.notifier);
+      if (emailId == null || emailId.isEmpty) {
+        ui.selectFolder('Inbox');
         goRouter.go('/home');
-        print('[NOTIFICATION] Navigation completed');
+      } else if (target.isNotEmpty) {
+        ui.selectEmail(emailId);
+        goRouter.go('/email/${Uri.encodeComponent(emailId)}');
+      } else {
+        goRouter.go('/home');
       }
-    } catch (e) {
-      print('[NOTIFICATION] Routing error (handled gracefully): $e');
+    } catch (_) {
+      if (kDebugMode) debugPrint('[NOTIFICATION_ROUTE_FAILED]');
     }
   }
 }

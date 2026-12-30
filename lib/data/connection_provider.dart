@@ -1,3 +1,4 @@
+import '../core/network/session_coordinator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class ConnectionStateData {
@@ -66,5 +67,6 @@ class ConnectionNotifier extends StateNotifier<ConnectionStateData> {
 
 final connectionProvider =
     StateNotifierProvider<ConnectionNotifier, ConnectionStateData>((ref) {
+      ref.watch(accountSessionProvider);
       return ConnectionNotifier();
     });

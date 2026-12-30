@@ -1,117 +1,123 @@
-import 'dart:async';
-
-import 'package:dio/dio.dart';
+import 'package:flutter_bnx_mail/core/network/account_vault.dart';
+import 'package:flutter_bnx_mail/core/network/api_exception.dart';
+import 'package:flutter_bnx_mail/core/network/session_coordinator.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_bnx_mail/core/network/account_switch_coordinator.dart';
-import 'package:flutter_bnx_mail/data/email_provider.dart';
-import 'package:flutter_bnx_mail/models/email_model.dart';
 
-class _StressEmailNotifier extends EmailNotifier {
-  _StressEmailNotifier() : super();
-  void seed(List<EmailModel> emails) {
-    state = EmailState(emails: emails, isLoading: false);
-  }
-}
+import 'support/account_test_support.dart';
 
 void main() {
-  group('AccountSwitchCoordinator 5-account rapid-switch stress tests', () {
-    setUp(() {
-      AccountSwitchCoordinator.instance.reset();
-    });
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late AccountVault vault;
+  late AccountSessionManager manager;
+  const storage = FlutterSecureStorage();
+  const accounts = ['a@example.test', 'b@example.test', 'c@example.test'];
 
-    test('rapid carousel A -> B -> C -> D -> E -> A -> C cancels all superseded tokens', () {
-      final coord = AccountSwitchCoordinator.instance;
-      const sequence = [
-        'a@bnxmail.com',
-        'b@bnxmail.com',
-        'c@bnxmail.com',
-        'd@bnxmail.com',
-        'e@bnxmail.com',
-        'a@bnxmail.com',
-        'c@bnxmail.com',
-      ];
-      final recorded = <({int epoch, CancelToken cancelToken, String accountKey})>[];
-
-      for (final account in sequence) {
-        recorded.add(coord.beginSwitch(account));
-      }
-
-      // All superseded switches must have cancelled tokens and fail isCurrent().
-      for (int i = 0; i < recorded.length - 1; i++) {
-        expect(recorded[i].cancelToken.isCancelled, isTrue);
-        expect(coord.isCurrent(recorded[i].epoch, recorded[i].accountKey), isFalse);
-      }
-
-      // Only the final switch (C) remains active and uncancelled.
-      final latest = recorded.last;
-      expect(latest.accountKey, 'c@bnxmail.com');
-      expect(latest.cancelToken.isCancelled, isFalse);
-      expect(coord.isCurrent(latest.epoch, 'c@bnxmail.com'), isTrue);
-      expect(coord.isCurrent(latest.epoch, 'a@bnxmail.com'), isFalse);
-
-      // Old epoch calling finishSwitch must NOT clear isSwitching for the latest epoch.
-      coord.finishSwitch(recorded.first.epoch);
-      expect(coord.isSwitching, isTrue);
-
-      coord.finishSwitch(latest.epoch);
-      expect(coord.isSwitching, isFalse);
-    });
-
-    test('stale delayed response from Account A after switching to E is dropped', () async {
-      final coord = AccountSwitchCoordinator.instance;
-      final aCtx = coord.beginSwitch('a@bnxmail.com');
-      final completerA = Completer<String>();
-
-      // Rapidly supersede A with B -> C -> D -> E
-      coord.beginSwitch('b@bnxmail.com');
-      coord.beginSwitch('c@bnxmail.com');
-      coord.beginSwitch('d@bnxmail.com');
-      final eCtx = coord.beginSwitch('e@bnxmail.com');
-
-      String activeMailbox = 'e@bnxmail.com';
-      final applyA = completerA.future.then((payload) {
-        if (coord.isCurrent(aCtx.epoch, aCtx.accountKey)) {
-          activeMailbox = payload;
-        }
-      });
-
-      // Late response for A arrives AFTER E is active.
-      completerA.complete('a@bnxmail.com');
-      await applyA;
-
-      expect(activeMailbox, 'e@bnxmail.com');
-      expect(coord.isCurrent(eCtx.epoch, 'e@bnxmail.com'), isTrue);
-    });
-
-    test('EmailNotifier.beginAccountSwitch cancels previous tokens cleanly across rapid switches', () {
-      final coord = AccountSwitchCoordinator.instance;
-      final notifier = _StressEmailNotifier();
-      notifier.seed([
-        EmailModel(
-          id: '1',
-          senderName: 'A',
-          senderEmail: 'a@bnxmail.com',
-          recipient: 'a@bnxmail.com',
-          subject: 'Mail for A',
-          body: 'hello',
-          date: DateTime(2026, 12, 28),
-          memberOfFolders: {'Inbox'},
-        ),
-      ]);
-
-      final bCtx = coord.beginSwitch('b@bnxmail.com');
-      notifier.beginAccountSwitch('b@bnxmail.com', cancelToken: bCtx.cancelToken);
-      expect(notifier.state.emails, isEmpty);
-      expect(notifier.state.isLoading, isTrue);
-
-      final cCtx = coord.beginSwitch('c@bnxmail.com');
-      notifier.beginAccountSwitch('c@bnxmail.com', cancelToken: cCtx.cancelToken);
-      expect(bCtx.cancelToken.isCancelled, isTrue);
-      expect(cCtx.cancelToken.isCancelled, isFalse);
-      expect(notifier.state.emails, isEmpty);
-      expect(notifier.state.isLoading, isTrue);
-
-      notifier.dispose();
-    });
+  setUp(() async {
+    installAccountStorage();
+    vault = AccountVault(storage: storage);
+    manager = AccountSessionManager(vault);
+    await Future.wait(
+      accounts.map((email) => seedAccount(' $email ', email, vault: vault)),
+    );
   });
+
+  test('50 activations dispose every superseded session', () async {
+    final sessions = <AccountSession>[];
+    final listener = manager.events
+        .where((event) => event != null)
+        .listen((event) => sessions.add(event!));
+    addTearDown(listener.cancel);
+    for (var index = 0; index < 50; index++) {
+      final email = accounts[index % accounts.length];
+      await manager.switchAccount(email);
+      await manager.switchAccount(email);
+    }
+    await Future<void>.microtask(() {});
+    expect(sessions, hasLength(50));
+    expect(sessions.take(49).every((session) => session.isDisposed), isTrue);
+    expect(sessions.last.isDisposed, isFalse);
+    expect(await vault.getLastActiveEmail(), accounts[49 % accounts.length]);
+  });
+
+  test(
+    'rapid activation before storage completes takes only the latest selection',
+    () async {
+      await manager.switchAccount(accounts[0]);
+      final original = manager.activeSession;
+      final obsolete = manager.switchAccount(accounts[1]);
+      final latest = manager.switchAccount(accounts[0]);
+      await Future.wait([obsolete, latest]);
+      expect(manager.activeAccountEmail, accounts[0]);
+      expect(manager.activeSession, isNot(same(original)));
+      expect(original?.isDisposed, isTrue);
+      expect(await vault.getLastActiveEmail(), accounts[0]);
+    },
+  );
+
+  test(
+    'invalid target restores the previous credentials in a fresh session',
+    () async {
+      await manager.switchAccount(accounts[0]);
+      final original = manager.activeSession;
+      await expectLater(
+        manager.switchAccount('missing@example.test'),
+        throwsA(isA<ApiException>()),
+      );
+      expect(manager.activeAccountEmail, accounts[0]);
+      expect(manager.activeSession, isNot(same(original)));
+      expect(original?.isDisposed, isTrue);
+    },
+  );
+
+  test(
+    'restart restores the selected owner independently of primary designation',
+    () async {
+      await vault.updateFields(accounts[0], {'isPrimary': true});
+      await manager.switchAccount(accounts[1]);
+      final restartedVault = AccountVault(storage: storage);
+      final restarted = AccountSessionManager(restartedVault);
+      final selected = await restartedVault.getLastActiveEmail();
+      await restarted.switchAccount(selected!);
+      expect(restarted.activeAccountEmail, accounts[1]);
+      expect((await restartedVault.getAccount(accounts[0]))?.isPrimary, isTrue);
+      expect(await restartedVault.getAllAccounts(), hasLength(3));
+    },
+  );
+
+  test(
+    'legacy migration preserves normalized records and the selected account',
+    () async {
+      final legacy = <String, String>{
+        'bnx_saved_accounts_registry':
+            '[{"email":" A@EXAMPLE.TEST ","accessToken":"first","isPrimary":true},'
+            '{"email":"a@example.test","accessToken":"second"},'
+            '{"email":"b@example.test","accessToken":"token-b"}]',
+        'bnx_user_email': ' B@EXAMPLE.TEST ',
+        'bnx_access_token': 'selected-b',
+        'bnx_refresh_token': 'refresh-b',
+      };
+      await storage.delete(key: AccountVault.storageKey);
+      final migrated = AccountVault(
+        storage: storage,
+        readLegacy: (key) async => legacy[key],
+        deleteLegacy: (key) async {
+          legacy.remove(key);
+        },
+      );
+      final accounts = await migrated.getAllAccounts();
+      expect(accounts, hasLength(2));
+      expect(await migrated.getLastActiveEmail(), 'b@example.test');
+      expect((await migrated.getAccount('A@example.test'))?.isPrimary, true);
+      expect(
+        (await migrated.getAccount('b@example.test'))?.accessToken,
+        'selected-b',
+      );
+      expect(legacy, isEmpty);
+      expect(
+        await AccountVault(storage: storage).getAllAccounts(),
+        hasLength(2),
+      );
+    },
+  );
 }

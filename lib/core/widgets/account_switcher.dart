@@ -1,3 +1,4 @@
+import '../network/session_coordinator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -84,7 +85,7 @@ class AccountSwitcherSheet extends ConsumerWidget {
           InkWell(
             onTap: () {
               Navigator.pop(context);
-              context.push('/login');
+              context.push('/login', extra: const {'addAccount': true});
             },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
@@ -137,17 +138,20 @@ class _AccountTile extends ConsumerWidget {
       onTap: () async {
         final targetId = account.email.isNotEmpty ? account.email : account.id;
 
-        // 1. Dismiss bottom sheet instantly for ultra-fast UI feedback
-        if (context.mounted) {
-          Navigator.pop(context);
+        final router = GoRouter.of(context);
+        final accounts = ref.read(accountsProvider.notifier);
+        if (context.mounted) Navigator.pop(context);
+        try {
+          await accounts.switchAccount(targetId);
+        } catch (_) {
+          return;
         }
-
-        // 2. Perform fast account switch & reset navigation to Inbox
-        await ref.read(accountsProvider.notifier).switchAccount(targetId, ref);
-
-        // 3. Navigate straight to '/' (the main Mail section)
+        if (AccountSessionManager.instance.activeAccountEmail !=
+            AccountSessionManager.normalizeKey(targetId)) {
+          return;
+        }
+        router.go('/home');
         if (context.mounted) {
-          context.go('/');
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Row(

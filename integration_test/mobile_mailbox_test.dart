@@ -1,3 +1,4 @@
+import '../test/support/account_test_support.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -7,6 +8,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bnx_mail/core/network/api_client.dart';
 import 'package:flutter_bnx_mail/core/network/token_service.dart';
+import 'package:flutter_bnx_mail/core/network/session_coordinator.dart';
+import 'package:flutter_bnx_mail/data/account_hydration_coordinator.dart';
 import 'package:flutter_bnx_mail/core/router/router.dart';
 import 'package:flutter_bnx_mail/core/widgets/bnx_animations.dart';
 import 'package:flutter_bnx_mail/core/widgets/top_search_bar.dart';
@@ -486,15 +489,24 @@ Future<void> _withMailbox(
   }
 
   Future<void> exerciseApp() async {
-    FlutterSecureStorage.setMockInitialValues({});
-    await TokenService.clearAll();
-    if (signedIn) {
-      await TokenService.saveTokens(
-        accessToken: 'integration-access-token',
-        refreshToken: 'integration-refresh-token',
-      );
+    Future<void> seed() async {
+      FlutterSecureStorage.setMockInitialValues({});
+      await TokenService.clearAll();
+      if (signedIn) {
+        await activateAccount(
+          _mailbox,
+          'integration-access-token',
+          refreshToken: 'integration-refresh-token',
+        );
+        await TokenService.saveUserInfo(email: _mailbox, name: 'Casey');
+      }
     }
-    await TokenService.saveUserInfo(email: _mailbox, name: 'Casey');
+
+    if (onDevice) {
+      await seed();
+    } else {
+      await tester.runAsync(() => seed().timeout(const Duration(seconds: 8)));
+    }
     final container = ProviderContainer(
       overrides: [
         activeAccountProvider.overrideWithValue(
@@ -509,6 +521,15 @@ Future<void> _withMailbox(
       ],
     );
     try {
+      if (!onDevice && signedIn) {
+        await tester.runAsync(() async {
+          final accounts = container.read(accountsProvider.notifier);
+          final session = AccountSessionManager.instance.activeSession!;
+          await container
+              .read(accountHydrationProvider)
+              .hydrate(session, accounts);
+        });
+      }
       container.read(appUiProvider.notifier).selectFolder('Inbox');
       goRouter.go('/home');
       await tester.pumpWidget(
@@ -523,6 +544,7 @@ Future<void> _withMailbox(
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       container.dispose();
+      AccountSessionManager.instance.reset();
     }
   }
 

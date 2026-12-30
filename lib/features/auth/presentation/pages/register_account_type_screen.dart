@@ -7,7 +7,6 @@ import '../../../../core/network/token_service.dart';
 import '../../../../core/widgets/bnx_auth_widgets.dart';
 import '../../../../data/repositories/auth_repository.dart';
 import '../../../../data/account_provider.dart';
-import '../../../../data/email_provider.dart';
 
 class RegisterAccountTypeScreen extends ConsumerStatefulWidget {
   final String? initialStep;
@@ -586,7 +585,7 @@ class _RegisterAccountTypeScreenState
         : _dobController.text.trim();
 
     try {
-      await AuthRepository.createMailbox(
+      var account = await AuthRepository.createMailbox(
         tempToken: _tempToken!,
         emailName: cleanHandle,
         password: password,
@@ -595,10 +594,14 @@ class _RegisterAccountTypeScreenState
 
       if (!mounted) return;
 
+      if (!await TokenService.hasSavedSession(account.email)) {
+        account = await AuthRepository.login(account.email, password);
+      }
+      if (!mounted) return;
+      await ref.read(accountsProvider.notifier).switchAccount(account.email);
+      if (!mounted) return;
       ref.read(authProvider.notifier).login();
       context.go('/home');
-      ref.read(accountsProvider.notifier).loadMailboxes();
-      ref.read(emailProvider.notifier).initialLoad();
     } catch (e) {
       if (!mounted) return;
       setState(() => _isRegistering = false);
@@ -3647,7 +3650,12 @@ class _RegisterAccountTypeScreenState
       if (isBusiness) {
         final businessEmail = '$uName@bnxmail.com';
         try {
-          await AuthRepository.login(businessEmail, pass);
+          final account = await AuthRepository.login(businessEmail, pass);
+          if (!mounted) return;
+          await ref
+              .read(accountsProvider.notifier)
+              .switchAccount(account.email);
+          if (!mounted) return;
           ref.read(authProvider.notifier).login();
         } catch (_) {}
 

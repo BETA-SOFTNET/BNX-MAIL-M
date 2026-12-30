@@ -42,30 +42,14 @@ typedef BitToolTokenCallback = Future<String?> Function();
 final bitToolTokenProvider =
     StateProvider<BitToolTokenCallback?>((ref) => null);
 
-/// Central BitToolApiModule provider configured to use the host application's
-/// active authenticated session token.
-final bitToolApiModuleProvider = Provider<BitToolApiModule>((ref) {
-  final activeAccount = ref.watch(bitToolActiveAccountProvider);
-  final tokenCallback = ref.watch(bitToolTokenProvider);
+final bitToolSessionGuardProvider = Provider<bool Function()?>((ref) => null);
 
+/// Central API module for the host's current authenticated session.
+final bitToolApiModuleProvider = Provider<BitToolApiModule>((ref) {
+  final tokenCallback = ref.watch(bitToolTokenProvider);
   return BitToolApiModule(
-    tokenProvider: () async {
-      try {
-        if (tokenCallback != null) {
-          final token = await tokenCallback();
-          if (kDebugMode && token != null && token.isNotEmpty) {
-            debugPrint(
-              '[BitTool] Using active session token for account: ${activeAccount.email}',
-            );
-          }
-          return token;
-        }
-        return null;
-      } catch (e) {
-        if (kDebugMode) debugPrint('[BitTool] Error reading access token: $e');
-        return null;
-      }
-    },
+    tokenProvider: tokenCallback,
+    isCurrent: ref.watch(bitToolSessionGuardProvider),
   );
 });
 

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/network/api_exception.dart';
 import '../core/network/session_coordinator.dart';
@@ -114,17 +115,6 @@ class SettingsNotifier extends StateNotifier<SettingsState>
   String get _activeAccountEmail =>
       _ref.read(activeAccountProvider).email.trim().toLowerCase();
 
-  /// Switches settings context to [accountEmail], clearing transient error
-  /// banners and forcing a fresh guarded load for the new epoch.
-  Future<void> switchAccountContext(String accountEmail) async {
-    final cleanEmail = SessionCoordinator.normalizeKey(accountEmail);
-    if (cleanEmail.isEmpty) return;
-    _loadingAccountId = cleanEmail;
-    SettingsRepository.invalidateSettingsCache();
-    state = SettingsState(accountEmail: cleanEmail, isLoading: true);
-    await loadAllSettings(force: true, expectedEmail: cleanEmail);
-  }
-
   Future<void> _saveCachedSettings(
     String accountEmail,
     Map<String, dynamic> patch,
@@ -146,14 +136,13 @@ class SettingsNotifier extends StateNotifier<SettingsState>
     final activeEmail = (await TokenService.getUserEmail() ?? '')
         .trim()
         .toLowerCase();
-    final accountEmail = (expectedEmail != null && expectedEmail.trim().isNotEmpty)
-        ? SessionCoordinator.normalizeKey(expectedEmail)
+    final accountEmail =
+        (expectedEmail != null && expectedEmail.trim().isNotEmpty)
+        ? AccountSessionManager.normalizeKey(expectedEmail)
         : (_activeAccountEmail.isNotEmpty ? _activeAccountEmail : activeEmail);
     if (accountEmail.isEmpty) return;
     if (activeEmail.isNotEmpty && activeEmail != accountEmail) {
-      print(
-        '[SETTINGS] Skipping mismatched load (requested=$accountEmail active=$activeEmail)',
-      );
+      if (kDebugMode) debugPrint('[SETTINGS]');
       return;
     }
 
@@ -163,7 +152,7 @@ class SettingsNotifier extends StateNotifier<SettingsState>
 
     // Guard: skip duplicate load for same account unless forced
     if (!force && state.isLoading && _loadingAccountId == accountEmail) {
-      print('[SETTINGS] [epoch=${session.epoch} account=$accountEmail] Already loading — skipping duplicate');
+      if (kDebugMode) debugPrint('[SETTINGS]');
       return;
     }
 
@@ -172,19 +161,19 @@ class SettingsNotifier extends StateNotifier<SettingsState>
         state.accountEmail == accountEmail &&
         state.isLoaded &&
         state.error == null) {
-      print('[SETTINGS] [epoch=${session.epoch} account=$accountEmail] Already loaded — skipping');
+      if (kDebugMode) debugPrint('[SETTINGS]');
       return;
     }
 
     final bool accountChanged =
         state.accountEmail != null && state.accountEmail != accountEmail;
     if (accountChanged) {
-      print('[SETTINGS] Account changed: ${state.accountEmail} → $accountEmail');
+      if (kDebugMode) debugPrint('[SETTINGS]');
       print('[SETTINGS] Clearing previous account settings');
     }
 
     _loadingAccountId = accountEmail;
-    print('[SETTINGS] [epoch=${session.epoch} account=$accountEmail] Loading settings');
+    if (kDebugMode) debugPrint('[SETTINGS]');
 
     // Hydrate immediately from per-account local cache (and keep current
     // same-account values while loading so UI/wallpaper doesn't flicker/wipe).
@@ -245,7 +234,7 @@ class SettingsNotifier extends StateNotifier<SettingsState>
               switchEpoch: session.epoch,
             );
           } catch (e) {
-            print('[SETTINGS] getSettings error: $e');
+            if (kDebugMode) debugPrint('[SETTINGS]');
           }
         }(),
         () async {
@@ -277,7 +266,7 @@ class SettingsNotifier extends StateNotifier<SettingsState>
 
       // Race-condition guard after parallel await
       if (!isStillCurrent()) {
-        print('[SETTINGS] Discarding stale response [epoch=${session.epoch} account=$accountEmail]');
+        if (kDebugMode) debugPrint('[SETTINGS]');
         return;
       }
 
@@ -368,7 +357,7 @@ class SettingsNotifier extends StateNotifier<SettingsState>
       if (!isStillCurrent()) return;
 
       // Final state update
-      print('[SETTINGS] [epoch=${session.epoch} account=$accountEmail] Settings loaded');
+      if (kDebugMode) debugPrint('[SETTINGS]');
       print('[SETTINGS] Provider state updated');
 
       state = SettingsState(
@@ -768,7 +757,9 @@ class SettingsNotifier extends StateNotifier<SettingsState>
 /// The provider factory does NOT trigger a network load synchronously
 /// (which would cause "Tried to modify provider while widget tree was building").
 /// Loading is triggered from the screen via addPostFrameCallback or ref.listen.
-final settingsProvider =
-    StateNotifierProvider<SettingsNotifier, SettingsState>((ref) {
-  return SettingsNotifier(ref);
-});
+final settingsProvider = StateNotifierProvider<SettingsNotifier, SettingsState>(
+  (ref) {
+    ref.watch(accountSessionProvider);
+    return SettingsNotifier(ref);
+  },
+);

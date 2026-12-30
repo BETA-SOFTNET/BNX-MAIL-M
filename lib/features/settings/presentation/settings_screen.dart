@@ -13,14 +13,10 @@ import '../../../core/widgets/create_label_dialog.dart';
 import '../../../core/widgets/wallpaper_image.dart';
 import '../../../data/app_state_provider.dart';
 import '../../../data/account_provider.dart';
-import '../../../data/all_inboxes_provider.dart';
-import '../../../data/email_provider.dart';
-import '../../../data/repositories/auth_repository.dart';
 import '../../../data/repositories/user_repository.dart';
 import '../../../data/settings_provider.dart';
 import '../../../data/storage_provider.dart';
 import '../../../models/two_factor_model.dart';
-import '../../auth/presentation/notifiers/auth_notifier.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -8136,33 +8132,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               onPressed: () async {
                                 final sid = sess['id'] ?? '';
                                 if (isCurrent) {
-                                  final emailNotifier = ref.read(
-                                    emailProvider.notifier,
-                                  );
-                                  final accountsNotifier = ref.read(
+                                  final accounts = ref.read(
                                     accountsProvider.notifier,
                                   );
-                                  final allInboxesNotifier = ref.read(
-                                    allInboxesProvider.notifier,
-                                  );
-                                  final authNotifier = ref.read(
-                                    authProvider.notifier,
-                                  );
-                                  final rootCtx = this.context;
-
+                                  final target = ref
+                                      .read(activeAccountProvider)
+                                      .email;
                                   if (sid.isNotEmpty) {
                                     try {
                                       await UserRepository.revokeSession(sid);
                                     } catch (_) {}
                                   }
-                                  await AuthRepository.logout();
-                                  emailNotifier.clear();
-                                  accountsNotifier.clear();
-                                  allInboxesNotifier.clear();
-                                  authNotifier.logout();
-                                  if (mounted && rootCtx.mounted) {
-                                    rootCtx.go('/login');
-                                  }
+                                  if (!mounted) return;
+                                  await accounts.signOutSingleAccount(
+                                    targetEmail: target,
+                                    ref: ref,
+                                    context: this.context,
+                                  );
                                   return;
                                 }
 

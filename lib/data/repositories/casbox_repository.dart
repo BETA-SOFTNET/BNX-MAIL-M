@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kDebugMode, debugPrint;
 import '../../models/attachment_model.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/local_cache_service.dart';
@@ -139,7 +139,7 @@ class CasboxRepository {
     String? userEmail,
     int? switchEpoch,
   ]) async {
-    final coordinator = SessionCoordinator.instance;
+    final coordinator = AccountSessionManager.instance;
     final int epoch = switchEpoch ?? coordinator.epoch;
     final curEmail = (userEmail != null && userEmail.trim().isNotEmpty)
         ? userEmail.trim().toLowerCase()
@@ -157,7 +157,12 @@ class CasboxRepository {
     if (rawList != null && rawList.isNotEmpty && curEmail.isNotEmpty) {
       // Background write so the next cold start can show Casbox instantly.
       unawaited(
-        LocalCacheService.instance.writeRawFolder(curEmail, 'Casbox', rawList),
+        LocalCacheService.instance.writeRawFolder(
+          curEmail,
+          'Casbox',
+          rawList,
+          isCurrent: () => coordinator.isCurrent(epoch, curEmail),
+        ),
       );
     }
     if (rawList == null) return [];
@@ -276,7 +281,7 @@ class CasboxRepository {
               }
             }
           } catch (e) {
-            print('[CASBOX REPO WARNING] Attachment upload failed: $e');
+            if (kDebugMode) debugPrint('[CASBOX_REPO_WARNING]');
           }
         }
 
@@ -305,7 +310,7 @@ class CasboxRepository {
       final res = await ApiClient.post('/api/casbox/send', body: body);
       return (res['data'] as Map<String, dynamic>?) ?? res;
     } catch (e) {
-      print('[CASBOX REPO WARNING] POST /api/casbox/send failed: $e');
+      if (kDebugMode) debugPrint('[CASBOX_REPO_WARNING]');
       rethrow;
     }
   }
@@ -392,7 +397,7 @@ class CasboxRepository {
     String? accountEmail,
     int? switchEpoch,
   }) async {
-    final coordinator = SessionCoordinator.instance;
+    final coordinator = AccountSessionManager.instance;
     final int epoch = switchEpoch ?? coordinator.epoch;
     final email = (accountEmail != null && accountEmail.trim().isNotEmpty)
         ? accountEmail.trim().toLowerCase()
@@ -450,7 +455,7 @@ class CasboxRepository {
     String? accountEmail,
     int? switchEpoch,
   }) async {
-    final coordinator = SessionCoordinator.instance;
+    final coordinator = AccountSessionManager.instance;
     final int epoch = switchEpoch ?? coordinator.epoch;
     final email = (accountEmail != null && accountEmail.trim().isNotEmpty)
         ? accountEmail.trim().toLowerCase()
@@ -536,7 +541,7 @@ class CasboxRepository {
           res['alias']?.toString() ??
           res['name']?.toString();
     } catch (e) {
-      print('[CASBOX REPO ERROR] getContactAlias: $e');
+      if (kDebugMode) debugPrint('[CASBOX_REPO_ERROR]');
     }
     return null;
   }
@@ -554,7 +559,7 @@ class CasboxRepository {
       );
       print('[CASBOX REPO] setContactAlias succeeded for $contactUserId');
     } catch (e) {
-      print('[CASBOX REPO ERROR] setContactAlias: $e');
+      if (kDebugMode) debugPrint('[CASBOX_REPO_ERROR]');
       rethrow;
     }
   }
@@ -565,7 +570,7 @@ class CasboxRepository {
       await ApiClient.delete('/api/contact-aliases/$contactUserId');
       print('[CASBOX REPO] deleteContactAlias succeeded for $contactUserId');
     } catch (e) {
-      print('[CASBOX REPO ERROR] deleteContactAlias: $e');
+      if (kDebugMode) debugPrint('[CASBOX_REPO_ERROR]');
       rethrow;
     }
   }
@@ -596,7 +601,7 @@ class CasboxRepository {
         return emails;
       }
     } catch (e) {
-      print('[CASBOX REPO ERROR] getBlockedContacts: $e');
+      if (kDebugMode) debugPrint('[CASBOX_REPO_ERROR]');
     }
     return [];
   }
@@ -628,9 +633,9 @@ class CasboxRepository {
         '/api/blocked-contacts',
         body: {'email': clean, 'reason': reason},
       );
-      print('[CASBOX REPO] blockContact succeeded for $clean');
+      if (kDebugMode) debugPrint('[CASBOX_REPO]');
     } catch (e) {
-      print('[CASBOX REPO ERROR] blockContact: $e');
+      if (kDebugMode) debugPrint('[CASBOX_REPO_ERROR]');
       rethrow;
     }
   }
@@ -641,9 +646,9 @@ class CasboxRepository {
     final encoded = Uri.encodeComponent(clean);
     try {
       await ApiClient.delete('/api/blocked-contacts/$encoded');
-      print('[CASBOX REPO] unblockContact succeeded for $clean');
+      if (kDebugMode) debugPrint('[CASBOX_REPO]');
     } catch (e) {
-      print('[CASBOX REPO ERROR] unblockContact: $e');
+      if (kDebugMode) debugPrint('[CASBOX_REPO_ERROR]');
       rethrow;
     }
   }
@@ -669,7 +674,7 @@ class CasboxRepository {
     String? email,
     int? switchEpoch,
   ]) async {
-    final coordinator = SessionCoordinator.instance;
+    final coordinator = AccountSessionManager.instance;
     final int epoch = switchEpoch ?? coordinator.epoch;
     final account = (email ?? await TokenService.getUserEmail() ?? '')
         .trim()
@@ -721,7 +726,7 @@ class CasboxRepository {
         accountEmail: account,
         switchEpoch: epoch,
       );
-      if (!SessionCoordinator.instance.isCurrent(epoch, account)) {
+      if (!AccountSessionManager.instance.isCurrent(epoch, account)) {
         return null;
       }
       final data = (res['data'] as Map<String, dynamic>?) ?? res;
@@ -734,7 +739,7 @@ class CasboxRepository {
             .toList();
       }
     } catch (e) {
-      print('[CASBOX REPO ERROR] getAuthorizedContacts: $e');
+      if (kDebugMode) debugPrint('[CASBOX_REPO_ERROR]');
     }
     return null;
   }
@@ -764,7 +769,7 @@ class CasboxRepository {
         _authorizedContactsFetchedAt = DateTime.now();
       }
     } catch (e) {
-      print('[CASBOX REPO ERROR] updateAuthorizedContacts: $e');
+      if (kDebugMode) debugPrint('[CASBOX_REPO_ERROR]');
       if (reportFailure) rethrow;
     }
   }

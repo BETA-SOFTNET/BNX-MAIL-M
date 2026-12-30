@@ -19,6 +19,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = state.copyWith(isLoggedIn: true);
   }
 
+  void markSignedOut() => state = state.copyWith(isLoggedIn: false);
+
   Future<void> logout() async {
     await TokenService.clearAll();
     state = state.copyWith(isLoggedIn: false);

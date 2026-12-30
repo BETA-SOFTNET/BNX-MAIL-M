@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/network/session_coordinator.dart';
 
 enum NotificationType { email, system, alert, security }
 
@@ -109,9 +110,12 @@ class NotificationsNotifier extends StateNotifier<List<NotificationModel>> {
 }
 
 final notificationsProvider =
-    StateNotifierProvider<NotificationsNotifier, List<NotificationModel>>(
-      (ref) => NotificationsNotifier(),
-    );
+    StateNotifierProvider<NotificationsNotifier, List<NotificationModel>>((
+      ref,
+    ) {
+      ref.watch(accountSessionProvider);
+      return NotificationsNotifier();
+    });
 
 final unreadNotificationsCountProvider = Provider<int>((ref) {
   return ref.watch(notificationsProvider).where((n) => !n.isRead).length;

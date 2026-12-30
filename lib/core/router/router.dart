@@ -37,7 +37,10 @@ final goRouter = GoRouter(
         if (extra is Map) {
           prefillEmail = extra['prefillEmail']?.toString();
         }
-        return LoginScreen(initialEmail: prefillEmail);
+        return LoginScreen(
+          initialEmail: prefillEmail,
+          addAccount: extra is Map && extra['addAccount'] == true,
+        );
       },
     ),
     GoRoute(
@@ -171,7 +174,7 @@ final goRouter = GoRouter(
     ),
     ShellRoute(
       builder: (context, state, child) {
-        return DashboardShell(child: child);
+        return AccountScopedShell(child: child);
       },
       routes: [
         GoRoute(

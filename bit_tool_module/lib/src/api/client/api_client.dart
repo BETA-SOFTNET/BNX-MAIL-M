@@ -18,12 +18,16 @@ class BitToolApiClient {
   final BitToolTokenProvider? _tokenProvider;
   final String? _staticToken;
   final Duration _timeout;
+  final Set<String>? _authorizedOrigins;
+  final bool Function()? _isCurrent;
 
   BitToolApiClient({
     Dio? dio,
     BitToolTokenProvider? tokenProvider,
     String? staticToken,
     Duration timeout = const Duration(seconds: 15),
+    Set<String>? authorizedOrigins,
+    bool Function()? isCurrent,
   })  : _dio = dio ??
             Dio(
               BaseOptions(
@@ -39,7 +43,9 @@ class BitToolApiClient {
             ),
         _tokenProvider = tokenProvider,
         _staticToken = staticToken,
-        _timeout = timeout;
+        _timeout = timeout,
+        _authorizedOrigins = authorizedOrigins,
+        _isCurrent = isCurrent;
 
   /// Resolves the current authentication token from static token or provider callback.
   Future<String?> _resolveToken({String? overrideToken}) async {
@@ -66,6 +72,7 @@ class BitToolApiClient {
 
   /// Builds standard headers including Authorization if token exists.
   Future<Map<String, String>> _buildHeaders({
+    required bool auth,
     String? overrideToken,
     Map<String, String>? extraHeaders,
   }) async {
@@ -75,13 +82,17 @@ class BitToolApiClient {
       'Accept-Encoding': 'gzip',
     };
 
-    final token = await _resolveToken(overrideToken: overrideToken);
+    final token =
+        auth ? await _resolveToken(overrideToken: overrideToken) : null;
     if (token != null && token.isNotEmpty) {
       headers['Authorization'] = 'Bearer $token';
     }
 
     if (extraHeaders != null) {
       headers.addAll(extraHeaders);
+      if (!auth) {
+        headers.removeWhere((key, _) => key.toLowerCase() == 'authorization');
+      }
     }
 
     return headers;
@@ -94,12 +105,22 @@ class BitToolApiClient {
     String? token,
     Map<String, String>? extraHeaders,
   }) async {
+    final auth = _authorizedOrigins?.contains(uri.origin) ?? true;
+    void verify() {
+      if (_isCurrent?.call() == false) {
+        throw const BitToolApiException('Account session ended');
+      }
+    }
+
+    verify();
     final headers = await _buildHeaders(
+      auth: auth,
       overrideToken: token,
       extraHeaders: extraHeaders,
     );
 
-    _logRequest(method, uri, headers, body);
+    verify();
+    if (kDebugMode) debugPrint('[BITTOOL_REQUEST] method=$method');
 
     try {
       final response = await _dio.requestUri<dynamic>(
@@ -111,14 +132,19 @@ class BitToolApiClient {
           sendTimeout: _timeout,
           receiveTimeout: _timeout,
           responseType: ResponseType.plain,
+          followRedirects: !headers.containsKey('Authorization'),
           validateStatus: (_) => true,
         ),
       );
+      verify();
       final statusCode = response.statusCode ?? 0;
       final rawBody = response.data?.toString() ?? '';
-      _logResponse(method, uri, statusCode);
+      if (kDebugMode) {
+        debugPrint('[BITTOOL_RESPONSE] method=$method status=$statusCode');
+      }
       return _handleResponse(statusCode, rawBody);
     } on DioException catch (e) {
+      verify();
       if (e.type == DioExceptionType.connectionTimeout ||
           e.type == DioExceptionType.sendTimeout ||
           e.type == DioExceptionType.receiveTimeout) {
@@ -246,21 +272,5 @@ class BitToolApiClient {
           responseBody: body,
         );
     }
-  }
-
-  void _logRequest(String method, Uri uri, Map<String, String> headers, [dynamic body]) {
-    if (!kDebugMode) return;
-    final sanitizedHeaders = Map<String, String>.from(headers);
-    if (sanitizedHeaders.containsKey('Authorization')) {
-      sanitizedHeaders['Authorization'] = 'Bearer [REDACTED]';
-    }
-    debugPrint('[BitToolApiClient] --> $method $uri');
-  }
-
-  void _logResponse(String method, Uri uri, int statusCode) {
-    if (!kDebugMode) return;
-    debugPrint(
-      '[BitToolApiClient] <-- $method $uri [Status: $statusCode]',
-    );
   }
 }

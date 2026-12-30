@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
 
@@ -8,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import '../network/token_service.dart';
+import '../network/session_coordinator.dart';
 import '../../data/repositories/user_repository.dart';
 import 'notification_model.dart';
 import 'notification_router.dart';
@@ -24,12 +26,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     } catch (_) {
       // Firebase may already be initialized in this isolate.
     }
-    print(
-      '[NOTIFICATION][BG_ISOLATE] onBackgroundMessage invoked: '
-      'id=${message.messageId} '
-      'hasNotification=${message.notification != null} '
-      'dataKeys=${message.data.keys.toList()}',
-    );
+    if (kDebugMode) debugPrint('[NOTIFICATION]');
 
     // Ensure the persistent Android NotificationChannel & local notifications
     // plugin are initialized inside this background/terminated isolate.
@@ -45,7 +42,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
       await NotificationService.instance.showNotification(event);
     }
   } catch (e) {
-    print('[NOTIFICATION][BG_ISOLATE] Handler error: $e');
+    if (kDebugMode) debugPrint('[NOTIFICATION]');
   }
 }
 
@@ -95,7 +92,13 @@ class NotificationService {
   /// Fetches the current FCM token (if not yet cached) and registers it with
   /// `POST /api/users/device-token` when the user is signed in.
   Future<void> syncDeviceToken() async {
-    if (kIsWeb) return;
+    final manager = AccountSessionManager.instance;
+    final session = manager.requestSession;
+    if (kIsWeb || session == null || !manager.owns(session)) return;
+    return manager.runBound(session, _syncDeviceToken);
+  }
+
+  Future<void> _syncDeviceToken() async {
     try {
       if (_fcmToken == null || _fcmToken!.isEmpty) {
         _fcmToken = await FirebaseMessaging.instance.getToken();
@@ -108,7 +111,7 @@ class NotificationService {
         }
       }
     } catch (e) {
-      print('[NOTIFICATION] Device token sync notice: $e');
+      if (kDebugMode) debugPrint('[NOTIFICATION]');
     }
   }
 
@@ -127,7 +130,7 @@ class NotificationService {
         firebaseMessagingBackgroundHandler,
       );
     } catch (e) {
-      print('[NOTIFICATION] Background handler registration notice: $e');
+      if (kDebugMode) debugPrint('[NOTIFICATION]');
     }
   }
 
@@ -238,29 +241,20 @@ class NotificationService {
         // token: it is a credential and can be used to send notifications to
         // this device. Only log whether registration succeeded.
         _fcmToken = await messaging.getToken();
-        if (_fcmToken != null && _fcmToken!.isNotEmpty) {
-          print('[NOTIFICATION] FCM device token acquired.');
-          final hasToken = await TokenService.hasToken();
-          if (hasToken) {
-            UserRepository.registerDeviceToken(_fcmToken!).catchError((_) {});
-          }
+        if (AccountSessionManager.instance.activeSession != null) {
+          unawaited(syncDeviceToken());
         }
 
         // Listen to token refreshes
         messaging.onTokenRefresh.listen((newToken) async {
           _fcmToken = newToken;
           print('[NOTIFICATION] FCM Token refreshed.');
-          final hasToken = await TokenService.hasToken();
-          if (hasToken) {
-            UserRepository.registerDeviceToken(newToken).catchError((_) {});
-          }
+          await syncDeviceToken();
         });
 
         // 1. Foreground Message Listener
         FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-          print(
-            '[NOTIFICATION] FCM Foreground message received: ${message.messageId}',
-          );
+          if (kDebugMode) debugPrint('[NOTIFICATION]');
           final event = parseRemoteMessage(message);
           showNotification(event);
         });
@@ -304,7 +298,7 @@ class NotificationService {
         '[NOTIFICATION] Channel configured: $_androidChannelId ($_androidChannelName)',
       );
     } catch (e) {
-      print('[NOTIFICATION] Initialization status (handled gracefully): $e');
+      if (kDebugMode) debugPrint('[NOTIFICATION]');
       _isInitialized = true;
     }
   }
@@ -401,11 +395,9 @@ class NotificationService {
       await ensureLocalNotificationsInitialized(requestPermission: false);
 
       print('[NOTIFICATION] Incoming event received');
-      print('[NOTIFICATION] Event type: ${event.type ?? "new_email"}');
-      print(
-        '[NOTIFICATION] Account: ${event.effectiveAccountIdentifier ?? "active"}',
-      );
-      print('[NOTIFICATION] Email ID: ${event.effectiveEmailId ?? "N/A"}');
+      if (kDebugMode) debugPrint('[NOTIFICATION]');
+      if (kDebugMode) debugPrint('[NOTIFICATION]');
+      if (kDebugMode) debugPrint('[NOTIFICATION]');
 
       final title = event.formattedSender;
       final subject = event.formattedSubject;
@@ -414,7 +406,7 @@ class NotificationService {
       final notifId = event.deterministicNotificationId;
 
       if (kIsWeb) {
-        print('[NOTIFICATION] Web notification processed: $title - $subject');
+        if (kDebugMode) debugPrint('[NOTIFICATION]');
         return;
       }
 
@@ -467,7 +459,7 @@ class NotificationService {
       );
       print('[NOTIFICATION] Notification displayed (ID: $notifId)');
     } catch (e) {
-      print('[NOTIFICATION] Failed to display notification: $e');
+      if (kDebugMode) debugPrint('[NOTIFICATION]');
     }
   }
 

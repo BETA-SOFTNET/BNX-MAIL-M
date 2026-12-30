@@ -21,6 +21,7 @@ class LocalCacheService {
   Directory? _dir;
   Future<Directory?>? _directoryLookup;
   int _generation = 0;
+  final Map<String, int> _accountGenerations = {};
 
   Future<Directory?> _resolveDir() =>
       _directoryLookup ??= _findCacheDirectory().whenComplete(() {
@@ -41,11 +42,11 @@ class LocalCacheService {
   }
 
   static String _key(String accountKey, String folder) {
-    final safeAccount = accountKey.trim().toLowerCase().replaceAll(
-          RegExp(r'[^a-z0-9._@-]'),
-          '_',
-        );
-    return '${safeAccount}_$folder';
+    final owner = base64Url.encode(
+      utf8.encode(accountKey.trim().toLowerCase()),
+    );
+    final mailbox = base64Url.encode(utf8.encode(folder));
+    return '$owner.$mailbox';
   }
 
   /// Returns the cached raw JSON list, or null if missing, stale or unreadable.
@@ -57,8 +58,18 @@ class LocalCacheService {
     try {
       final dir = await _resolveDir();
       if (dir == null) return null;
-      final file = File('${dir.path}/${_key(accountKey, folder)}.json');
-      if (!await file.exists()) return null;
+      var file = File('${dir.path}/${_key(accountKey, folder)}.json');
+      if (!await file.exists()) {
+        final owner = accountKey.trim().toLowerCase();
+        // Legacy names substituted underscores for unsupported characters.
+        // Read only names that could only have been written by this owner.
+        if (!RegExp(r'^[a-z0-9.@-]+$').hasMatch(owner) ||
+            !RegExp(r'^[A-Za-z0-9 -]+$').hasMatch(folder)) {
+          return null;
+        }
+        file = File('${dir.path}/${owner}_$folder.json');
+        if (!await file.exists()) return null;
+      }
       final decoded = await _decode(await file.readAsString());
       if (decoded is! Map<String, dynamic>) return null;
       if (decoded['version'] != _version) return null;
@@ -88,14 +99,22 @@ class LocalCacheService {
   Future<void> writeRawFolder(
     String accountKey,
     String folder,
-    List<dynamic> rawList,
-  ) async {
-    if (accountKey.trim().isEmpty || rawList.isEmpty) return;
+    List<dynamic> rawList, {
+    bool Function()? isCurrent,
+  }) async {
+    if (accountKey.trim().isEmpty) return;
+    final owner = accountKey.trim().toLowerCase();
+    final accountGeneration = _accountGenerations[owner];
     final generation = _generation;
     try {
       final dir = await _resolveDir();
       // A logout may have cleared the cache while this write was in flight.
-      if (dir == null || generation != _generation) return;
+      if (isCurrent?.call() == false ||
+          dir == null ||
+          generation != _generation ||
+          accountGeneration != _accountGenerations[owner]) {
+        return;
+      }
       final file = File('${dir.path}/${_key(accountKey, folder)}.json');
       final payload = jsonEncode(<String, dynamic>{
         'version': _version,
@@ -104,14 +123,41 @@ class LocalCacheService {
             ? rawList.sublist(0, _maxItems)
             : rawList,
       });
-      final temp = File('${file.path}.tmp');
+      final temp = File(
+        '${file.path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
+      );
       await temp.writeAsString(payload);
-      if (file.existsSync()) {
-        await file.delete();
+      if (isCurrent?.call() == false ||
+          generation != _generation ||
+          accountGeneration != _accountGenerations[owner]) {
+        await temp.delete();
+        return;
       }
-      await temp.rename(file.path);
+      temp.renameSync(file.path);
     } catch (_) {
       // Cache is purely an optimization — ignore all failures.
+    }
+  }
+
+  Future<void> clearAccount(String email) async {
+    final owner = email.trim().toLowerCase();
+    _accountGenerations.update(owner, (value) => value + 1, ifAbsent: () => 1);
+    final dir = await _resolveDir();
+    if (dir == null) return;
+    final prefix = '${dir.path}/${_key(owner, '')}';
+    final legacyPrefix = '${dir.path}/${owner}_';
+    try {
+      await for (final file in dir.list()) {
+        if (file is File &&
+            (file.path.startsWith(prefix) ||
+                (RegExp(r'^[a-z0-9.@-]+$').hasMatch(owner) &&
+                    file.path.startsWith(legacyPrefix))) &&
+            file.path.endsWith('.json')) {
+          await file.delete();
+        }
+      }
+    } catch (_) {
+      // The next authenticated fetch can rebuild the cache.
     }
   }
 

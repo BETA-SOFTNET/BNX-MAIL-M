@@ -1,3 +1,4 @@
+import '../network/session_coordinator.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -823,6 +824,22 @@ class ComposeDialog extends ConsumerStatefulWidget {
   ConsumerState<ComposeDialog> createState() => _ComposeDialogState();
 }
 
+typedef _ComposeBuffer = ({
+  int tab,
+  String to,
+  String cc,
+  String bcc,
+  String subject,
+  String body,
+  String casboxTo,
+  String casboxSubject,
+  String casboxBody,
+  List<AttachmentModel> attachments,
+  List<AttachmentModel> casboxAttachments,
+});
+
+final _composeBuffers = Provider((ref) => <(String, int), _ComposeBuffer>{});
+
 class _ComposeDialogState extends ConsumerState<ComposeDialog>
     with SingleTickerProviderStateMixin {
   late TabController _tab;
@@ -1113,9 +1130,17 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     }
   }
 
+  AccountSession? _composeSession;
+  Map<(String, int), _ComposeBuffer>? _accountDrafts;
+  bool get _isComposeOwnerCurrent =>
+      _composeSession == null ||
+      AccountSessionManager.instance.owns(_composeSession!);
+
   @override
   void initState() {
     super.initState();
+    _composeSession = AccountSessionManager.instance.activeSession;
+    _accountDrafts = ref.read(_composeBuffers);
     _tab = TabController(
       length: 2,
       initialIndex: widget.initiallyCasbox ||
@@ -1145,6 +1170,29 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final s = ref.read(appUiProvider);
+      final owner = _composeSession;
+      final saved = owner == null
+          ? null
+          : _accountDrafts?.remove((owner.email, owner.credentialVersion));
+      if (saved != null) {
+        _tab.index = saved.tab;
+        _hydrateRecipientField(saved.to, _toChips, _toCtrl);
+        _hydrateRecipientField(saved.cc, _ccChips, _ccCtrl);
+        _hydrateRecipientField(saved.bcc, _bccChips, _bccCtrl);
+        _hydrateRecipientField(saved.casboxTo, _cbToChips, _cbToCtrl);
+        _subCtrl.text = saved.subject;
+        _bodyCtrl.loadFromTextOrHtml(saved.body);
+        _cbSubCtrl.text = saved.casboxSubject;
+        _cbBodyCtrl.loadFromTextOrHtml(saved.casboxBody);
+        _emailFiles.addAll(saved.attachments);
+        _casboxFiles.addAll(saved.casboxAttachments);
+        _showCcBcc = saved.cc.isNotEmpty || saved.bcc.isNotEmpty;
+        _lastExternalBody = s.composeBody;
+        _lastLoadedDraftId = s.composeDraftId;
+        _loadDefaultSignature();
+        setState(() {});
+        return;
+      }
       if (_tab.index == 1) {
         _hydrateRecipientField(s.composeTo, _cbToChips, _cbToCtrl);
         _cbSubCtrl.text = s.composeSubject;
@@ -1174,6 +1222,28 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
 
   @override
   void dispose() {
+    final owner = _composeSession;
+    if (owner != null &&
+        !_isComposeOwnerCurrent &&
+        (_hasDraftContent ||
+            _cbToValue.isNotEmpty ||
+            _cbSubCtrl.text.isNotEmpty ||
+            _cbBodyCtrl.text.isNotEmpty ||
+            _casboxFiles.isNotEmpty)) {
+      _accountDrafts?[(owner.email, owner.credentialVersion)] = (
+        tab: _tab.index,
+        to: _toValue,
+        cc: _ccValue,
+        bcc: _bccValue,
+        subject: _subCtrl.text,
+        body: _bodyCtrl.formats.isEmpty ? _bodyCtrl.text : _bodyCtrl.toHtml(),
+        casboxTo: _cbToValue,
+        casboxSubject: _cbSubCtrl.text,
+        casboxBody: _cbBodyCtrl.text,
+        attachments: List.of(_emailFiles),
+        casboxAttachments: List.of(_casboxFiles),
+      );
+    }
     _bodyCtrl.removeListener(_trackSelection);
     _cbBodyCtrl.removeListener(_trackSelection);
     _bodyFocus.dispose();
@@ -1268,6 +1338,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   }
 
   Future<void> _send() async {
+    if (!_isComposeOwnerCurrent) return;
     final isCasboxTab = _tab.index == 1;
     if (isCasboxTab && _sendingCasbox) return;
     final toText = isCasboxTab ? _cbToValue : _toValue;
@@ -1367,7 +1438,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         isHtml: hasFormatting,
         attachments: attachmentsToSend,
       );
-      if (draftId.isNotEmpty) {
+      if (_isComposeOwnerCurrent && draftId.isNotEmpty) {
         await emailNotifier.permanentlyDeleteEmail(draftId, folder: 'Draft');
       }
       _snack('Message sent ✓');
@@ -1379,7 +1450,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   }
 
   void _snack(String msg) {
-    if (!mounted) return;
+    if (!mounted || !_isComposeOwnerCurrent) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
@@ -1775,7 +1846,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       _emailFiles.isNotEmpty;
 
   Future<bool> _saveCurrentDraft({required String successMsg}) async {
-    if (!_hasDraftContent) return false;
+    if (!_isComposeOwnerCurrent || !_hasDraftContent) return false;
     final oldDraftId = ref.read(appUiProvider).composeDraftId;
     await ref
         .read(emailProvider.notifier)
@@ -1792,7 +1863,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
           isDraft: true,
           attachments: List.from(_emailFiles),
         );
-    _dismiss(msg: successMsg);
+    if (mounted && _isComposeOwnerCurrent) _dismiss(msg: successMsg);
     return true;
   }
 

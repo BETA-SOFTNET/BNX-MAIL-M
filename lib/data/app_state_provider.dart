@@ -135,37 +135,33 @@ class AppUiState {
 
 class AppUiNotifier extends StateNotifier<AppUiState>
     with SessionGuardMixin<AppUiState> {
-  AppUiNotifier()
+  AppUiNotifier([AppUiState? cached, this._onDispose])
     : super(
-        const AppUiState(
-          activeFolder: 'Inbox',
-          activeLabel: null,
-          selectedEmailId: null,
-          selectedEmailIds: {},
-          searchQuery: '',
-          isDarkMode: false,
-          isSidebarCollapsed: false,
-          composeStatus: ComposeStatus.closed,
-          activeRightUtility: 'none',
-          activeLeftUtility: null,
-          composeTo: '',
-          composeSubject: '',
-          composeBody: '',
-          composeDraftId: '',
-        ),
-      ) {
-    _loadInitialSettings();
-  }
+        cached ??
+            const AppUiState(
+              activeFolder: 'Inbox',
+              activeLabel: null,
+              selectedEmailId: null,
+              selectedEmailIds: {},
+              searchQuery: '',
+              isDarkMode: false,
+              isSidebarCollapsed: false,
+              composeStatus: ComposeStatus.closed,
+              activeRightUtility: 'none',
+              activeLeftUtility: null,
+              composeTo: '',
+              composeSubject: '',
+              composeBody: '',
+              composeDraftId: '',
+            ),
+      );
 
-  Future<void> _loadInitialSettings() async {
-    try {
-      // Cold-start guard: defer authenticated fetches until login resolves.
-      if (!await TokenService.hasActiveSession()) return;
-      final email = await TokenService.getUserEmail();
-      if (email != null && email.isNotEmpty) {
-        await loadUserSettings(email);
-      }
-    } catch (_) {}
+  final void Function(AppUiState)? _onDispose;
+
+  @override
+  void dispose() {
+    _onDispose?.call(state);
+    super.dispose();
   }
 
   Future<void> loadUserSettings(String email) async {
@@ -396,8 +392,22 @@ class AppUiNotifier extends StateNotifier<AppUiState>
   }
 }
 
+final _accountUiCacheProvider = Provider((ref) => <String, AppUiState>{});
+
 final appUiProvider = StateNotifierProvider<AppUiNotifier, AppUiState>((ref) {
-  return AppUiNotifier();
+  final session = ref.watch(accountSessionProvider);
+  final cache = ref.read(_accountUiCacheProvider);
+  return AppUiNotifier(
+    cache[session?.email],
+    session == null
+        ? null
+        : (state) {
+            if (session.credentialVersion ==
+                TokenService.vault.credentialVersion(session.email)) {
+              cache[session.email] = state;
+            }
+          },
+  );
 });
 
 final fabExtensionProvider = StateProvider<bool>((ref) => true);
@@ -406,16 +416,12 @@ class CustomLabelsNotifier extends StateNotifier<List<LabelModel>>
     with SessionGuardMixin<List<LabelModel>> {
   final Ref ref;
 
-  final Map<String, List<LabelModel>> _accountCaches = {};
   String _currentAccountId = '';
 
-  CustomLabelsNotifier(this.ref) : super(const []) {
-    _initInitialAccount();
-  }
+  CustomLabelsNotifier(this.ref) : super(const []);
 
-  Future<void> _initInitialAccount() async {
-    final email = await TokenService.getUserEmail();
-    if (email != null && email.isNotEmpty) {
+  Future<void> hydrate(String email) async {
+    if (email.isNotEmpty) {
       _currentAccountId = email.trim().toLowerCase();
       final session = captureSession(_currentAccountId);
       final local = await _loadLocalLabels(_currentAccountId);
@@ -439,8 +445,9 @@ class CustomLabelsNotifier extends StateNotifier<List<LabelModel>>
 
   Future<void> fetchLabels({String? expectedEmail}) async {
     if (!await TokenService.hasActiveSession()) return;
-    final activeEmail = (expectedEmail != null && expectedEmail.trim().isNotEmpty)
-        ? SessionCoordinator.normalizeKey(expectedEmail)
+    final activeEmail =
+        (expectedEmail != null && expectedEmail.trim().isNotEmpty)
+        ? AccountSessionManager.normalizeKey(expectedEmail)
         : (_currentAccountId.isNotEmpty
               ? _currentAccountId
               : ((await TokenService.getUserEmail())?.trim().toLowerCase() ?? ''));
@@ -453,33 +460,12 @@ class CustomLabelsNotifier extends StateNotifier<List<LabelModel>>
     if (!isSessionCurrent(session) || _currentAccountId != activeEmail) return;
     if (remote.isNotEmpty || state.isEmpty) {
       state = remote;
-      _accountCaches[activeEmail] = remote;
       await _persistLocalLabels(activeEmail, remote);
     }
   }
 
-  Future<void> switchAccountContext(String accountId) async {
-    final cleanId = SessionCoordinator.normalizeKey(accountId);
-    final session = captureSession(cleanId);
-    if (_currentAccountId.isNotEmpty && _currentAccountId != cleanId) {
-      _accountCaches[_currentAccountId] = state;
-      await _persistLocalLabels(_currentAccountId, state);
-    }
-    if (!isSessionCurrent(session)) return;
-    _currentAccountId = cleanId;
-    if (_accountCaches.containsKey(cleanId)) {
-      state = _accountCaches[cleanId]!;
-    } else {
-      final local = await _loadLocalLabels(cleanId);
-      if (!isSessionCurrent(session)) return;
-      state = local;
-    }
-    await fetchLabels(expectedEmail: cleanId);
-  }
-
   void clear() {
     state = const [];
-    _accountCaches.clear();
   }
 
   Future<void> addLabel(String name, Color color) async {
@@ -494,7 +480,6 @@ class CustomLabelsNotifier extends StateNotifier<List<LabelModel>>
       state = [...state, LabelModel(id: tempId, name: name, color: color)];
     }
     if (_currentAccountId.isNotEmpty) {
-      _accountCaches[_currentAccountId] = state;
       await _persistLocalLabels(_currentAccountId, state);
     }
   }
@@ -513,7 +498,6 @@ class CustomLabelsNotifier extends StateNotifier<List<LabelModel>>
       state = state.map((l) => l.id == id ? updated : l).toList();
     }
     if (_currentAccountId.isNotEmpty) {
-      _accountCaches[_currentAccountId] = state;
       await _persistLocalLabels(_currentAccountId, state);
     }
   }
@@ -538,7 +522,6 @@ class CustomLabelsNotifier extends StateNotifier<List<LabelModel>>
 
     state = state.where((l) => l.id != idOrName && l.name.toLowerCase() != idOrName.toLowerCase()).toList();
     if (_currentAccountId.isNotEmpty) {
-      _accountCaches[_currentAccountId] = state;
       await _persistLocalLabels(_currentAccountId, state);
     }
 
@@ -560,6 +543,7 @@ class CustomLabelsNotifier extends StateNotifier<List<LabelModel>>
 
 final customLabelsProvider =
     StateNotifierProvider<CustomLabelsNotifier, List<LabelModel>>((ref) {
+      ref.watch(accountSessionProvider);
       return CustomLabelsNotifier(ref);
     });
 
@@ -597,12 +581,15 @@ class EmailDateFilterState {
   }
 }
 
-final emailDateFilterProvider =
-    StateProvider<EmailDateFilterState>((ref) => const EmailDateFilterState());
+final emailDateFilterProvider = StateProvider<EmailDateFilterState>((ref) {
+  ref.watch(accountSessionProvider);
+  return const EmailDateFilterState();
+});
 
 /// Holds the exact IDs of emails currently visible in EmailListScreen so
 /// TopSearchBar's "Select All" count always matches the rendered list on every
 /// folder and mobile sub-tab (Primary, Unread, Sent, Draft, Important, etc.).
-final visibleFolderEmailIdsProvider = StateProvider<List<String>?>(
-  (ref) => null,
-);
+final visibleFolderEmailIdsProvider = StateProvider<List<String>?>((ref) {
+  ref.watch(accountSessionProvider);
+  return null;
+});

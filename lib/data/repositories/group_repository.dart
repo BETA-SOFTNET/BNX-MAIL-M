@@ -1,3 +1,5 @@
+import '../../core/network/api_exception.dart';
+import 'package:flutter/foundation.dart';
 import 'dart:convert';
 import '../../core/network/api_client.dart';
 import '../../core/network/session_coordinator.dart';
@@ -105,8 +107,9 @@ class GroupRepository {
     String? userEmail,
     int? switchEpoch,
   ]) async {
-    final coordinator = SessionCoordinator.instance;
-    final int epoch = switchEpoch ?? coordinator.epoch;
+    final coordinator = AccountSessionManager.instance;
+    final int epoch =
+        switchEpoch ?? coordinator.requestSession?.epoch ?? coordinator.epoch;
     final activeEmail = (await TokenService.getUserEmail() ?? '')
         .trim()
         .toLowerCase();
@@ -119,16 +122,12 @@ class GroupRepository {
       return [];
     }
     if (activeEmail.isNotEmpty && activeEmail != email) {
-      print(
-        '[GROUP FETCH] Skipping mismatched request [epoch=$epoch requested=$email active=$activeEmail]',
-      );
+      if (kDebugMode) debugPrint('[GROUP_FETCH]');
       return [];
     }
     final boundToken = await TokenService.getAccessTokenForAccount(email);
     if (boundToken == null || boundToken.isEmpty) {
-      print(
-        '[GROUP FETCH] Skipping request without bound token [epoch=$epoch account=$email]',
-      );
+      if (kDebugMode) debugPrint('[GROUP_FETCH]');
       return [];
     }
     if (!coordinator.isCurrent(epoch, email)) {
@@ -136,7 +135,7 @@ class GroupRepository {
     }
 
     final encodedEmail = Uri.encodeComponent(email);
-    print('[GROUP FETCH] [epoch=$epoch account=$email] GET /api/chat/user/$encodedEmail');
+    if (kDebugMode) debugPrint('[GROUP_FETCH]');
 
     try {
       final dynamic res = await ApiClient.get(
@@ -147,7 +146,7 @@ class GroupRepository {
       if (!coordinator.isCurrent(epoch, email)) {
         return [];
       }
-      print('[GROUP FETCH] Response: $res');
+      if (kDebugMode) debugPrint('[GROUP_FETCH]');
 
       final rawList = _extractList(res);
       final List<ColabGroup> groups = [];
@@ -159,7 +158,7 @@ class GroupRepository {
       print('[GROUP FETCH] Parsed ${groups.length} groups.');
       return groups;
     } catch (e) {
-      print('[GROUP FETCH ERROR] [epoch=$epoch account=$email] GET /api/chat/user/$encodedEmail failed: $e');
+      if (kDebugMode) debugPrint('[GROUP_FETCH_ERROR]');
       return [];
     }
   }
@@ -168,9 +167,15 @@ class GroupRepository {
 
   /// POST /api/chat/group
   /// Body: { "name": "...", "members": ["email1", "email2"] }
-  static Future<ColabGroup> createGroup(String name, [List<String> members = const []]) async {
-    final cleanMembers = members.map((m) => m.trim()).where((m) => m.isNotEmpty).toList();
-    print('[GROUP CREATE] POST /api/chat/group | name="$name", members=$cleanMembers');
+  static Future<ColabGroup> createGroup(
+    String name, [
+    List<String> members = const [],
+  ]) async {
+    final cleanMembers = members
+        .map((m) => m.trim())
+        .where((m) => m.isNotEmpty)
+        .toList();
+    if (kDebugMode) debugPrint('[GROUP_CREATE]');
 
     final body = {
       'name': name,
@@ -178,7 +183,7 @@ class GroupRepository {
     };
 
     final dynamic res = await ApiClient.post('/api/chat/group', body: body);
-    print('[GROUP CREATE] Response: $res');
+    if (kDebugMode) debugPrint('[GROUP_CREATE]');
 
     final Map<String, dynamic> data = (res is Map<String, dynamic> && res.containsKey('data') && res['data'] is Map<String, dynamic>)
         ? res['data'] as Map<String, dynamic>
@@ -190,16 +195,19 @@ class GroupRepository {
   // ── 1.3 Get Chat Message History ──────────────────────────────────────────
 
   /// GET /api/chat/{chatId}/messages
-  static Future<List<Map<String, dynamic>>> fetchMessageHistory(dynamic chatId) async {
-    print('[GROUP MESSAGES] GET /api/chat/$chatId/messages');
+  static Future<List<Map<String, dynamic>>> fetchMessageHistory(
+    dynamic chatId,
+  ) async {
+    if (kDebugMode) debugPrint('[GROUP_MESSAGES]');
     try {
       final dynamic res = await ApiClient.get('/api/chat/$chatId/messages');
-      print('[GROUP MESSAGES] Response: $res');
+      if (kDebugMode) debugPrint('[GROUP_MESSAGES]');
 
       final rawList = _extractList(res);
       return rawList.whereType<Map<String, dynamic>>().toList();
-    } catch (e) {
-      print('[GROUP MESSAGES ERROR] GET /api/chat/$chatId/messages failed: $e');
+    } on ApiException catch (e) {
+      if (e.isCancelled) rethrow;
+      if (kDebugMode) debugPrint('[GROUP_MESSAGES_ERROR]');
       return [];
     }
   }
@@ -222,9 +230,9 @@ class GroupRepository {
       'attachmentsJson': attachmentsJson,
     };
 
-    print('[GROUP SEND MESSAGE] POST /api/chat/message | body=$body');
+    if (kDebugMode) debugPrint('[GROUP_SEND_MESSAGE]');
     final dynamic res = await ApiClient.post('/api/chat/message', body: body);
-    print('[GROUP SEND MESSAGE] Response: $res');
+    if (kDebugMode) debugPrint('[GROUP_SEND_MESSAGE]');
     return (res is Map<String, dynamic>) ? res : {};
   }
 
@@ -233,22 +241,25 @@ class GroupRepository {
   /// POST /api/chat/{chatId}/members
   /// Body: { "emails": ["newjoiner@bnxmail.com"] }
   static Future<void> addMembers(dynamic chatId, List<String> emails) async {
-    final cleanEmails = emails.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-    print('[GROUP ADD MEMBERS] POST /api/chat/$chatId/members | emails=$cleanEmails');
+    final cleanEmails = emails
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (kDebugMode) debugPrint('[GROUP_ADD_MEMBERS]');
 
     final body = {'emails': cleanEmails};
-    final dynamic res = await ApiClient.post('/api/chat/$chatId/members', body: body);
-    print('[GROUP ADD MEMBERS] Response: $res');
+    await ApiClient.post('/api/chat/$chatId/members', body: body);
+    if (kDebugMode) debugPrint('[GROUP_ADD_MEMBERS]');
   }
 
   // ── 1.6 List Group Members ─────────────────────────────────────────────────
 
   /// GET /api/chat/{chatId}/members
   static Future<List<String>> fetchGroupMembers(dynamic chatId) async {
-    print('[GROUP MEMBERS] GET /api/chat/$chatId/members');
+    if (kDebugMode) debugPrint('[GROUP_MEMBERS]');
     try {
       final dynamic res = await ApiClient.get('/api/chat/$chatId/members');
-      print('[GROUP MEMBERS] Response: $res');
+      if (kDebugMode) debugPrint('[GROUP_MEMBERS]');
 
       final rawList = _extractList(res);
       return rawList.map((item) {
@@ -258,7 +269,7 @@ class GroupRepository {
         return item.toString();
       }).toList();
     } catch (e) {
-      print('[GROUP MEMBERS ERROR] GET /api/chat/$chatId/members failed: $e');
+      if (kDebugMode) debugPrint('[GROUP_MEMBERS_ERROR]');
       return [];
     }
   }
@@ -270,12 +281,13 @@ class GroupRepository {
     String? accountEmail,
     int? switchEpoch,
   }) async {
-    final coordinator = SessionCoordinator.instance;
-    final int epoch = switchEpoch ?? coordinator.epoch;
+    final coordinator = AccountSessionManager.instance;
+    final int epoch =
+        switchEpoch ?? coordinator.requestSession?.epoch ?? coordinator.epoch;
     final email = (accountEmail != null && accountEmail.trim().isNotEmpty)
         ? accountEmail.trim().toLowerCase()
         : (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
-    print('[GROUP INVITATIONS] [epoch=$epoch account=$email] GET /api/chat/invitations');
+    if (kDebugMode) debugPrint('[GROUP_INVITATIONS]');
     try {
       final dynamic res = await ApiClient.get(
         '/api/chat/invitations',
@@ -285,7 +297,7 @@ class GroupRepository {
       if (!coordinator.isCurrent(epoch, email.isNotEmpty ? email : null)) {
         return [];
       }
-      print('[GROUP INVITATIONS] Response: $res');
+      if (kDebugMode) debugPrint('[GROUP_INVITATIONS]');
 
       final rawList = _extractList(res);
       return rawList
@@ -308,7 +320,7 @@ class GroupRepository {
           .where((inv) => inv.id.isNotEmpty)
           .toList();
     } catch (e) {
-      print('[GROUP INVITATIONS ERROR] GET /api/chat/invitations failed: $e');
+      if (kDebugMode) debugPrint('[GROUP_INVITATIONS_ERROR]');
       return [];
     }
   }
@@ -316,15 +328,15 @@ class GroupRepository {
   /// POST /api/chat/invitations/{id}/accept
   static Future<void> acceptInvitation(dynamic id) async {
     print('[GROUP INVITATION ACCEPT] POST /api/chat/invitations/$id/accept');
-    final dynamic res = await ApiClient.post('/api/chat/invitations/$id/accept');
-    print('[GROUP INVITATION ACCEPT] Response: $res');
+    await ApiClient.post('/api/chat/invitations/$id/accept');
+    if (kDebugMode) debugPrint('[GROUP_INVITATION_ACCEPT]');
   }
 
   /// POST /api/chat/invitations/{id}/reject
   static Future<void> rejectInvitation(dynamic id) async {
     print('[GROUP INVITATION REJECT] POST /api/chat/invitations/$id/reject');
-    final dynamic res = await ApiClient.post('/api/chat/invitations/$id/reject');
-    print('[GROUP INVITATION REJECT] Response: $res');
+    await ApiClient.post('/api/chat/invitations/$id/reject');
+    if (kDebugMode) debugPrint('[GROUP_INVITATION_REJECT]');
   }
 
   // ── 1.8 Send / Get Broadcasts ──────────────────────────────────────────────
@@ -337,22 +349,22 @@ class GroupRepository {
     String bodyContent, {
     String attachmentsJson = '[]',
   }) async {
-    print('[GROUP BROADCAST SEND] POST /api/chat/$chatId/broadcast | subject="$subject"');
+    if (kDebugMode) debugPrint('[GROUP_BROADCAST_SEND]');
     final body = {
       'subject': subject,
       'body': bodyContent,
       'attachmentsJson': attachmentsJson,
     };
-    final dynamic res = await ApiClient.post('/api/chat/$chatId/broadcast', body: body);
-    print('[GROUP BROADCAST SEND] Response: $res');
+    await ApiClient.post('/api/chat/$chatId/broadcast', body: body);
+    if (kDebugMode) debugPrint('[GROUP_BROADCAST_SEND]');
   }
 
   /// GET /api/chat/{chatId}/broadcasts
   static Future<List<ColabBroadcast>> fetchBroadcasts(dynamic chatId) async {
-    print('[GROUP BROADCASTS] GET /api/chat/$chatId/broadcasts');
+    if (kDebugMode) debugPrint('[GROUP_BROADCASTS]');
     try {
       final dynamic res = await ApiClient.get('/api/chat/$chatId/broadcasts');
-      print('[GROUP BROADCASTS] Response: $res');
+      if (kDebugMode) debugPrint('[GROUP_BROADCASTS]');
 
       final rawList = _extractList(res);
       return rawList
@@ -368,7 +380,7 @@ class GroupRepository {
               ))
           .toList();
     } catch (e) {
-      print('[GROUP BROADCASTS ERROR] GET /api/chat/$chatId/broadcasts failed: $e');
+      if (kDebugMode) debugPrint('[GROUP_BROADCASTS_ERROR]');
       return [];
     }
   }
@@ -377,24 +389,24 @@ class GroupRepository {
 
   /// POST /api/chat/{id}/leave
   static Future<void> leaveGroup(dynamic chatId) async {
-    print('[GROUP LEAVE] POST /api/chat/$chatId/leave');
-    final dynamic res = await ApiClient.post('/api/chat/$chatId/leave');
-    print('[GROUP LEAVE] Response: $res');
+    if (kDebugMode) debugPrint('[GROUP_LEAVE]');
+    await ApiClient.post('/api/chat/$chatId/leave');
+    if (kDebugMode) debugPrint('[GROUP_LEAVE]');
   }
 
   /// DELETE /api/chat/{id}
   static Future<void> deleteGroup(dynamic chatId) async {
-    print('[GROUP DELETE] DELETE /api/chat/$chatId');
-    final dynamic res = await ApiClient.delete('/api/chat/$chatId');
-    print('[GROUP DELETE] Response: $res');
+    if (kDebugMode) debugPrint('[GROUP_DELETE]');
+    await ApiClient.delete('/api/chat/$chatId');
+    if (kDebugMode) debugPrint('[GROUP_DELETE]');
   }
 
   /// PATCH /api/chat/{id}/name
   /// Body: { "name": "New Name" }
   static Future<void> renameGroup(dynamic chatId, String newName) async {
-    print('[GROUP RENAME] PATCH /api/chat/$chatId/name | name="$newName"');
-    final dynamic res = await ApiClient.patch('/api/chat/$chatId/name', body: {'name': newName});
-    print('[GROUP RENAME] Response: $res');
+    if (kDebugMode) debugPrint('[GROUP_RENAME]');
+    await ApiClient.patch('/api/chat/$chatId/name', body: {'name': newName});
+    if (kDebugMode) debugPrint('[GROUP_RENAME]');
   }
 
   // ── Parsing Helper ─────────────────────────────────────────────────────────

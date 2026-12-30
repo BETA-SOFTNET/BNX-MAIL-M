@@ -1,3 +1,4 @@
+import 'support/account_test_support.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -38,15 +39,17 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late HttpClientAdapter originalAdapter;
 
-  setUp(() {
+  setUp(() async {
+    installAccountStorage();
+    await TokenService.clearAll();
     originalAdapter = ApiClient.dio.httpClientAdapter;
-    SessionCoordinator.instance.reset();
+    AccountSessionManager.instance.reset();
     ApiClient.resetInFlightDedupe();
   });
 
   tearDown(() {
     ApiClient.dio.httpClientAdapter = originalAdapter;
-    SessionCoordinator.instance.reset();
+    AccountSessionManager.instance.reset();
     ApiClient.resetInFlightDedupe();
   });
 
@@ -88,16 +91,7 @@ void main() {
   test(
     'AllInboxesNotifier preserves existing data on failed refresh and drops stale responses after clear/epoch change',
     () async {
-      await TokenService.setActiveCredentialsAtomic(
-        email: 'a@bnxmail.com',
-        accessToken: 'tok-a',
-        refreshToken: 'ref-a',
-      );
-      await SessionCoordinator.instance.switchAccount(
-        'a@bnxmail.com',
-        accessToken: 'tok-a',
-        refreshToken: 'ref-a',
-      );
+      await activateAccount('a@bnxmail.com', 'tok-a', refreshToken: 'ref-a');
 
       final gate = Completer<void>();
       int mode = 0; // 0 = ok (1 email), 1 = fail, 2 = slow stale response

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'api_client.dart';
 import 'connectivity_service.dart';
-import 'token_service.dart';
+import 'session_coordinator.dart';
 
 /// Periodically refreshes the active session token in the background every 10 seconds
 /// while the app is in the foreground and a refresh token is present.
@@ -46,15 +46,11 @@ class TokenRefreshService with WidgetsBindingObserver {
     if (!_started || !_isForeground || _isTickRunning) return;
     _isTickRunning = true;
     try {
-      // If the backend explicitly rejected the refresh token, stop hammering
-      // /api/auth/refresh every 10s. The latch is reset on the next login.
-      if (ApiClient.lastRefreshTokenRejected) return;
-      // Avoid 15s timeout refreshes while offline or before login resolves.
       if (ConnectivityService.instance.isOffline.value) return;
-      if (!await TokenService.hasActiveSession()) return;
-      final refreshToken = await TokenService.getRefreshToken();
-      if (refreshToken == null || refreshToken.isEmpty) return;
-      await ApiClient.refreshSessionSilently();
+      final email = AccountSessionManager.instance.activeSession?.email;
+      if (email != null) {
+        await ApiClient.refreshSessionSilently(targetEmail: email);
+      }
     } catch (_) {
       // Silent background refresh must never disrupt UI
     } finally {

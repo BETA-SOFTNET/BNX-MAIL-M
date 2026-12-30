@@ -123,7 +123,7 @@ class _MockCustomLabelsNotifier extends CustomLabelsNotifier {
   Future<void> fetchLabels({String? expectedEmail}) async {}
 
   @override
-  Future<void> switchAccountContext(String accountId) async {}
+  Future<void> hydrate(String accountId) async {}
 
   @override
   void clear() {

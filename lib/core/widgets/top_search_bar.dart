@@ -1,3 +1,4 @@
+import '../../models/email_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -263,6 +264,26 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
   ) {
     final emails = ref.watch(emailListProvider);
 
+    final aggregated = AllInboxesNotifier.isFolder(uiState.activeFolder);
+    Future<void> actOnOwners(
+      Future<void> Function(AllInboxesNotifier, EmailModel) action,
+    ) async {
+      final all = ref.read(allInboxesProvider.notifier);
+      final selected = all.selected(uiState.selectedEmailIds);
+      try {
+        await Future.wait(selected.map((message) => action(all, message)));
+        if (context.mounted) ref.read(appUiProvider.notifier).clearSelection();
+      } catch (_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Some selected messages could not be updated.'),
+            ),
+          );
+        }
+      }
+    }
+
     final publishedIds = ref.watch(visibleFolderEmailIdsProvider);
     // Use the exact visible email IDs published by EmailListScreen so Select
     // All counts always match every folder and mobile sub-tab.
@@ -488,6 +509,10 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
                       isArchiveSection ? Icons.unarchive_outlined : Icons.archive_outlined,
                     ),
                     onPressed: () {
+                      if (aggregated) {
+                        actOnOwners((all, email) => all.archive(email, 'Inbox'));
+                        return;
+                      }
                       for (final id in uiState.selectedEmailIds) {
                         if (isArchiveSection) {
                           ref.read(emailProvider.notifier).unarchiveEmail(id);
@@ -519,6 +544,10 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
                   IconButton(
                     icon: const Icon(Icons.delete_outline_rounded),
                     onPressed: () {
+                      if (aggregated) {
+                        actOnOwners((all, email) => all.trash(email, 'Inbox'));
+                        return;
+                      }
                       for (final id in uiState.selectedEmailIds) {
                         ref.read(emailProvider.notifier).deleteEmail(id, uiState.activeFolder);
                       }
@@ -539,7 +568,11 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
                 IconButton(
                   icon: const Icon(Icons.mark_email_unread_outlined),
                   onPressed: () {
-                    for (final id in uiState.selectedEmailIds) {
+                    if (aggregated) {
+                        actOnOwners((all, email) => all.setRead(email, false));
+                        return;
+                      }
+                      for (final id in uiState.selectedEmailIds) {
                       ref
                           .read(emailProvider.notifier)
                           .toggleRead(id, 'Inbox', forceValue: false);
@@ -563,6 +596,10 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
                   ),
                   offset: const Offset(0, 44),
                   onSelected: (val) {
+                    if (aggregated && (val == 'report_spam' || val == 'unsubscribe')) {
+                      actOnOwners((all, email) => all.markSpam(email));
+                      return;
+                    }
                     if (val == 'unsnooze') {
                       final messenger = ScaffoldMessenger.maybeOf(context);
                       final ids = uiState.selectedEmailIds.toList();
@@ -737,80 +774,64 @@ class TopSearchBar extends ConsumerWidget implements PreferredSizeWidget {
     );
   }
 
-  void _showLabelAsDialog(
-    BuildContext context,
-    WidgetRef ref,
-    Set<String> selectedIds,
-  ) {
-    final customLabels = ref.read(customLabelsProvider);
+  Future<void> _showLabelAsDialog(
+    BuildContext context, WidgetRef ref, Set<String> selectedIds,
+  ) async {
+    final aggregated = AllInboxesNotifier.isFolder(ref.read(appUiProvider).activeFolder);
+    final all = ref.read(allInboxesProvider.notifier);
+    final selected = aggregated ? all.selected(selectedIds) : const <EmailModel>[];
+    final labels = aggregated ? await all.commonLabels(selected) : ref.read(customLabelsProvider);
+    if (!context.mounted) return;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    showDialog(
+    final choice = await showDialog<LabelModel>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (dialog) => AlertDialog(
         backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Label as...',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-        ),
+        title: const Text('Label as...', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 350, maxWidth: 360),
           child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ...customLabels.map(
-              (l) => ListTile(
-                leading: Container(
-                  width: 12,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    color: l.color,
-                    shape: BoxShape.circle,
-                  ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (final label in labels)
+                ListTile(
+                  leading: Icon(Icons.circle, size: 12, color: label.color),
+                  title: Text(label.name),
+                  onTap: () => Navigator.pop(dialog, label),
                 ),
-                title: Text(l.name),
-                onTap: () {
-                  final allLabels = ref.read(customLabelsProvider);
-                  ref.read(emailProvider.notifier).bulkApplyLabel(
-                        selectedIds.toList(),
-                        l.name,
-                        allLabels: allLabels,
-                      );
-                  ref.read(appUiProvider.notifier).clearSelection();
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Applied label "${l.name}" to selected emails.'),
-                    ),
-                  );
-                },
-              ),
-            ),
-            const Divider(),
-            ListTile(
-              leading: const Icon(Icons.add, color: Color(0xFF2563EB)),
-              title: const Text(
-                'Create New Label',
-                style: TextStyle(
-                  color: Color(0xFF2563EB),
-                  fontWeight: FontWeight.bold,
+              if (!aggregated) ...[
+                const Divider(),
+                ListTile(
+                  leading: const Icon(Icons.add, color: Color(0xFF2563EB)),
+                  title: const Text('Create New Label'),
+                  onTap: () {
+                    Navigator.pop(dialog);
+                    CreateLabelDialog.show(context);
+                  },
                 ),
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                CreateLabelDialog.show(context);
-              },
-            ),
-          ],
+              ],
+            ]),
+          ),
         ),
       ),
-    ),
-      ),
     );
+    if (choice == null || !context.mounted) return;
+    try {
+      if (aggregated) {
+        await Future.wait(selected.map((message) => all.applyLabel(message, choice.name)));
+      } else {
+        await ref.read(emailProvider.notifier).bulkApplyLabel(selectedIds.toList(), choice.name, allLabels: labels);
+      }
+      if (context.mounted) ref.read(appUiProvider.notifier).clearSelection();
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Some labels could not be applied.')),
+        );
+      }
+    }
   }
+
 }
 
 class _ReloadIconButton extends ConsumerStatefulWidget {

@@ -1,4 +1,5 @@
 import '../../core/network/api_client.dart';
+import '../../core/network/account_vault.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/network/token_service.dart';
 import '../../core/notifications/notification_service.dart';
@@ -21,27 +22,13 @@ class AuthRepository {
     );
     final data = res['data'] as Map<String, dynamic>? ?? res;
     final accessToken = data['accessToken']?.toString() ?? '';
-    final refreshToken = data['refreshToken']?.toString() ?? '';
 
     if (accessToken.isEmpty) {
       throw const ApiException(statusCode: 401, message: 'Invalid credentials');
     }
 
-    // Fresh credentials: clear any stale rejected-refresh latch from a prior
-    // session so the background refresh timer resumes.
-    ApiClient.resetRefreshState();
-    await TokenService.saveTokens(
-      accessToken: accessToken,
-      refreshToken: refreshToken,
-    );
-
-    // Build a minimal user model from login response
     final userJson = data['user'] as Map<String, dynamic>? ?? {};
-    final user = userJson.isNotEmpty
-        ? UserModel.fromJson(userJson)
-        : UserModel(name: email.split('@').first, email: email);
-
-    await TokenService.saveUserInfo(email: user.email, name: user.name);
+    final user = await _saveAccount(data, email);
     if (userJson.isNotEmpty) {
       final existingSettings = await TokenService.getUserSettings(user.email) ?? {};
       await TokenService.saveUserSettings(user.email, {...existingSettings, ...userJson});
@@ -56,74 +43,56 @@ class AuthRepository {
     final avatarFromResponse = userJson['avatarUrl']?.toString() ?? userJson['avatar']?.toString();
     if (avatarFromResponse != null && avatarFromResponse.isNotEmpty) {
       await TokenService.saveUserAvatar(user.email, avatarFromResponse);
-    } else {
-      // Non-blocking background fetch of user profile avatar
-      UserRepository.getProfile().then((profile) {
-        if (profile?.avatarUrl != null && profile!.avatarUrl!.isNotEmpty) {
-          TokenService.saveUserAvatar(user.email, profile.avatarUrl!);
-        }
-      }).catchError((_) {});
     }
-
-    // Register FCM device token with backend API immediately after login
-    try {
-      NotificationService.instance.syncDeviceToken().catchError((_) {});
-    } catch (_) {}
 
     return user;
   }
 
-  // ── Logout ────────────────────────────────────────────────────────────────
-
-  static Future<void> logout() async {
-    try {
-      final fcmToken = NotificationService.instance.fcmToken;
-      if (fcmToken != null && fcmToken.isNotEmpty) {
-        await UserRepository.unregisterDeviceToken(fcmToken);
-      }
-    } catch (_) {}
-
-    try {
-      await ApiClient.post('/api/auth/logout');
-    } catch (_) {
-      // Always clear local tokens even if the server call fails
-    } finally {
-      await TokenService.clearTokens();
-    }
+  static Future<UserModel> _saveAccount(
+    Map<String, dynamic> data,
+    String fallbackEmail,
+  ) async {
+    final json = data['user'] as Map<String, dynamic>? ?? {};
+    final parsed = UserModel.fromJson(json);
+    final email = AccountRecord.normalize(
+      parsed.email.isEmpty ? fallbackEmail : parsed.email,
+    );
+    final user = parsed.copyWith(
+      email: email,
+      name: parsed.name.isEmpty ? email.split('@').first : parsed.name,
+    );
+    await TokenService.vault.saveAccount(
+      AccountRecord({
+        ...user.toJson(),
+        'userId': json['id'] ?? json['userId'] ?? user.username ?? email,
+        if (json.containsKey('isPrimary')) 'isPrimary': json['isPrimary'],
+        'accessToken': data['accessToken']?.toString() ?? '',
+        'refreshToken': data['refreshToken']?.toString() ?? '',
+      }),
+    );
+    return user;
   }
 
-  static Future<void> logoutSpecificAccount(String email) async {
-    try {
-      final fcmToken = NotificationService.instance.fcmToken;
-      if (fcmToken != null && fcmToken.isNotEmpty) {
-        await UserRepository.unregisterDeviceToken(fcmToken);
-      }
-    } catch (_) {}
-
-    try {
-      await ApiClient.post('/api/auth/logout');
-    } catch (_) {}
-    await TokenService.removeAccountFromRegistry(email);
-    await TokenService.clearTokens();
-  }
-
-  // ── Token Refresh ─────────────────────────────────────────────────────────
-
-  static Future<void> refreshToken() async {
-    final refresh = await TokenService.getRefreshToken();
-    if (refresh == null) {
-      throw const ApiException(statusCode: 401, message: 'No refresh token');
+  static Future<void> revokeAccount(AccountRecord account) async {
+    final token = NotificationService.instance.fcmToken;
+    if (token != null && token.isNotEmpty) {
+      try {
+        await UserRepository.unregisterDeviceToken(
+          token,
+          accountToken: account.accessToken,
+        ).timeout(const Duration(seconds: 3));
+      } catch (_) {}
     }
-    final res = await ApiClient.post(
-      '/api/auth/refresh',
-      body: {'refreshToken': refresh},
-      auth: false,
-    );
-    final data = res['data'] as Map<String, dynamic>? ?? res;
-    await TokenService.saveTokens(
-      accessToken: data['accessToken']?.toString() ?? '',
-      refreshToken: data['refreshToken']?.toString() ?? refresh,
-    );
+    try {
+      await ApiClient.post(
+        '/api/auth/logout',
+        tempToken: account.accessToken,
+        body: {
+          if (account.refreshToken.isNotEmpty)
+            'refreshToken': account.refreshToken,
+        },
+      ).timeout(const Duration(seconds: 3));
+    } catch (_) {}
   }
 
   // ── Registration — Step 1 ─────────────────────────────────────────────────
@@ -251,19 +220,8 @@ class AuthRepository {
 
     // If the API returns tokens directly after creation, save them
     final accessToken = data['accessToken']?.toString() ?? '';
-    final refreshToken = data['refreshToken']?.toString() ?? '';
     if (accessToken.isNotEmpty) {
-      ApiClient.resetRefreshState();
-      await TokenService.saveTokens(
-        accessToken: accessToken,
-        refreshToken: refreshToken,
-      );
-      final userJson = data['user'] as Map<String, dynamic>? ?? {};
-      final user = userJson.isNotEmpty
-          ? UserModel.fromJson(userJson)
-          : UserModel(name: emailName, email: '$emailName@bnxmail.com');
-      await TokenService.saveUserInfo(email: user.email, name: user.name);
-      return user;
+      return _saveAccount(data, '$emailName@bnxmail.com');
     }
 
     // Otherwise build a placeholder — caller will login separately

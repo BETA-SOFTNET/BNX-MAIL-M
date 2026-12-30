@@ -1,3 +1,4 @@
+import '../../../core/network/session_coordinator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/email_provider.dart';
 import '../../../data/all_inboxes_provider.dart';
@@ -228,5 +229,6 @@ class AnalyticsNotifier extends StateNotifier<EmailAnalyticsData> {
 
 final analyticsProvider =
     StateNotifierProvider<AnalyticsNotifier, EmailAnalyticsData>((ref) {
-  return AnalyticsNotifier(ref);
-});
+      ref.watch(accountSessionProvider);
+      return AnalyticsNotifier(ref);
+    });

@@ -35,7 +35,7 @@ class SettingsRepository {
     String? expectedEmail,
     int? switchEpoch,
   }) async {
-    final coordinator = SessionCoordinator.instance;
+    final coordinator = AccountSessionManager.instance;
     final int epoch = switchEpoch ?? coordinator.epoch;
     final activeEmail = (await TokenService.getUserEmail() ?? '')
         .trim()
@@ -69,7 +69,7 @@ class SettingsRepository {
 
     final future = () async {
       print(
-        '[SETTINGS] [epoch=$epoch account=$account] GET /api/users/settings',
+        '[SETTINGS] [epoch=$epoch] GET /api/users/settings',
       );
       final res = await ApiClient.get(
         '/api/users/settings',

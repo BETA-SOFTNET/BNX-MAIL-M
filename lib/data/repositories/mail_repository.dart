@@ -2,11 +2,10 @@ import 'dart:async';
 import 'dart:isolate';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import '../../core/network/account_switch_coordinator.dart';
+import '../../core/network/session_coordinator.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/network/local_cache_service.dart';
-import '../../core/network/token_service.dart';
 import '../../core/utils/mail_addresses.dart';
 import '../../models/email_model.dart';
 import '../../models/attachment_model.dart';
@@ -29,8 +28,6 @@ const Map<String, String> _folderPaths = {
 
 /// Handles all email-related API calls.
 class MailRepository {
-  static final Map<String, int> serverFolderCounts = {};
-
   static const Set<String> nonMailFolders = {
     'Storage',
     'Casbox',
@@ -66,8 +63,6 @@ class MailRepository {
   }
 
   // ── Fetch Folder ─────────────────────────────────────────────────────────
-
-  static final Map<String, Future<List<EmailModel>>> _inFlightFetches = {};
 
   static List<dynamic>? _extractList(dynamic json) {
     if (json is List) return json;
@@ -111,44 +106,34 @@ class MailRepository {
     CancelToken? cancelToken,
     String? expectedAccountEmail,
     int? switchEpoch,
-    String? tempToken,
   }) async {
     if (nonMailFolders.contains(folder)) {
       return [];
     }
-    final accountEmail = (expectedAccountEmail != null &&
-            expectedAccountEmail.trim().isNotEmpty)
-        ? expectedAccountEmail.trim().toLowerCase()
-        : (await TokenService.getUserEmail() ?? '').trim().toLowerCase();
-    final key = '$accountEmail:$folder-$limit-$expandPagination';
-    // Never reuse an in-flight Future when the caller supplies a CancelToken,
-    // tempToken, or switchEpoch (e.g. account switch / folder switch),
-    // otherwise rapid switching can inherit an already-cancelled request.
-    final bool canDedupe =
-        cancelToken == null && switchEpoch == null && tempToken == null;
-    if (canDedupe && _inFlightFetches.containsKey(key)) {
-      print('[STAGE 1: DEDUP] Reusing in-flight request for $key');
-      return _inFlightFetches[key]!;
+    final session = AccountSessionManager.instance.requestSession;
+    final accountEmail =
+        expectedAccountEmail?.trim().toLowerCase() ?? session?.email ?? '';
+    if (session == null) {
+      return _fetchFolderInternal(
+        folder,
+        limit: limit,
+        expandPagination: expandPagination,
+        accountEmail: accountEmail,
+        cancelToken: cancelToken,
+        switchEpoch: switchEpoch,
+      );
     }
-    final future = _fetchFolderInternal(
-      folder,
-      limit: limit,
-      expandPagination: expandPagination,
-      accountEmail: accountEmail,
-      cancelToken: cancelToken,
-      switchEpoch: switchEpoch,
-      tempToken: tempToken,
+    return AccountSessionManager.instance.runBound(
+      session,
+      () => _fetchFolderInternal(
+        folder,
+        limit: limit,
+        expandPagination: expandPagination,
+        accountEmail: accountEmail,
+        cancelToken: cancelToken,
+        switchEpoch: switchEpoch ?? session.epoch,
+      ),
     );
-    if (canDedupe) {
-      _inFlightFetches[key] = future;
-    }
-    try {
-      return await future;
-    } finally {
-      if (canDedupe) {
-        _inFlightFetches.remove(key);
-      }
-    }
   }
 
   static Future<List<EmailModel>> _fetchFolderInternal(
@@ -158,13 +143,12 @@ class MailRepository {
     required String accountEmail,
     CancelToken? cancelToken,
     int? switchEpoch,
-    String? tempToken,
   }) async {
     final int effectiveEpoch =
-        switchEpoch ?? AccountSwitchCoordinator.instance.epoch;
+        switchEpoch ?? AccountSessionManager.instance.epoch;
     bool isStillCurrent() {
       if (switchEpoch == null) return true;
-      return AccountSwitchCoordinator.instance.isCurrent(
+      return AccountSessionManager.instance.isCurrent(
         switchEpoch,
         accountEmail,
       );
@@ -219,6 +203,7 @@ class MailRepository {
       candidates.add({'path': '/api/mail/archived', 'queryParams': null});
     }
 
+    Object? failure;
     for (final candidate in candidates) {
       try {
         final candPath = candidate['path'] as String;
@@ -227,7 +212,7 @@ class MailRepository {
           candPath,
           queryParams: candParams,
           cancelToken: cancelToken,
-          tempToken: tempToken,
+
           accountEmail: accountEmail,
           switchEpoch: effectiveEpoch,
         );
@@ -238,15 +223,30 @@ class MailRepository {
           );
           break;
         }
-      } catch (e) {
-        print(
-          '[DIAGNOSTIC WARNING] Folder "$folder" candidate path "${candidate['path']}" failed: $e',
-        );
+      } on ApiException catch (error) {
+        if (error.statusCode != 400 &&
+            error.statusCode != 404 &&
+            error.statusCode != 405) {
+          rethrow;
+        }
+        failure = error;
       }
     }
 
-    if (res == null || !isStillCurrent()) {
-      return [];
+    if (!isStillCurrent()) {
+      throw const ApiException(
+        statusCode: 499,
+        message: 'Request cancelled',
+        isStale: true,
+        suppressToast: true,
+      );
+    }
+    if (_extractList(res) == null) {
+      throw failure ??
+          const ApiException(
+            statusCode: 502,
+            message: 'Invalid mailbox response',
+          );
     }
 
     int? reportedTotal;
@@ -255,17 +255,11 @@ class MailRepository {
       if (dataObj is Map && dataObj['totalCount'] != null) {
         final tc = int.tryParse(dataObj['totalCount'].toString());
         if (tc != null) {
-          if (isStillCurrent()) {
-            serverFolderCounts[folder] = tc;
-          }
           reportedTotal = tc;
         }
       } else if (res['totalCount'] != null) {
         final tc = int.tryParse(res['totalCount'].toString());
         if (tc != null) {
-          if (isStillCurrent()) {
-            serverFolderCounts[folder] = tc;
-          }
           reportedTotal = tc;
         }
       }
@@ -293,7 +287,6 @@ class MailRepository {
           accountEmail: accountEmail,
           switchEpoch: effectiveEpoch,
           cancelToken: cancelToken,
-          tempToken: tempToken,
         );
         final expandedList = _extractList(expandedRes);
         if (expandedList != null && expandedList.length > rawList.length) {
@@ -303,15 +296,14 @@ class MailRepository {
           );
         }
       } catch (e) {
-        print(
-          '[PAGINATION EXPANSION WARNING] Failed to re-fetch with expanded limit: $e',
-        );
+        if (e is ApiException && e.suppressToast) rethrow;
+        if (kDebugMode) debugPrint('[PAGINATION_EXPANSION_WARNING]');
       }
     }
 
     final rawCount = rawList.length;
     print(
-      '[STAGE 1: BACKEND API] [epoch=$effectiveEpoch account=$accountEmail] Endpoint "$path" for folder "$folder" returned $rawCount raw items (total: ${reportedTotal ?? rawCount}).',
+      '[STAGE 1: BACKEND API] [epoch=$effectiveEpoch ] Endpoint "$path" for folder "$folder" returned $rawCount raw items (total: ${reportedTotal ?? rawCount}).',
     );
 
     final parsedEmails = await parseEmailsFromRawAsync(
@@ -323,18 +315,21 @@ class MailRepository {
     // Keep the latest Inbox payload on disk for instant cold-start hydration.
     // Only write if the originating switch epoch is still current so a late
     // response from an earlier account never poisons disk cache.
-    if (folder == 'Inbox' && rawList.isNotEmpty && isStillCurrent()) {
+    if (folder == 'Inbox' &&
+        isStillCurrent() &&
+        AccountSessionManager.instance.requestSession?.detached != true) {
       unawaited(
         LocalCacheService.instance.writeRawFolder(
           accountEmail,
           folder,
           rawList,
+          isCurrent: isStillCurrent,
         ),
       );
     }
 
     print(
-      '[STAGE 3: REPOSITORY RESULT] [epoch=$effectiveEpoch account=$accountEmail] Folder "$folder" parsed ${parsedEmails.length} items (after excluding Casbox).',
+      '[STAGE 3: REPOSITORY RESULT] [epoch=$effectiveEpoch ] Folder "$folder" parsed ${parsedEmails.length} items (after excluding Casbox).',
     );
     return parsedEmails;
   }
@@ -377,6 +372,13 @@ class MailRepository {
           final jsonMap = Map<String, dynamic>.from(item);
           final parsed = EmailModel.fromJson(jsonMap, folder: folder);
           final cleanOwner = accountEmail.trim().toLowerCase();
+          final declaredOwner = parsed.ownerEmail?.trim().toLowerCase();
+          if (declaredOwner != null &&
+              declaredOwner.isNotEmpty &&
+              cleanOwner.isNotEmpty &&
+              declaredOwner != cleanOwner) {
+            continue;
+          }
           final email =
               (parsed.ownerEmail == null || parsed.ownerEmail!.isEmpty) &&
                   cleanOwner.isNotEmpty
@@ -392,123 +394,22 @@ class MailRepository {
             parsedEmails.add(email);
           }
         } catch (e) {
-          print('[PARSE WARNING] Folder "$folder" failed to parse item: $e');
+          if (kDebugMode) debugPrint('[PARSE_WARNING]');
         }
       }
     }
     return parsedEmails;
   }
 
-  /// Fetches emails for a given [folder] using an explicit [accessToken] for All Inboxes workflow.
-  static Future<List<EmailModel>> fetchFolderWithToken(
-    String accessToken,
-    String folder, {
-    int limit = 1000,
-    String? ownerEmail,
-    bool throwOnError = false,
-  }) async {
-    if (nonMailFolders.contains(folder)) {
-      return [];
-    }
-    final path = _folderPaths[folder] ?? '/api/mail/inbox';
-    dynamic res;
-    Object? lastError;
-    final candidates = <Map<String, dynamic>>[
-      {
-        'path': path,
-        'queryParams': {'limit': '$limit'},
-      },
-      {'path': path, 'queryParams': null},
-    ];
-
-    for (final candidate in candidates) {
-      try {
-        final candPath = candidate['path'] as String;
-        final candParams = candidate['queryParams'] as Map<String, String>?;
-        res = await ApiClient.get(
-          candPath,
-          queryParams: candParams,
-          tempToken: accessToken,
-        );
-        final list = _extractList(res);
-        if (list != null) break;
-      } catch (e) {
-        lastError = e;
-        print(
-          '[ALL INBOXES FETCH WARNING] Candidate "${candidate['path']}" failed: $e',
-        );
-      }
-    }
-
-    if (res == null) {
-      if (throwOnError && lastError != null) {
-        throw lastError;
-      }
-      return [];
-    }
-
-    int? reportedTotal;
-    if (res is Map) {
-      final dataObj = res['data'];
-      if (dataObj is Map && dataObj['totalCount'] != null) {
-        reportedTotal = int.tryParse(dataObj['totalCount'].toString());
-      } else if (res['totalCount'] != null) {
-        reportedTotal = int.tryParse(res['totalCount'].toString());
-      }
-    }
-
-    final initialList = _extractList(res);
-    if (initialList == null) return [];
-    List<dynamic> rawList = initialList;
-
-    if (reportedTotal != null &&
-        reportedTotal > rawList.length &&
-        limit < reportedTotal) {
-      try {
-        final expandedRes = await ApiClient.get(
-          path,
-          queryParams: {'limit': '$reportedTotal'},
-          tempToken: accessToken,
-        );
-        final expandedList = _extractList(expandedRes);
-        if (expandedList != null && expandedList.length > rawList.length) {
-          rawList = expandedList;
-        }
-      } catch (_) {}
-    }
-
-    final list = <EmailModel>[];
-    for (final item in rawList) {
-      if (item is Map) {
-        try {
-          final jsonMap = Map<String, dynamic>.from(item);
-          final model = EmailModel.fromJson(jsonMap, folder: folder);
-          final finalModel = ownerEmail != null && ownerEmail.isNotEmpty
-              ? model.copyWith(ownerEmail: ownerEmail)
-              : model;
-          if (folder != 'Inbox' ||
-              !finalModel.labels.any((l) => l.toLowerCase() == 'casbox')) {
-            list.add(finalModel);
-          }
-        } catch (_) {}
-      }
-    }
-    return list;
-  }
-
   // ── Fetch Single Email ────────────────────────────────────────────────────
 
-  static Future<EmailModel?> _fetchDraftDetailFallback(
-    String cleanId, {
-    String? tempToken,
-  }) async {
+  static Future<EmailModel?> _fetchDraftDetailFallback(String cleanId) async {
     for (final attempt in [
-      () => ApiClient.get('/api/mail/draft/$cleanId', tempToken: tempToken),
-      () => ApiClient.get('/api/mail/drafts/$cleanId', tempToken: tempToken),
+      () => ApiClient.get('/api/mail/draft/$cleanId'),
+      () => ApiClient.get('/api/mail/drafts/$cleanId'),
       () => ApiClient.get(
         '/api/mail/email/$cleanId',
         queryParams: {'folder': 'Drafts'},
-        tempToken: tempToken,
       ),
     ]) {
       try {
@@ -534,7 +435,6 @@ class MailRepository {
   static Future<EmailModel?> fetchEmail(
     String uid, {
     String folder = 'Inbox',
-    String? tempToken,
   }) async {
     final cleanId = cleanUid(uid);
     // If cleanId is an RFC 822 Message-ID (contains '@' or non-numeric header), avoid calling
@@ -552,14 +452,10 @@ class MailRepository {
         res = await ApiClient.get(
           '/api/mail/email/$cleanId',
           queryParams: {'folder': folder},
-          tempToken: tempToken,
         );
       } on ApiException catch (e) {
         if (folder == 'Draft') {
-          final draftFallback = await _fetchDraftDetailFallback(
-            cleanId,
-            tempToken: tempToken,
-          );
+          final draftFallback = await _fetchDraftDetailFallback(cleanId);
           if (draftFallback != null) return draftFallback;
         }
         // If the email is specifically not found OR belongs to a non-Inbox
@@ -569,10 +465,7 @@ class MailRepository {
         if (e.isNotFound || folder.trim().toLowerCase() != 'inbox') {
           rethrow;
         }
-        res = await ApiClient.get(
-          '/api/mail/email/$cleanId',
-          tempToken: tempToken,
-        );
+        res = await ApiClient.get('/api/mail/email/$cleanId');
       }
       final rawData = res is Map<String, dynamic>
           ? (res['data'] as Map<String, dynamic>? ?? res)
@@ -588,10 +481,7 @@ class MailRepository {
       if (folder == 'Draft' &&
           parsed.body.trim().isEmpty &&
           parsed.htmlBody.trim().isEmpty) {
-        final draftFallback = await _fetchDraftDetailFallback(
-          cleanId,
-          tempToken: tempToken,
-        );
+        final draftFallback = await _fetchDraftDetailFallback(cleanId);
         if (draftFallback != null) {
           parsed = draftFallback;
         }
@@ -599,15 +489,13 @@ class MailRepository {
       return parsed;
     } on ApiException catch (e) {
       if (e.isNotFound) {
-        print(
-          '[FETCH EMAIL STALE] /api/mail/email/$cleanId not found on server ($folder): ${e.message}',
-        );
+        if (kDebugMode) debugPrint('[FETCH_EMAIL_STALE]');
         rethrow;
       }
-      print('[FETCH EMAIL ERROR] /api/mail/email/$cleanId failed: $e');
+      if (kDebugMode) debugPrint('[FETCH_EMAIL_ERROR]');
       return null;
     } catch (e) {
-      print('[FETCH EMAIL ERROR] /api/mail/email/$cleanId failed: $e');
+      if (kDebugMode) debugPrint('[FETCH_EMAIL_ERROR]');
       return null;
     }
   }
@@ -802,28 +690,12 @@ class MailRepository {
 
   // ── Mark Read / Unread ────────────────────────────────────────────────────
 
-  static Future<void> markRead(
-    String uid,
-    String folder, {
-    String? tempToken,
-  }) async {
-    final cleanId = cleanUid(uid);
-    await ApiClient.post(
-      '/api/mail/read/$cleanId',
-      tempToken: tempToken,
-    );
+  static Future<void> markRead(String uid, String folder) async {
+    await ApiClient.post('/api/mail/read/${cleanUid(uid)}');
   }
 
-  static Future<void> markUnread(
-    String uid,
-    String folder, {
-    String? tempToken,
-  }) async {
-    final cleanId = cleanUid(uid);
-    await ApiClient.post(
-      '/api/mail/unread/$cleanId',
-      tempToken: tempToken,
-    );
+  static Future<void> markUnread(String uid, String folder) async {
+    await ApiClient.post('/api/mail/unread/${cleanUid(uid)}');
   }
 
   // ── Star / Unstar ─────────────────────────────────────────────────────────
@@ -915,7 +787,7 @@ class MailRepository {
         '[TRASH SUCCESS] uid=$cleanId folder=$normalizedFolder',
       );
     } catch (e) {
-      print('[TRASH ERROR] uid=$cleanId folder=$normalizedFolder failed: $e');
+      if (kDebugMode) debugPrint('[TRASH_ERROR]');
       rethrow;
     }
   }
@@ -933,7 +805,7 @@ class MailRepository {
       }
       print('[RESTORE SUCCESS] uid=$cleanId');
     } catch (e) {
-      print('[RESTORE ERROR] uid=$cleanId failed: $e');
+      if (kDebugMode) debugPrint('[RESTORE_ERROR]');
       rethrow;
     }
   }
@@ -986,7 +858,7 @@ class MailRepository {
       );
       return;
     } catch (e) {
-      print('[ARCHIVE ERROR] unarchiveEmail failed for $cleanId: $e');
+      if (kDebugMode) debugPrint('[ARCHIVE_ERROR]');
     }
     try {
       await ApiClient.post(
@@ -994,9 +866,7 @@ class MailRepository {
         queryParams: {'folder': 'Archive'},
       );
     } catch (e) {
-      print(
-        '[ARCHIVE ERROR] restore fallback for unarchive failed for $cleanId: $e',
-      );
+      if (kDebugMode) debugPrint('[ARCHIVE_ERROR]');
     }
   }
 
@@ -1065,7 +935,7 @@ class MailRepository {
         '[SNOOZE SUCCESS] uid=$cleanId wakeUpAt=$utcIso folder=$normalizedFolder',
       );
     } catch (e) {
-      print('[SNOOZE ERROR] uid=$cleanId failed: $e');
+      if (kDebugMode) debugPrint('[SNOOZE_ERROR]');
       rethrow;
     }
   }
@@ -1095,7 +965,7 @@ class MailRepository {
         '[UNSNOOZE SUCCESS] uid=$cleanId wakeUpAt=$wakeUpAt folder=Snoozed',
       );
     } catch (e) {
-      print('[UNSNOOZE ERROR] uid=$cleanId failed: $e');
+      if (kDebugMode) debugPrint('[UNSNOOZE_ERROR]');
       rethrow;
     }
   }
@@ -1152,10 +1022,7 @@ class MailRepository {
         'attachments': attachments.map((a) => a.toJson()).toList(),
     };
 
-    print(
-      '[SCHEDULE REQUEST] POST /api/mail/schedule?sendAt=$sendAt '
-      'to="${body['to']}" subject="$subject" isHtml=$isHtml',
-    );
+    if (kDebugMode) debugPrint('[SCHEDULE_REQUEST]');
     try {
       final res = await ApiClient.post(
         '/api/mail/schedule',
@@ -1185,7 +1052,7 @@ class MailRepository {
       );
       return (id: createdId, scheduledAt: confirmedAt);
     } catch (e) {
-      print('[SCHEDULE ERROR] sendAt=$sendAt failed: $e');
+      if (kDebugMode) debugPrint('[SCHEDULE_ERROR]');
       rethrow;
     }
   }
@@ -1216,7 +1083,7 @@ class MailRepository {
       final data = res['data'] as Map<String, dynamic>? ?? res;
       return data;
     } catch (e) {
-      print('[ANALYTICS API WARNING] GET /api/mail/analytics failed: $e');
+      if (kDebugMode) debugPrint('[ANALYTICS_API_WARNING]');
       return null;
     }
   }
