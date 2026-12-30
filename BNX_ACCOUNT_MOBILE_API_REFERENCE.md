@@ -7,23 +7,29 @@ Comprehensive API documentation for integrating BNX Account Creation, Authentica
 ## 1. General Specifications
 
 ### Base URLs
+
 - **Production:** `https://api.bnxmail.com/api`
 - **Development / Local:** `http://localhost:8080/api`
 
 ### Common Headers
+
 ```http
 Content-Type: application/json
 Accept: application/json
 ```
+
 For authenticated endpoints, pass the Bearer JWT token:
+
 ```http
 Authorization: Bearer <ACCESS_TOKEN>
 ```
 
 ### Standard Response Envelope
+
 All APIs return an `ApiResponse` envelope:
 
-**Success Response:**
+#### Success Response
+
 ```json
 {
   "success": true,
@@ -32,7 +38,8 @@ All APIs return an `ApiResponse` envelope:
 }
 ```
 
-**Error Response:**
+#### Error Response
+
 ```json
 {
   "success": false,
@@ -46,6 +53,7 @@ All APIs return an `ApiResponse` envelope:
 ## 2. Account Creation APIs
 
 Account creation in BNX is a 2-step process for standalone accounts (Personal, Business, Child):
+
 1. **Step 1:** Call `/auth/register` to create credentials $\rightarrow$ Receive `tempToken`.
 2. **Step 2:** Call `/emails/create` with `Authorization: Bearer <tempToken>` $\rightarrow$ Provisions mailbox.
 
@@ -58,8 +66,10 @@ Account creation in BNX is a 2-step process for standalone accounts (Personal, B
 > **Handle Rule:** The `username` for Personal accounts must be exactly 10 characters (7 letters and 3 digits, e.g. `johnram123`).
 
 #### Step 1: Register Personal Account
+
 - **Endpoint:** `POST /auth/register`
 - **Request Body:**
+
 ```json
 {
   "username": "johnram123",
@@ -71,7 +81,9 @@ Account creation in BNX is a 2-step process for standalone accounts (Personal, B
   "mode": "PERSONAL"
 }
 ```
+
 - **Response (200 OK):**
+
 ```json
 {
   "success": true,
@@ -86,9 +98,11 @@ Account creation in BNX is a 2-step process for standalone accounts (Personal, B
 ```
 
 #### Step 2: Create Personal Mailbox
+
 - **Endpoint:** `POST /emails/create`
 - **Headers:** `Authorization: Bearer <tempToken>`
 - **Request Body:**
+
 ```json
 {
   "emailName": "johnram123",
@@ -96,7 +110,9 @@ Account creation in BNX is a 2-step process for standalone accounts (Personal, B
   "isPrimary": true
 }
 ```
+
 - **Response (200 OK):**
+
 ```json
 {
   "success": true,
@@ -114,8 +130,10 @@ Account creation in BNX is a 2-step process for standalone accounts (Personal, B
 ### 2.2 Business Account Creation
 
 #### Optional Pre-Verification (GSTIN)
+
 - **Endpoint:** `POST /auth/verify-business`
 - **Request Body:**
+
 ```json
 {
   "type": "GSTIN",
@@ -124,8 +142,10 @@ Account creation in BNX is a 2-step process for standalone accounts (Personal, B
 ```
 
 #### Step 1: Register Business Account
+
 - **Endpoint:** `POST /auth/register`
 - **Request Body:**
+
 ```json
 {
   "username": "acmeenterprise",
@@ -147,7 +167,9 @@ Account creation in BNX is a 2-step process for standalone accounts (Personal, B
   "businessAddress": "123 Anna Salai, Chennai, TN"
 }
 ```
+
 - **Response (200 OK):**
+
 ```json
 {
   "success": true,
@@ -162,9 +184,11 @@ Account creation in BNX is a 2-step process for standalone accounts (Personal, B
 ```
 
 #### Step 2: Create Business Email
+
 - **Endpoint:** `POST /emails/create`
 - **Headers:** `Authorization: Bearer <tempToken>`
 - **Request Body:**
+
 ```json
 {
   "emailName": "contact",
@@ -172,7 +196,9 @@ Account creation in BNX is a 2-step process for standalone accounts (Personal, B
   "isPrimary": true
 }
 ```
+
 - **Response (200 OK):**
+
 ```json
 {
   "success": true,
@@ -192,8 +218,10 @@ Account creation in BNX is a 2-step process for standalone accounts (Personal, B
 Tied to a registered parent account with verification.
 
 #### Step A: Send OTP to Parent Email
+
 - **Endpoint:** `POST /auth/child/send-parent-otp`
 - **Request Body:**
+
 ```json
 {
   "parentEmail": "parent@bnxmail.com"
@@ -201,8 +229,10 @@ Tied to a registered parent account with verification.
 ```
 
 #### Step B: Verify Parent OTP
+
 - **Endpoint:** `POST /auth/child/verify-parent-otp`
 - **Request Body:**
+
 ```json
 {
   "parentEmail": "parent@bnxmail.com",
@@ -211,8 +241,10 @@ Tied to a registered parent account with verification.
 ```
 
 #### Step C: Register Child Account
+
 - **Endpoint:** `POST /auth/register`
 - **Request Body:**
+
 ```json
 {
   "username": "kidaccount1",
@@ -226,16 +258,19 @@ Tied to a registered parent account with verification.
 ```
 
 #### Step D: Create Mailbox
+
 - **Endpoint:** `POST /emails/create` (using `tempToken` from Step C).
 
 ---
 
 ### 2.4 Sub-ID Account Creation (Single-Step API)
+
 Used by Business owners to create isolated accounts for employees, showroom managers, and cashiers. Automatically provisions both user credentials and mailbox.
 
 - **Endpoint:** `POST /subid/create`
 - **Headers:** `Authorization: Bearer <PARENT_ACCESS_TOKEN>`
 - **Request Body:**
+
 ```json
 {
   "prefix": "cashier",
@@ -248,6 +283,7 @@ Used by Business owners to create isolated accounts for employees, showroom mana
   "permissions": [600, 210, 211]
 }
 ```
+
 - **Field Descriptions:**
   - `prefix` *(Required)*: Creates username `{prefix}.{parentUsername}` (e.g. `cashier.acmeenterprise`).
   - `password` *(Required)*: Temporary password (min 8 characters).
@@ -257,6 +293,7 @@ Used by Business owners to create isolated accounts for employees, showroom mana
   - `permissions` *(Optional)*: Array of module permission IDs.
 
 - **Response (200 OK):**
+
 ```json
 {
   "success": true,
@@ -274,8 +311,10 @@ Used by Business owners to create isolated accounts for employees, showroom mana
 ## 3. Authentication & Login APIs
 
 ### 3.1 Login (Email / Username + Password)
+
 - **Endpoint:** `POST /auth/login`
 - **Request Body:**
+
 ```json
 {
   "identifier": "cashier.acmeenterprise@bnxmail.com",
@@ -284,6 +323,7 @@ Used by Business owners to create isolated accounts for employees, showroom mana
 ```
 
 - **Success Response (200 OK):**
+
 ```json
 {
   "success": true,
@@ -310,8 +350,10 @@ Used by Business owners to create isolated accounts for employees, showroom mana
 *Note: If 2FA is enabled, `requires2FA` will be `true`, returning a `tempToken` to verify via `/auth/login/2fa`.*
 
 ### 3.2 Refresh Token
+
 - **Endpoint:** `POST /auth/refresh`
 - **Request Body:**
+
 ```json
 {
   "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
@@ -319,6 +361,7 @@ Used by Business owners to create isolated accounts for employees, showroom mana
 ```
 
 ### 3.3 Logout
+
 - **Endpoint:** `POST /auth/logout`
 - **Headers:** `Authorization: Bearer <ACCESS_TOKEN>`
 
@@ -327,11 +370,13 @@ Used by Business owners to create isolated accounts for employees, showroom mana
 ## 4. User Profile & Details APIs
 
 ### 4.1 Get Logged-In User Details
+
 Retrieves current session user information, permissions, quota, and branch context.
 
 - **Endpoint:** `GET /users/me`
 - **Headers:** `Authorization: Bearer <ACCESS_TOKEN>`
 - **Response (200 OK):**
+
 ```json
 {
   "success": true,
@@ -359,9 +404,11 @@ Retrieves current session user information, permissions, quota, and branch conte
 ```
 
 ### 4.2 Update Profile
+
 - **Endpoint:** `PATCH /users/profile`
 - **Headers:** `Authorization: Bearer <ACCESS_TOKEN>`
 - **Request Body:**
+
 ```json
 {
   "firstName": "Ramesh",
@@ -384,11 +431,13 @@ Retrieves current session user information, permissions, quota, and branch conte
 ## 5. Team & Sub-ID Management APIs
 
 ### 5.1 List All Sub-IDs
+
 Returns all team members and sub-accounts created under the parent business.
 
 - **Endpoint:** `GET /subid/list`
 - **Headers:** `Authorization: Bearer <PARENT_ACCESS_TOKEN>`
 - **Response (200 OK):**
+
 ```json
 {
   "success": true,
@@ -425,18 +474,22 @@ Returns all team members and sub-accounts created under the parent business.
 ```
 
 ### 5.2 Update Sub-ID Branch Assignment
+
 Reassigns a sub-user to a different branch.
 
 - **Endpoint:** `PUT /subid/{subId}/branch`
 - **Headers:** `Authorization: Bearer <PARENT_ACCESS_TOKEN>`
 - **Request Body:**
+
 ```json
 {
   "branchId": 4,
   "branchName": "Velachery Branch"
 }
 ```
+
 - **Response (200 OK):**
+
 ```json
 {
   "success": true,
@@ -446,13 +499,17 @@ Reassigns a sub-user to a different branch.
 ```
 
 ### 5.3 Update Sub-ID Permissions
+
 - **Endpoint:** `PUT /subid/{subId}/permissions`
 - **Headers:** `Authorization: Bearer <PARENT_ACCESS_TOKEN>`
 - **Request Body:**
+
 ```json
 [600, 210, 211, 212]
 ```
+
 - **Response (200 OK):**
+
 ```json
 {
   "success": true,
@@ -466,9 +523,11 @@ Reassigns a sub-user to a different branch.
 ## 6. Email Identities & Mailbox Management
 
 ### 6.1 List User Emails
+
 - **Endpoint:** `GET /emails/list`
 - **Headers:** `Authorization: Bearer <ACCESS_TOKEN>`
 - **Response (200 OK):**
+
 ```json
 {
   "success": true,
@@ -495,9 +554,11 @@ Reassigns a sub-user to a different branch.
 ```
 
 ### 6.2 Create Additional Email / Alias ID
+
 - **Endpoint:** `POST /emails/create`
 - **Headers:** `Authorization: Bearer <ACCESS_TOKEN>`
 - **Request Body:**
+
 ```json
 {
   "emailName": "support",
@@ -523,7 +584,7 @@ Use these IDs in the `permissions` array for Business Sub-IDs:
 | | `220` | Customer CRM |
 | **Purchases** | `310` | Purchase Orders & Bills |
 | | `320` | Supplier Management |
-| **Inventory**| `410` | Stock & Warehouses |
+| **Inventory** | `410` | Stock & Warehouses |
 | | `411` | Product Catalog |
 | **POS** | `600` | POS Counter Billing |
 | **Reports** | `700` | Analytics & Reports |

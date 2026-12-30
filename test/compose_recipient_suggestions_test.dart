@@ -16,7 +16,10 @@ class _TestSettingsNotifier extends SettingsNotifier {
   _TestSettingsNotifier(super.ref);
 
   @override
-  Future<void> loadAllSettings({bool force = false}) async {}
+  Future<void> loadAllSettings({
+    bool force = false,
+    String? expectedEmail,
+  }) async {}
 }
 
 class _TestConnectionsNotifier extends CasboxConnectionsNotifier {
