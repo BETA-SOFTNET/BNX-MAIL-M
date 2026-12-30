@@ -1924,7 +1924,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
 
   Future<bool> unsnoozeEmail(
     String emailId, {
-    String folder = 'INBOX',
+    String folder = 'Snoozed',
   }) async {
     final prev = state.emails.firstWhere(
       (e) => e.id == emailId,

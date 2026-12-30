@@ -761,6 +761,103 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
       );
     }
 
+    String formatSnoozeUntil(DateTime dt) {
+      const months = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
+      ];
+      final local = dt.toLocal();
+      final min = local.minute.toString().padLeft(2, '0');
+      return '${local.day} ${months[local.month - 1]} ${local.year}, ${local.hour}:$min';
+    }
+
+    Widget buildSnoozeBannerPill() {
+      final label = email.snoozeUntil != null
+          ? 'Snoozed until ${formatSnoozeUntil(email.snoozeUntil!)}'
+          : 'Snoozed';
+      final pillBg = isDark
+          ? const Color(0xFF1E3A8A).withValues(alpha: 0.28)
+          : const Color(0xFFEFF6FF);
+      final pillBorder = isDark
+          ? const Color(0xFF3B82F6).withValues(alpha: 0.45)
+          : const Color(0xFFBFDBFE);
+      final accentBlue = isDark
+          ? const Color(0xFF93C5FD)
+          : const Color(0xFF1D4ED8);
+      return Container(
+        padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
+        decoration: BoxDecoration(
+          color: pillBg,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: pillBorder),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.access_time_rounded, size: 14, color: accentBlue),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: accentBlue,
+                ),
+              ),
+            ),
+            if (canManage) ...[
+              const SizedBox(width: 8),
+              Material(
+                color: const Color(0xFF2563EB),
+                borderRadius: BorderRadius.circular(999),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: _performingMove
+                      ? null
+                      : () => _unsnoozeAndClose(context, ref, email),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.notifications_off_outlined,
+                          size: 13,
+                          color: Colors.white,
+                        ),
+                        SizedBox(width: 4),
+                        Text(
+                          'Unsnooze',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
     Widget buildSubject() {
       final status = isTrash
           ? 'Trash'
@@ -777,40 +874,90 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    email.subject.isEmpty ? '(No Subject)' : email.subject,
-                    style: textTheme.titleLarge?.copyWith(
-                      fontSize: isMobile ? 21 : 24,
-                      fontWeight: FontWeight.w700,
-                      height: 1.22,
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        email.subject.isEmpty ? '(No Subject)' : email.subject,
+                        style: textTheme.titleLarge?.copyWith(
+                          fontSize: isMobile ? 21 : 24,
+                          fontWeight: FontWeight.w700,
+                          height: 1.22,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (isSnoozed) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark ? BNXColors.darkBg : BNXColors.lightBg,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Snoozed',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: mutedColor,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (canManage) ...[
+                              const SizedBox(width: 4),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: _performingMove
+                                    ? null
+                                    : () => _unsnoozeAndClose(
+                                        context,
+                                        ref,
+                                        email,
+                                      ),
+                                child: Icon(
+                                  Icons.close_rounded,
+                                  size: 13,
+                                  color: mutedColor,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      buildSnoozeBannerPill(),
+                    ],
+                  ],
                 ),
               ),
               if (status != null) ...[
                 const SizedBox(width: 10),
-                Flexible(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isDark ? BNXColors.darkBg : BNXColors.lightBg,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      status,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: mutedColor,
-                        fontWeight: FontWeight.w600,
-                      ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark ? BNXColors.darkBg : BNXColors.lightBg,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    isSnoozed ? 'SNOOZED' : status,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: mutedColor,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: isSnoozed ? 0.5 : 0,
                     ),
                   ),
                 ),
@@ -1562,22 +1709,6 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   buildSender(),
-                                  if (isSnoozed && canManage)
-                                    Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: TextButton.icon(
-                                        onPressed: () => _unsnoozeAndClose(
-                                          context,
-                                          ref,
-                                          email,
-                                        ),
-                                        icon: const Icon(
-                                          Icons.notifications_off_outlined,
-                                          size: 16,
-                                        ),
-                                        label: const Text('Unsnooze'),
-                                      ),
-                                    ),
                                   if (isScheduled) buildScheduleActions(),
                                   const SizedBox(height: 12),
                                   Divider(height: 1, color: borderColor),

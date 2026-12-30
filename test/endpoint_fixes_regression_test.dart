@@ -61,6 +61,19 @@ void main() {
     );
   });
 
+  test('unsnoozeEmail calls POST /api/mail/snooze/{uid} with wakeUpAt and folder=Snoozed', () async {
+    await record(() => MailRepository.unsnoozeEmail('Snoozed_302'));
+
+    expect(recorded[0].method, 'POST');
+    expect(recorded[0].uri.path, '/api/mail/snooze/302');
+    expect(recorded[0].uri.queryParameters['folder'], 'Snoozed');
+    expect(recorded[0].uri.queryParameters['wakeUpAt'], isNotEmpty);
+    expect(
+      DateTime.tryParse(recorded[0].uri.queryParameters['wakeUpAt']!),
+      isNotNull,
+    );
+  });
+
   test('cancelScheduledEmail uses DELETE /api/mail/scheduled/{id}', () async {
     await record(() => MailRepository.cancelScheduledEmail('Scheduled_401'));
 

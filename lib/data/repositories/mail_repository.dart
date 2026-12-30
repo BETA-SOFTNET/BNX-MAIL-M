@@ -1014,16 +1014,34 @@ class MailRepository {
     }
   }
 
+  /// Unsnoozes an email using the live backend contract:
+  /// `POST /api/mail/snooze/{uid}?wakeUpAt={NOW_UTC}&folder=Snoozed`
   static Future<void> unsnoozeEmail(
     String uid, {
-    String folder = 'INBOX',
+    String folder = 'Snoozed',
   }) async {
     final cleanId = cleanUid(uid);
-    final normalizedFolder = _normalizeSnoozeFolder(folder);
-    await ApiClient.post(
-      '/api/mail/unsnooze/$cleanId',
-      queryParams: {'folder': normalizedFolder},
+    final wakeUpAt = DateTime.now().toUtc().toIso8601String();
+    print(
+      '[UNSNOOZE REQUEST] POST /api/mail/snooze/$cleanId '
+      'wakeUpAt=$wakeUpAt folder=Snoozed (rawFolder="$folder")',
     );
+    try {
+      final res = await ApiClient.post(
+        '/api/mail/snooze/$cleanId',
+        queryParams: {'wakeUpAt': wakeUpAt, 'folder': 'Snoozed'},
+      );
+      if (res['success'] == false) {
+        final msg = res['message']?.toString() ?? 'Failed to unsnooze email';
+        throw ApiException(statusCode: 400, message: msg);
+      }
+      print(
+        '[UNSNOOZE SUCCESS] uid=$cleanId wakeUpAt=$wakeUpAt folder=Snoozed',
+      );
+    } catch (e) {
+      print('[UNSNOOZE ERROR] uid=$cleanId failed: $e');
+      rethrow;
+    }
   }
 
   // ── Labels ────────────────────────────────────────────────────────────────
