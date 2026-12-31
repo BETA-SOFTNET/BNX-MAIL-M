@@ -446,68 +446,106 @@ void main() {
     }
   });
 
-  testWidgets('Casbox main view renders on 360px mobile viewport without overflow errors', (tester) async {
-    final List<FlutterErrorDetails> errors = [];
-    final oldOnError = FlutterError.onError;
-    FlutterError.onError = (details) {
-      if (details.exceptionAsString().contains('overflowed')) {
-        errors.add(details);
-      }
-    };
+  for (final width in [320.0, 360.0, 375.0, 390.0, 412.0, 430.0]) {
+    testWidgets(
+      'Casbox mobile listing and controls fit at ${width.toInt()}px',
+      (tester) async {
+        final List<FlutterErrorDetails> errors = [];
+        final oldOnError = FlutterError.onError;
+        FlutterError.onError = (details) {
+          if (details.exceptionAsString().contains('overflowed')) {
+            errors.add(details);
+          } else {
+            oldOnError?.call(details);
+          }
+        };
 
-    try {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      tester.view.physicalSize = const Size(360, 780);
-      tester.view.devicePixelRatio = 1.0;
+        try {
+          debugDefaultTargetPlatformOverride = TargetPlatform.android;
+          tester.view.physicalSize = Size(width, 780);
+          tester.view.devicePixelRatio = 1.0;
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            appUiProvider.overrideWith((ref) => _TestAppUiNotifier(activeFolder: 'Casbox')),
-            casboxMessagesProvider.overrideWith((ref) => _TestCasboxNotifier(_testCasboxMessages)),
-            activeAccountProvider.overrideWithValue(
-              const AccountModel(
-                id: 'user_1',
-                name: 'Ravi',
-                email: 'ravi@bnxmail.com',
-                avatarColor: Color(0xFF195BAC),
-                isActive: true,
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                appUiProvider.overrideWith(
+                  (ref) => _TestAppUiNotifier(activeFolder: 'Casbox'),
+                ),
+                casboxMessagesProvider.overrideWith(
+                  (ref) => _TestCasboxNotifier(_testCasboxMessages),
+                ),
+                activeAccountProvider.overrideWithValue(
+                  const AccountModel(
+                    id: 'user_1',
+                    name: 'Ravi',
+                    email: 'ravi@bnxmail.com',
+                    avatarColor: Color(0xFF195BAC),
+                    isActive: true,
+                  ),
+                ),
+              ],
+              child: const MaterialApp(
+                home: Scaffold(drawer: Drawer(), body: ColabScreen()),
               ),
             ),
-          ],
-          child: const MaterialApp(
-            home: Scaffold(
-              drawer: Drawer(),
-              body: ColabScreen(),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.text('Casbox'), findsOneWidget);
-      // Top-right Compose button is removed on mobile (FAB is used)
-      expect(find.widgetWithText(ElevatedButton, 'Compose'), findsNothing);
-      expect(errors, isEmpty, reason: 'RenderFlex overflow errors occurred on mobile Casbox main view');
+          expect(find.text('Casbox'), findsOneWidget);
+          final messagesTab = find.ancestor(
+            of: find.text('Messages'),
+            matching: find.byType(InkWell),
+          );
+          expect(tester.getSize(messagesTab).height, 40);
+          for (final icon in [
+            Icons.person_add_alt_1_rounded,
+            Icons.tune_rounded,
+          ]) {
+            final control = find.widgetWithIcon(IconButton, icon);
+            final button = tester.widget<IconButton>(control);
+            expect(button.style?.fixedSize?.resolve({}), const Size.square(32));
+            expect(tester.getSize(control).height, greaterThanOrEqualTo(48));
+          }
+          expect(find.text('Received'), findsAtLeastNWidgets(1));
+          expect(find.text('Sent'), findsAtLeastNWidgets(1));
+          expect(errors, isEmpty);
 
-      // Tap select-all checkbox to test toolbar with all action buttons visible on 360px screen
-      final checkboxFinder = find.byType(Checkbox);
-      if (checkboxFinder.evaluate().isNotEmpty) {
-        await tester.tap(checkboxFinder.first);
-        await tester.pump();
-      }
-      expect(errors, isEmpty, reason: 'RenderFlex overflow errors occurred on mobile Casbox selection toolbar');
+          await tester.tap(find.byType(Checkbox).first);
+          await tester.pump();
+          expect(find.text('1 selected'), findsOneWidget);
+          await tester.tap(find.byIcon(Icons.close_rounded));
+          await tester.pump();
+          expect(find.text('1 selected'), findsNothing);
 
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump();
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-      FlutterError.onError = oldOnError;
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    }
-  });
+          await tester.tap(find.text('Combine'));
+          await tester.pump();
+          expect(find.text('Sent'), findsOneWidget);
+          expect(find.byType(Checkbox), findsNothing);
+
+          await tester.tap(find.text('Requests'));
+          await tester.pump();
+          expect(find.text('Connection Request'), findsOneWidget);
+
+          await tester.tap(find.byTooltip('Show Archive'));
+          await tester.pump();
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Archive'));
+          await tester.pump();
+          expect(find.text('No archived messages'), findsOneWidget);
+          expect(errors, isEmpty);
+
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump();
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+          FlutterError.onError = oldOnError;
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        }
+      },
+    );
+  }
 
   testWidgets('Casbox tabs and connections popup render on 360px mobile without overflow errors', (tester) async {
     final interceptor = InterceptorsWrapper(

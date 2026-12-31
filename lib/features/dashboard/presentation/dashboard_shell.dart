@@ -438,6 +438,22 @@ class DashboardShell extends ConsumerWidget {
               ? Padding(
                   padding: EdgeInsets.only(bottom: isCasbox ? 12.0 : 92.0),
                   child: (() {
+                    if (isCasbox) {
+                      return FloatingActionButton.extended(
+                        onPressed: openMobileCompose,
+                        backgroundColor: BNXColors.lightPrimary,
+                        foregroundColor: Colors.white,
+                        elevation: 2,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        icon: const Icon(Icons.edit_outlined, size: 19),
+                        label: const Text(
+                          'Compose',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      );
+                    }
                     final isFabExtended = ref.watch(fabExtensionProvider);
                     return isFabExtended
                         ? FloatingActionButton.extended(

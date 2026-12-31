@@ -5148,13 +5148,32 @@ class _CasboxInteractiveWidgetState
     double gutter,
   ) {
     final hasDrawer = Scaffold.maybeOf(context)?.hasDrawer ?? false;
-    final connectionsIcon = const Icon(
+    final mobile = widget.isMobile;
+    final connectionsIcon = Icon(
       Icons.person_add_alt_1_rounded,
-      size: 19,
+      size: mobile ? 16 : 19,
+    );
+
+    final actionStyle = IconButton.styleFrom(
+      foregroundColor: colors.accent,
+      backgroundColor: colors.accentSurface,
+      minimumSize: mobile ? const Size.square(32) : null,
+      fixedSize: mobile ? const Size.square(32) : null,
+      padding: mobile ? EdgeInsets.zero : null,
+      tapTargetSize: mobile ? MaterialTapTargetSize.padded : null,
+      visualDensity: mobile ? VisualDensity.standard : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(mobile ? 9 : 12),
+      ),
     );
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(gutter, 5, gutter, 3),
+      padding: EdgeInsets.fromLTRB(
+        gutter,
+        mobile ? 0 : 5,
+        gutter,
+        mobile ? 0 : 3,
+      ),
       child: CompositedTransformTarget(
         link: _connectionsAnchor,
         child: Row(
@@ -5163,20 +5182,19 @@ class _CasboxInteractiveWidgetState
               IconButton(
                 tooltip: 'Open menu',
                 onPressed: () => Scaffold.of(context).openDrawer(),
-                color: colors.muted,
-                icon: const Icon(Icons.menu_rounded),
+                style: actionStyle,
+                icon: const Icon(Icons.menu_rounded, size: 18),
               ),
               const SizedBox(width: 4),
             ],
             Expanded(
               child: Text(
                 'Casbox',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: colors.text,
+                  color: colors.isDark ? colors.text : BNXColors.lightPrimary,
                   fontSize: 24,
-                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.7,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
@@ -5184,10 +5202,7 @@ class _CasboxInteractiveWidgetState
               IconButton.filledTonal(
                 tooltip: 'Connections',
                 onPressed: _toggleConnectionsPopup,
-                style: IconButton.styleFrom(
-                  foregroundColor: colors.accent,
-                  backgroundColor: colors.accentSurface,
-                ),
+                style: actionStyle,
                 icon: connectionsIcon,
               )
             else
@@ -5204,13 +5219,13 @@ class _CasboxInteractiveWidgetState
             IconButton(
               tooltip: 'Blocked Users',
               onPressed: () => _showBlockedUsersDialog(context, colors.isDark),
-              color: colors.muted,
-              icon: const Icon(Icons.block_outlined, size: 20),
+              style: actionStyle,
+              icon: Icon(Icons.block_outlined, size: mobile ? 17 : 20),
             ),
             IconButton(
               tooltip: 'Refresh',
               onPressed: _isRefreshing ? null : _triggerRefresh,
-              color: colors.muted,
+              style: actionStyle,
               icon: _isRefreshing
                   ? SizedBox.square(
                       dimension: 16,
@@ -5219,7 +5234,7 @@ class _CasboxInteractiveWidgetState
                         strokeWidth: 2,
                       ),
                     )
-                  : const Icon(Icons.refresh_rounded, size: 21),
+                  : Icon(Icons.refresh_rounded, size: mobile ? 18 : 21),
             ),
           ],
         ),
@@ -5235,7 +5250,7 @@ class _CasboxInteractiveWidgetState
     final isArchiveSelected =
         _activeTab == 'Archive' || _activeTab == 'Archived';
     final isArchiveVisible = _showArchiveTab || isArchiveSelected;
-    final tabInset = isArchiveVisible && paneWidth < 420 ? 4.0 : 9.0;
+    final tabInset = paneWidth < 360 ? 6.0 : 10.0;
     final currentUserEmail = ref
         .read(activeAccountProvider)
         .email
@@ -5254,61 +5269,82 @@ class _CasboxInteractiveWidgetState
         .toSet()
         .length;
 
+    final segments = [
+      _buildCasboxTab(
+        'Messages',
+        _activeTab == 'Received' || _activeTab == 'Messages',
+        colors,
+        tabInset,
+      ),
+      _buildCasboxTab(
+        'Combine',
+        _activeTab == 'Combine' || _activeTab == 'Combined Chat',
+        colors,
+        tabInset,
+      ),
+      _buildCasboxTab(
+        'Requests',
+        _activeTab == 'Requests',
+        colors,
+        tabInset,
+        badgeCount: pendingRequestsCount,
+      ),
+    ];
+
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: gutter),
+      padding: EdgeInsets.fromLTRB(gutter, 1, gutter, widget.isMobile ? 4 : 8),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: colors.border)),
       ),
       child: Row(
         children: [
           Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _buildCasboxTab(
-                    'Messages',
-                    _activeTab == 'Received' || _activeTab == 'Messages',
-                    colors,
-                    tabInset,
-                  ),
-                  _buildCasboxTab(
-                    'Combine',
-                    _activeTab == 'Combine' || _activeTab == 'Combined Chat',
-                    colors,
-                    tabInset,
-                  ),
-                  _buildCasboxTab(
-                    'Requests',
-                    _activeTab == 'Requests',
-                    colors,
-                    tabInset,
-                    badgeCount: pendingRequestsCount,
-                  ),
-                  if (isArchiveVisible)
-                    KeyedSubtree(
-                      key: _archiveTabKey,
-                      child: _buildCasboxTab(
-                        'Archive',
-                        isArchiveSelected,
-                        colors,
-                        tabInset,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.canvas,
+                borderRadius: BorderRadius.circular(widget.isMobile ? 10 : 12),
+                border: Border.all(color: colors.border),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: isArchiveVisible
+                    ? SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            ...segments,
+                            KeyedSubtree(
+                              key: _archiveTabKey,
+                              child: _buildCasboxTab(
+                                'Archive',
+                                isArchiveSelected,
+                                colors,
+                                tabInset,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : Row(
+                        children: [
+                          for (final segment in segments)
+                            Expanded(child: segment),
+                        ],
                       ),
-                    ),
-                ],
               ),
             ),
           ),
+          const SizedBox(width: 4),
           IconButton(
             tooltip: isArchiveVisible ? 'Hide Archive' : 'Show Archive',
             isSelected: isArchiveVisible,
             color: colors.muted,
             selectedIcon: Icon(
               Icons.archive_rounded,
-              size: 20,
+              size: widget.isMobile ? 17 : 20,
               color: colors.accent,
             ),
-            icon: const Icon(Icons.archive_outlined, size: 20),
+            icon: Icon(Icons.archive_outlined, size: widget.isMobile ? 17 : 20),
             onPressed: () {
               setState(() {
                 _showArchiveTab = !isArchiveVisible;
@@ -5352,15 +5388,16 @@ class _CasboxInteractiveWidgetState
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
-              Text(
-                '${_selectedIds.length} selected',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.bold,
-                  color: colors.text,
+              Expanded(
+                child: Text(
+                  '${_selectedIds.length} selected',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.bold,
+                    color: colors.text,
+                  ),
                 ),
               ),
-              const Spacer(),
               InkWell(
                 onTap: () async {
                   final ids = _selectedIds.toList();
@@ -5445,7 +5482,10 @@ class _CasboxInteractiveWidgetState
     final filterActive =
         _showFilterMenu || _activeFilter != CasboxFilterOption.all;
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 6),
+      padding: EdgeInsets.symmetric(
+        horizontal: gutter,
+        vertical: widget.isMobile ? 2 : 6,
+      ),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: colors.canvas,
@@ -5488,8 +5528,8 @@ class _CasboxInteractiveWidgetState
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
                   isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    vertical: 14,
+                  contentPadding: EdgeInsets.symmetric(
+                    vertical: widget.isMobile ? 10 : 14,
                     horizontal: 4,
                   ),
                 ),
@@ -5506,13 +5546,26 @@ class _CasboxInteractiveWidgetState
                 onPressed: () =>
                     setState(() => _showFilterMenu = !_showFilterMenu),
                 style: IconButton.styleFrom(
-                  foregroundColor: filterActive ? colors.accent : colors.muted,
-                  backgroundColor: filterActive ? colors.accentSurface : null,
+                  foregroundColor: filterActive ? Colors.white : colors.accent,
+                  backgroundColor: filterActive
+                      ? BNXColors.lightPrimary
+                      : colors.accentSurface,
+                  minimumSize: widget.isMobile ? const Size.square(32) : null,
+                  fixedSize: widget.isMobile ? const Size.square(32) : null,
+                  padding: widget.isMobile ? EdgeInsets.zero : null,
+                  tapTargetSize: widget.isMobile
+                      ? MaterialTapTargetSize.padded
+                      : null,
+                  visualDensity: widget.isMobile
+                      ? VisualDensity.standard
+                      : null,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(
+                      widget.isMobile ? 8 : 10,
+                    ),
                   ),
                 ),
-                icon: const Icon(Icons.tune_rounded, size: 21),
+                icon: Icon(Icons.tune_rounded, size: widget.isMobile ? 17 : 21),
               ),
             ),
           ],
@@ -6188,14 +6241,19 @@ class _CasboxInteractiveWidgetState
     double horizontalInset, {
     int badgeCount = 0,
   }) {
-    final foreground = isSelected ? colors.accent : colors.muted;
+    final mobile = widget.isMobile;
+    final radius = BorderRadius.circular(mobile ? 8 : 10);
+    final foreground = isSelected ? Colors.white : colors.muted;
 
     return Semantics(
       selected: isSelected,
       button: true,
       child: Material(
-        color: Colors.transparent,
+        color: isSelected ? BNXColors.lightPrimary : Colors.transparent,
+        animationDuration: const Duration(milliseconds: 180),
+        borderRadius: radius,
         child: InkWell(
+          borderRadius: radius,
           onTap: () {
             setState(() {
               _activeTab = label;
@@ -6206,52 +6264,51 @@ class _CasboxInteractiveWidgetState
             ref.read(selectedCasboxThreadProvider.notifier).state = null;
           },
           child: Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color: isSelected ? colors.accent : Colors.transparent,
-                  width: 2,
-                ),
-              ),
-            ),
+            constraints: BoxConstraints(minHeight: mobile ? 40 : 48),
             padding: EdgeInsets.symmetric(
               horizontal: horizontalInset,
-              vertical: 8,
+              vertical: mobile ? 4 : 8,
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: foreground,
-                    fontSize: 13,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: mobile ? 12 : 13,
+                      fontWeight: isSelected
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                    ),
                   ),
-                ),
-                if (badgeCount > 0) ...[
-                  const SizedBox(width: 5),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.accentSurface,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      '$badgeCount',
-                      style: TextStyle(
-                        color: colors.accent,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
+                  if (badgeCount > 0) ...[
+                    const SizedBox(width: 5),
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: mobile ? 5 : 6,
+                        vertical: mobile ? 1 : 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected ? Colors.white : colors.accentSurface,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '$badgeCount',
+                        style: TextStyle(
+                          color: isSelected
+                              ? BNXColors.lightPrimary
+                              : colors.accent,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -6549,10 +6606,11 @@ class _CasboxInteractiveWidgetState
         gutter,
         12,
         gutter,
-        widget.isMobile ? MediaQuery.paddingOf(context).bottom + 96 : 20,
+        widget.isMobile ? MediaQuery.paddingOf(context).bottom + 88 : 20,
       ),
-      separatorBuilder: (context, index) =>
-          Divider(height: 1, thickness: 1, color: colors.border),
+      separatorBuilder: (context, index) => widget.isMobile
+          ? const SizedBox(height: 8)
+          : Divider(height: 1, thickness: 1, color: colors.border),
       itemBuilder: (context, idx) {
         final msg = messages[idx];
         final sentByMe = isSentByMe(msg);
@@ -6581,8 +6639,9 @@ class _CasboxInteractiveWidgetState
         final isRowBlocked =
             blockedContacts.any((b) {
               final clean = b.trim().toLowerCase();
-              final bHandle =
-                  clean.contains('@') ? clean.split('@').first : clean;
+              final bHandle = clean.contains('@')
+                  ? clean.split('@').first
+                  : clean;
               return clean == cleanContactLower || bHandle == rawHandleLower;
             }) ||
             _blockedUsers.contains(contactEmail) ||
@@ -6598,6 +6657,56 @@ class _CasboxInteractiveWidgetState
         final highlighted = isSelected || isChecked;
         final previewStyle = TextStyle(color: colors.muted, fontSize: 12);
         final subject = msg.subject.isNotEmpty ? msg.subject : 'No Subject';
+        final checkbox = SizedBox(
+          width: widget.isMobile ? 48 : 40,
+          child: Checkbox(
+            value: isChecked,
+            visualDensity: VisualDensity.compact,
+            activeColor: BNXColors.lightPrimary,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(4),
+            ),
+            side: BorderSide(color: colors.muted, width: 1.2),
+            onChanged: (value) => setState(() {
+              if (value == true) {
+                _selectedIds.add(msg.id);
+              } else {
+                _selectedIds.remove(msg.id);
+              }
+            }),
+          ),
+        );
+        final menu = _buildMessageRowPopupMenu(
+          msg: msg,
+          isDark: isDark,
+          contactEmail: contactEmail,
+          displayName: contactName,
+          isBlocked: isRowBlocked,
+        );
+        if (widget.isMobile) {
+          final initials = contactName
+              .trim()
+              .split(RegExp(r'\s+'))
+              .where((word) => word.isNotEmpty)
+              .take(2)
+              .map((word) => word.characters.first.toUpperCase())
+              .join();
+          return _buildMobileMessageCard(
+            colors: colors,
+            contactName: contactName,
+            initials: initials.isEmpty ? avatarLetter : initials,
+            time: timeStr,
+            subject: isCombineTab ? null : subject,
+            preview: isCombineTab && cleanBody.isEmpty ? 'No text' : cleanBody,
+            sent: sentByMe,
+            highlighted: highlighted,
+            blocked: isRowBlocked,
+            checkbox: isCombineTab ? null : checkbox,
+            menu: menu,
+            deliveryStatus: sentByMe ? _buildStatusTick(msg, isDark) : null,
+            onTap: () => _openCasboxThreadPage(context, msg, isDark),
+          );
+        }
         final radius = BorderRadius.vertical(
           top: idx == 0 ? const Radius.circular(13) : Radius.zero,
           bottom: idx == messages.length - 1
@@ -6616,25 +6725,7 @@ class _CasboxInteractiveWidgetState
               child: Row(
                 children: [
                   if (!isCombineTab)
-                    SizedBox(
-                      width: 40,
-                      child: Checkbox(
-                        value: isChecked,
-                        visualDensity: VisualDensity.compact,
-                        activeColor: BNXColors.lightPrimary,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        side: BorderSide(color: colors.muted, width: 1.2),
-                        onChanged: (value) => setState(() {
-                          if (value == true) {
-                            _selectedIds.add(msg.id);
-                          } else {
-                            _selectedIds.remove(msg.id);
-                          }
-                        }),
-                      ),
-                    )
+                    checkbox
                   else
                     const SizedBox(width: 10),
                   CircleAvatar(
@@ -6912,19 +7003,212 @@ class _CasboxInteractiveWidgetState
                       ],
                     ),
                   ),
-                  _buildMessageRowPopupMenu(
-                    msg: msg,
-                    isDark: isDark,
-                    contactEmail: contactEmail,
-                    displayName: contactName,
-                    isBlocked: isRowBlocked,
-                  ),
+                  menu,
                 ],
               ),
             ),
           ),
         );
       },
+    );
+  }
+
+  Widget _buildMobileMessageCard({
+    required _CasboxColors colors,
+    required String contactName,
+    required String initials,
+    required String time,
+    required String? subject,
+    required String preview,
+    required bool sent,
+    required bool highlighted,
+    required bool blocked,
+    required Widget? checkbox,
+    required Widget menu,
+    required Widget? deliveryStatus,
+    required VoidCallback onTap,
+  }) {
+    final direction = sent ? 'Sent' : 'Received';
+    final directionIcon = sent ? Icons.north_east : Icons.south_west;
+    final ink = colors.isDark ? colors.accent : BNXColors.lightPrimary;
+    final accent = sent ? ink.withValues(alpha: 0.40) : ink;
+    final panel = colors.accentSurface;
+    final surface = highlighted ? panel : colors.surface;
+    final title = TextStyle(
+      color: colors.isDark ? colors.text : ink,
+      fontSize: 14,
+      fontWeight: FontWeight.w700,
+    );
+    final secondary = TextStyle(color: colors.muted, fontSize: 12);
+    final directionChip = DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border.all(color: colors.border),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        child: Text(
+          direction,
+          style: TextStyle(
+            color: ink,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+
+    return Material(
+      color: surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: highlighted ? accent : colors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        decoration: BoxDecoration(
+          border: BorderDirectional(start: BorderSide(color: accent, width: 3)),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(11, 6, 8, 8),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    SizedBox.square(
+                      dimension: 44,
+                      child: Stack(
+                        children: [
+                          Container(
+                            width: 39,
+                            height: 39,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: highlighted ? colors.surface : panel,
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                            child: Text(
+                              initials,
+                              maxLines: 1,
+                              overflow: TextOverflow.clip,
+                              style: title,
+                            ),
+                          ),
+                          PositionedDirectional(
+                            end: 0,
+                            bottom: 0,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: sent ? panel : BNXColors.lightPrimary,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: surface, width: 2),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(2),
+                                child: Icon(
+                                  directionIcon,
+                                  size: 11,
+                                  color: sent ? ink : Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            contactName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: title,
+                          ),
+                          Wrap(
+                            spacing: 5,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(time, style: secondary),
+                              ?deliveryStatus,
+                              if (blocked)
+                                Text(
+                                  'Blocked',
+                                  style: secondary.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    ?checkbox,
+                    SizedBox.square(dimension: 48, child: menu),
+                  ],
+                ),
+                const SizedBox(height: 5),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: highlighted ? colors.surface : panel,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final copy = Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (subject != null)
+                            Text(
+                              subject,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: title.copyWith(fontSize: 13),
+                            ),
+                          if (preview.isNotEmpty)
+                            Text(
+                              preview,
+                              maxLines: subject == null ? 2 : 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: secondary,
+                            ),
+                        ],
+                      );
+                      if (constraints.maxWidth < 210 ||
+                          MediaQuery.textScalerOf(context).scale(11) > 15) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            copy,
+                            const SizedBox(height: 4),
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: directionChip,
+                            ),
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          Expanded(child: copy),
+                          const SizedBox(width: 8),
+                          directionChip,
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
