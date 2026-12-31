@@ -10,14 +10,18 @@ import 'package:flutter_bnx_mail/data/account_provider.dart';
 import 'package:flutter_bnx_mail/data/email_provider.dart';
 import 'package:flutter_bnx_mail/data/repositories/mail_repository.dart';
 import 'package:flutter_bnx_mail/data/settings_provider.dart';
+import 'package:flutter_bnx_mail/features/profile/presentation/manage_account_screen.dart';
 import 'package:flutter_bnx_mail/features/settings/presentation/settings_screen.dart';
 import 'package:flutter_bnx_mail/models/account_model.dart';
 import 'package:flutter_bnx_mail/models/email_model.dart';
 import 'package:flutter_bnx_mail/models/label_model.dart';
 import 'package:flutter_bnx_mail/models/user_settings_model.dart';
 import 'package:flutter_bnx_mail/data/app_state_provider.dart';
+import 'package:flutter_bnx_mail/two_fa_export_bundle_Beta_account/network/two_fa_api_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 class _EmailFixture extends EmailNotifier {
   _EmailFixture(EmailModel message) {
@@ -512,6 +516,180 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Copy Link'), findsOneWidget);
       expect(find.text('Copied'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'ManageAccountScreen Email Identities removes Add Mailbox and switches Primary locally without API calls',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final calledPaths = <String>[];
+      final originalAdapter = ApiClient.dio.httpClientAdapter;
+      ApiClient.dio.httpClientAdapter = _CapturingAdapter((options) {
+        calledPaths.add(options.path);
+        if (options.path == '/api/emails/list') {
+          return _jsonResponse({
+            'success': true,
+            'data': [
+              {
+                'id': 1,
+                'email': 'ravinew2004@bnxmail.com',
+                'isPrimary': true,
+              },
+              {
+                'id': 2,
+                'email': 'newravi123@bnxmail.com',
+                'isPrimary': false,
+              },
+            ],
+          });
+        }
+        return _jsonResponse({'success': true, 'data': {}});
+      });
+      addTearDown(() => ApiClient.dio.httpClientAdapter = originalAdapter);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [activeAccountProvider.overrideWithValue(account)],
+          child: const MaterialApp(
+            home: ManageAccountScreen(debugAccessToken: 'test-2fa-token'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Emails & Identities'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Emails & Identities'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Your Email Identities'), findsOneWidget);
+      expect(find.text('Add Mailbox'), findsNothing);
+      expect(find.text('Verify PAN/GST'), findsNothing);
+      expect(find.text('Primary'), findsOneWidget);
+      expect(find.text('Make Primary'), findsOneWidget);
+
+      calledPaths.clear();
+      await tester.ensureVisible(find.text('Make Primary'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Make Primary'));
+      await tester.pumpAndSettle();
+
+      expect(
+        calledPaths.where((p) => p.contains('set-primary') || p.contains('create')),
+        isEmpty,
+      );
+      expect(find.text('Primary'), findsOneWidget);
+      expect(find.text('Make Primary'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'ManageAccountScreen Account & Security 2-Step Verification enables and disables via two_fa_export_bundle_Beta_account',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      bool twoFaEnabled = false;
+      final originalAdapter = ApiClient.dio.httpClientAdapter;
+      ApiClient.dio.httpClientAdapter = _CapturingAdapter(
+        (_) => _jsonResponse({'success': true, 'data': {}}),
+      );
+      addTearDown(() => ApiClient.dio.httpClientAdapter = originalAdapter);
+
+      final prevFactory = TwoFaApiClient.debugClientFactory;
+      TwoFaApiClient.debugClientFactory = () => MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/users/me')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {'twoFactorEnabled': twoFaEnabled},
+            }),
+            200,
+          );
+        }
+        if (path.endsWith('/users/2fa/setup')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {'secret': 'JBSWY3DPEHPK3PXP', 'qrCode': ''},
+            }),
+            200,
+          );
+        }
+        if (path.endsWith('/users/2fa/verify')) {
+          twoFaEnabled = true;
+          return http.Response(
+            jsonEncode({'success': true, 'message': '2FA enabled'}),
+            200,
+          );
+        }
+        if (path.endsWith('/users/2fa/disable')) {
+          twoFaEnabled = false;
+          return http.Response(
+            jsonEncode({'success': true, 'message': '2FA disabled'}),
+            200,
+          );
+        }
+        return http.Response('{"success":true}', 200);
+      });
+      addTearDown(() => TwoFaApiClient.debugClientFactory = prevFactory);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [activeAccountProvider.overrideWithValue(account)],
+          child: const MaterialApp(
+            home: ManageAccountScreen(debugAccessToken: 'test-2fa-token'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Account & Security'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Account & Security'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2-Step Verification'), findsOneWidget);
+      expect(find.text('Off'), findsOneWidget);
+      expect(find.text('Set up'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Enable 2FA
+      await tester.tap(find.text('Set up'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Enable 2-Step Verification'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, '123456');
+      await tester.pump();
+      await tester.tap(find.text('Verify & Enable'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('On'), findsOneWidget);
+      expect(find.text('Manage'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Disable 2FA
+      await tester.tap(find.text('Manage'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Disable 2-Step Verification'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'secret-pass');
+      await tester.pump();
+      await tester.tap(find.text('Disable'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Off'), findsOneWidget);
+      expect(find.text('Set up'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

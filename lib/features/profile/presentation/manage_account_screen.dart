@@ -6,18 +6,28 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:file_picker/file_picker.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/network/token_service.dart';
 import '../../../core/widgets/avatar_widget.dart';
 import '../../../data/account_provider.dart';
 import '../../../data/repositories/subscription_repository.dart';
 import '../../../data/repositories/user_repository.dart';
 import '../../../data/settings_provider.dart';
 import '../../../models/account_model.dart';
-import '../../../models/two_factor_model.dart';
+import '../../../two_fa_export_bundle_Beta_account/network/two_fa_api_client.dart';
+import '../../../two_fa_export_bundle_Beta_account/services/security_api_service.dart';
+import '../../../two_fa_export_bundle_Beta_account/widgets/two_factor_section_card.dart';
 
 class ManageAccountScreen extends ConsumerStatefulWidget {
   final int initialTab;
-  const ManageAccountScreen({super.key, this.initialTab = 0});
+  @visibleForTesting
+  final String? debugAccessToken;
+  const ManageAccountScreen({
+    super.key,
+    this.initialTab = 0,
+    this.debugAccessToken,
+  });
 
   @override
   ConsumerState<ManageAccountScreen> createState() =>
@@ -45,8 +55,10 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
   bool _isLoadingSubscription = false;
 
   // Section 3: 2FA & Security state
-  bool _is2faLoading = false;
-  bool _isVerifyingEmail = false;
+  String _accessToken = '';
+  late final SecurityApiService _securityApiService = SecurityApiService(
+    baseUrl: '${ApiClient.baseUrl}/api',
+  );
 
   // Section 5.1 & 5.3: Connected Mail Accounts state
   List<Map<String, dynamic>> _connectedEmails = [];
@@ -113,10 +125,28 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     }
     _lastAccountLoadedFor = normalized;
     _lastAccountLoadAt = now;
+    _loadAccessToken(email);
     _loadProfileSettings(email);
     _loadConnectedEmails();
     _loadSubIds();
     _loadSubscriptionData(email);
+  }
+
+  Future<void> _loadAccessToken(String email) async {
+    if (widget.debugAccessToken != null) {
+      if (mounted && _accessToken != widget.debugAccessToken) {
+        setState(() => _accessToken = widget.debugAccessToken!);
+      }
+      return;
+    }
+    TwoFaApiClient.onTokenRefresh ??= () => TokenService.getAccessToken();
+    final token =
+        (await TokenService.getAccessTokenForAccount(email)) ??
+        (await TokenService.getAccessToken()) ??
+        '';
+    if (mounted && token != _accessToken) {
+      setState(() => _accessToken = token);
+    }
   }
 
   /// 6.1 Cliks Business Subscription (GET https://cliks.beta-softnet.com/api/v1/business/subscription/{userEmail})
@@ -136,190 +166,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
       print('[MANAGE_ACCOUNT] loadSubscriptionData error: $e');
       if (mounted) setState(() => _isLoadingSubscription = false);
     }
-  }
-
-  /// 5. Initiate Email Verification (POST /api/verification/initiate/{emailId})
-  Future<void> _initiateEmailVerification(
-    dynamic emailId,
-    String emailStr,
-  ) async {
-    if (_isVerifyingEmail) return;
-    setState(() => _isVerifyingEmail = true);
-    try {
-      final res = await UserRepository.initiateEmailVerificationDetails(emailId);
-      final success = res != null && (res['success'] == true || res['error'] == null);
-      final data = res?['data'] as Map<String, dynamic>? ?? res;
-      final referenceId = data?['referenceId']?.toString();
-      if (referenceId != null && referenceId.isNotEmpty) {
-        await UserRepository.checkVerificationStatus(referenceId);
-      }
-      if (mounted) {
-        if (success) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Verification initiated for $emailStr.'),
-              backgroundColor: const Color(0xFF1E8E3E),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Failed to initiate verification for $emailStr'),
-              backgroundColor: Colors.redAccent,
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Verification error: $e'),
-            backgroundColor: Colors.redAccent,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isVerifyingEmail = false);
-    }
-  }
-
-  void _openPrimaryVerificationDialog(
-    dynamic emailId,
-    String emailStr,
-    bool isDark,
-  ) {
-    final panCtrl = TextEditingController();
-    final nameCtrl = TextEditingController();
-    final gstinCtrl = TextEditingController();
-    final refCtrl = TextEditingController();
-    bool isBusy = false;
-    String? statusMsg;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDlgState) {
-          return AlertDialog(
-            backgroundColor: isDark ? const Color(0xFF23262B) : Colors.white,
-            title: Text(
-              'Business Verification ($emailStr)',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    controller: panCtrl,
-                    decoration: const InputDecoration(labelText: 'PAN Number'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Legal / Owner Name'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: gstinCtrl,
-                    decoration: const InputDecoration(labelText: 'GSTIN (optional for PAN)'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: refCtrl,
-                    decoration: const InputDecoration(labelText: 'Reference ID (for status check)'),
-                  ),
-                  if (statusMsg != null) ...[
-                    const SizedBox(height: 10),
-                    Text(statusMsg!, style: const TextStyle(fontSize: 12, color: Color(0xFF1A73E8))),
-                  ],
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: isBusy
-                    ? null
-                    : () async {
-                        if (panCtrl.text.trim().isEmpty) return;
-                        setDlgState(() => isBusy = true);
-                        final gstins = await UserRepository.fetchAuthenticatedGstins(panCtrl.text);
-                        if (gstins.isNotEmpty) {
-                          gstinCtrl.text = gstins.first;
-                        }
-                        setDlgState(() {
-                          isBusy = false;
-                          statusMsg = gstins.isNotEmpty
-                              ? 'Fetched GSTIN: ${gstins.first}'
-                              : 'No GSTINs found for PAN.';
-                        });
-                      },
-                child: const Text('Fetch GSTINs'),
-              ),
-              TextButton(
-                onPressed: isBusy
-                    ? null
-                    : () async {
-                        if (refCtrl.text.trim().isEmpty) return;
-                        setDlgState(() => isBusy = true);
-                        final res = await UserRepository.checkVerificationStatus(refCtrl.text.trim());
-                        setDlgState(() {
-                          isBusy = false;
-                          statusMsg = 'Status: ${res?['data']?['status'] ?? res?['status'] ?? 'Checked'}';
-                        });
-                      },
-                child: const Text('Check Status'),
-              ),
-              TextButton(
-                onPressed: isBusy
-                    ? null
-                    : () async {
-                        setDlgState(() => isBusy = true);
-                        try {
-                          if (gstinCtrl.text.trim().isNotEmpty && panCtrl.text.trim().isEmpty) {
-                            await UserRepository.verifyGstAndPromotePrimary(
-                              emailId: emailId,
-                              gstin: gstinCtrl.text,
-                            );
-                          } else {
-                            await UserRepository.verifyPanAndPromotePrimary(
-                              emailId: emailId,
-                              pan: panCtrl.text,
-                              name: nameCtrl.text,
-                              gstin: gstinCtrl.text,
-                            );
-                          }
-                          if (!ctx.mounted) return;
-                          Navigator.pop(ctx);
-                          if (!mounted) return;
-                          ScaffoldMessenger.of(this.context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Verification submitted & primary promotion requested.'),
-                              backgroundColor: Color(0xFF1E8E3E),
-                            ),
-                          );
-                        } catch (e) {
-                          setDlgState(() {
-                            isBusy = false;
-                            statusMsg = 'Error: $e';
-                          });
-                        }
-                      },
-                child: const Text('Verify & Promote'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Close'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
   }
 
   /// Open Change Password Dialog (POST /api/auth/change-password)
@@ -507,341 +353,6 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     );
   }
 
-  /// Open 2FA Setup or Management Dialog (POST /api/users/2fa/setup, POST /api/users/2fa/disable)
-  void _open2FAManagement(bool isDark, bool is2Fa) async {
-    if (is2Fa) {
-      final confirm = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF24272B) : Colors.white,
-          title: const Text('Two-Factor Authentication'),
-          content: const Text(
-            'Two-factor authentication is currently enabled for your account. Would you like to disable it?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
-              child: const Text('Disable 2FA'),
-            ),
-          ],
-        ),
-      );
-
-      if (confirm == true) {
-        setState(() => _is2faLoading = true);
-        try {
-          final res = await ref.read(settingsProvider.notifier).disable2FA();
-          if (mounted) {
-            if (res.success) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Two-factor authentication disabled.'),
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
-            } else {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(res.message ?? 'Failed to disable 2FA'),
-                  backgroundColor: Colors.redAccent,
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
-            }
-          }
-        } finally {
-          if (mounted) setState(() => _is2faLoading = false);
-        }
-      }
-    } else {
-      setState(() => _is2faLoading = true);
-      try {
-        final res = await ref.read(settingsProvider.notifier).setup2FA();
-        if (mounted) {
-          setState(() => _is2faLoading = false);
-          if (res.success && res.data != null) {
-            _show2FASetupDialog(isDark, res.data!);
-          } else {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(res.message ?? 'Failed to initialize 2FA setup'),
-                backgroundColor: Colors.redAccent,
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
-          }
-        }
-      } catch (e) {
-        if (mounted) {
-          setState(() => _is2faLoading = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Error initializing 2FA: $e'),
-              backgroundColor: Colors.redAccent,
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
-      }
-    }
-  }
-
-  void _show2FASetupDialog(bool isDark, TwoFactorSetupData data) {
-    final controllers = List.generate(6, (_) => TextEditingController());
-    final focusNodes = List.generate(6, (_) => FocusNode());
-    bool isVerifying = false;
-    String? errorMessage;
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            final surfaceColor =
-                isDark ? const Color(0xFF1E293B) : Colors.white;
-            return Dialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              backgroundColor: surfaceColor,
-              insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.security_rounded,
-                              color: Color(0xFF1A73E8),
-                              size: 24,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Set Up 2-Step Verification',
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark ? Colors.white : const Color(0xFF202124),
-                                ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.close_rounded, size: 20),
-                              onPressed: () => Navigator.pop(dialogCtx),
-                            ),
-                          ],
-                        ),
-                        const Divider(height: 24),
-                        Text(
-                          'Add your Bnx Mail account to an authenticator app (such as Google Authenticator or Authy) using the secret key below:',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: isDark ? Colors.white70 : const Color(0xFF5F6368),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        if (data.secret != null && data.secret!.isNotEmpty) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: isDark ? Colors.white12 : const Color(0xFFCBD5E1),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: SelectableText(
-                                    data.secret!,
-                                    style: const TextStyle(
-                                      fontFamily: 'monospace',
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.bold,
-                                      letterSpacing: 1.1,
-                                    ),
-                                  ),
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.copy_rounded, size: 18, color: Color(0xFF1A73E8)),
-                                  tooltip: 'Copy Key',
-                                  onPressed: () {
-                                    Clipboard.setData(ClipboardData(text: data.secret!));
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Secret key copied to clipboard'),
-                                        behavior: SnackBarBehavior.floating,
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                        ],
-                        Text(
-                          'Enter the 6-digit code from your authenticator app:',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? Colors.white70 : const Color(0xFF202124),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Center(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: List.generate(6, (i) {
-                                return Container(
-                                  width: 44,
-                                  height: 52,
-                                  margin: EdgeInsets.only(right: i < 5 ? 8 : 0),
-                                  decoration: BoxDecoration(
-                                    color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: focusNodes[i].hasFocus
-                                          ? const Color(0xFF1A73E8)
-                                          : (isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
-                                      width: focusNodes[i].hasFocus ? 2.0 : 1.0,
-                                    ),
-                                  ),
-                                  child: Center(
-                                    child: TextField(
-                                      controller: controllers[i],
-                                      focusNode: focusNodes[i],
-                                      keyboardType: TextInputType.number,
-                                      textAlign: TextAlign.center,
-                                      maxLength: 1,
-                                      style: TextStyle(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.bold,
-                                        color: isDark ? Colors.white : const Color(0xFF202124),
-                                      ),
-                                      inputFormatters: [
-                                        FilteringTextInputFormatter.digitsOnly,
-                                      ],
-                                      decoration: const InputDecoration(
-                                        counterText: '',
-                                        border: InputBorder.none,
-                                        isDense: true,
-                                        contentPadding: EdgeInsets.zero,
-                                      ),
-                                      onChanged: (val) {
-                                        if (val.isNotEmpty && i < 5) {
-                                          focusNodes[i + 1].requestFocus();
-                                        } else if (val.isEmpty && i > 0) {
-                                          focusNodes[i - 1].requestFocus();
-                                        }
-                                        setDialogState(() => errorMessage = null);
-                                      },
-                                    ),
-                                  ),
-                                );
-                              }),
-                            ),
-                          ),
-                        ),
-                        if (errorMessage != null) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            errorMessage!,
-                            style: const TextStyle(
-                              color: Colors.redAccent,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 24),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 44,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF1A73E8),
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            onPressed: isVerifying
-                                ? null
-                                : () async {
-                                    final code = controllers.map((c) => c.text).join();
-                                    if (code.length < 6) {
-                                      setDialogState(() {
-                                        errorMessage = 'Please enter the full 6-digit code';
-                                      });
-                                      return;
-                                    }
-                                    setDialogState(() {
-                                      isVerifying = true;
-                                      errorMessage = null;
-                                    });
-                                    final res = await ref.read(settingsProvider.notifier).verify2FA(code);
-                                    if (res.success) {
-                                      if (dialogCtx.mounted) Navigator.pop(dialogCtx);
-                                      if (mounted) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(
-                                            content: Text('Two-factor authentication enabled successfully!'),
-                                            backgroundColor: Color(0xFF1E8E3E),
-                                            behavior: SnackBarBehavior.floating,
-                                          ),
-                                        );
-                                      }
-                                    } else {
-                                      setDialogState(() {
-                                        isVerifying = false;
-                                        errorMessage = res.message ?? 'Verification failed';
-                                      });
-                                    }
-                                  },
-                            child: isVerifying
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text('Verify & Enable'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
   Future<void> _loadProfileSettings([String? accountEmail]) async {
     try {
       final email = accountEmail ?? ref.read(activeAccountProvider).email;
@@ -942,244 +453,27 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
     }
   }
 
-  /// 5.3 Switch Primary Mailbox (POST /api/emails/{emailId}/set-primary)
-  Future<void> _switchPrimaryEmail(dynamic emailId) async {
-    setState(() => _isLoadingEmails = true);
-    final success = await UserRepository.switchPrimaryMailbox(emailId);
+  /// Switch Primary Mailbox locally in UI only (no backend API or account switch).
+  void _switchPrimaryEmail(int targetIndex) {
+    if (targetIndex < 0 || targetIndex >= _connectedEmails.length) return;
+    setState(() {
+      _connectedEmails = [
+        for (int i = 0; i < _connectedEmails.length; i++)
+          {
+            ..._connectedEmails[i],
+            'isPrimary': i == targetIndex,
+          },
+      ];
+    });
     if (mounted) {
-      if (success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Primary email switched successfully'),
-            backgroundColor: Color(0xFF1E8E3E),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-        await _loadConnectedEmails();
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to switch primary email'),
-            backgroundColor: Colors.redAccent,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-        setState(() => _isLoadingEmails = false);
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Primary email updated'),
+          backgroundColor: Color(0xFF1E8E3E),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
-  }
-
-  /// 5.2 Create New Mailbox / Alias (POST /api/emails/create)
-  void _openCreateMailboxDialog(bool isDark) {
-    final nameCtrl = TextEditingController();
-    final passCtrl = TextEditingController();
-    bool obscure = true;
-    bool isSubmitting = false;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          final surfaceColor = isDark ? const Color(0xFF23262B) : Colors.white;
-          final borderColor =
-              isDark ? const Color(0xFF383C44) : const Color(0xFFE2E4E8);
-
-          return Dialog(
-            backgroundColor: surfaceColor,
-            elevation: 12,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: borderColor, width: 1),
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: SingleChildScrollView(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Create New Mailbox / Alias',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w600,
-                              color:
-                                  isDark ? Colors.white : const Color(0xFF202124),
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close_rounded, size: 20),
-                          onPressed: () => Navigator.pop(ctx),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Create a new linked mailbox identity for your account.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color:
-                            isDark ? Colors.white60 : const Color(0xFF5F6368),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    TextField(
-                      controller: nameCtrl,
-                      maxLength: 15,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
-                        LengthLimitingTextInputFormatter(15),
-                        TextInputFormatter.withFunction(
-                          (oldValue, newValue) => newValue.copyWith(
-                            text: newValue.text.toLowerCase(),
-                            selection: newValue.selection,
-                          ),
-                        ),
-                      ],
-                      decoration: InputDecoration(
-                        labelText: 'Mailbox Name / Prefix',
-                        hintText: '6-15 characters (e.g. support)',
-                        helperText: '6–15 characters (letters & numbers only)',
-                        suffixText: '@bnxmail.com',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: passCtrl,
-                      obscureText: obscure,
-                      decoration: InputDecoration(
-                        labelText: 'Password',
-                        hintText: 'Enter secure password',
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            obscure ? Icons.visibility_off : Icons.visibility,
-                            size: 20,
-                          ),
-                          onPressed: () =>
-                              setDialogState(() => obscure = !obscure),
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text('Cancel'),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton(
-                          onPressed: isSubmitting
-                              ? null
-                              : () async {
-                                  final name = nameCtrl.text.trim().toLowerCase();
-                                  final pass = passCtrl.text.trim();
-                                  if (name.isEmpty || pass.isEmpty) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Please fill all fields'),
-                                        behavior: SnackBarBehavior.floating,
-                                      ),
-                                    );
-                                    return;
-                                  }
-                                  if (name.length < 6 || name.length > 15) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Mailbox name must be 6 to 15 characters'),
-                                        behavior: SnackBarBehavior.floating,
-                                      ),
-                                    );
-                                    return;
-                                  }
-                                  if (!RegExp(r'^[a-z][a-z0-9]*$').hasMatch(name)) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Mailbox name must start with a letter and contain only letters and numbers'),
-                                        behavior: SnackBarBehavior.floating,
-                                      ),
-                                    );
-                                    return;
-                                  }
-                                  setDialogState(() => isSubmitting = true);
-                                  final messenger = ScaffoldMessenger.of(context);
-                                  try {
-                                    await UserRepository.createMailbox(
-                                      emailName: name,
-                                      password: pass,
-                                    );
-                                    if (ctx.mounted) Navigator.pop(ctx);
-                                    if (mounted) {
-                                      messenger.showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                              'Mailbox "$name@bnxmail.com" created successfully'),
-                                          backgroundColor:
-                                              const Color(0xFF1E8E3E),
-                                          behavior: SnackBarBehavior.floating,
-                                        ),
-                                      );
-                                      await _loadConnectedEmails();
-                                    }
-                                  } catch (e) {
-                                    setDialogState(() => isSubmitting = false);
-                                    if (mounted) {
-                                      final raw = e.toString().replaceAll('Exception: ', '');
-                                      final clean = raw.toLowerCase().contains('truncation') || raw.toLowerCase().contains('too long')
-                                          ? 'Mailbox name cannot exceed 15 characters'
-                                          : (raw.toLowerCase().contains('statement') || raw.toLowerCase().contains('sql')
-                                              ? 'Invalid mailbox name. Please choose another prefix.'
-                                              : raw);
-                                      messenger.showSnackBar(
-                                        SnackBar(
-                                          content:
-                                              Text('Failed to create mailbox: $clean'),
-                                          backgroundColor: Colors.redAccent,
-                                          behavior: SnackBarBehavior.floating,
-                                        ),
-                                      );
-                                    }
-                                  }
-                                },
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFF1A73E8),
-                          ),
-                          child: isSubmitting
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Text('Create Mailbox'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-      ),
-    );
   }
 
   /// 5.5 List Sub-ID Accounts (GET /api/subid/list)
@@ -2369,95 +1663,24 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Title and Add Mailbox action row
-                if (isMobile)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Your Email Identities',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                          color: isDark ? Colors.white : const Color(0xFF202124),
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Your primary email is used for account-related notifications and as your default identity.',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          color: isDark ? Colors.white60 : const Color(0xFF5F6368),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: () => _openCreateMailboxDialog(isDark),
-                        icon: const Icon(Icons.add, size: 16),
-                        label: const Text(
-                          'Add Mailbox',
-                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                        ),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF1A73E8),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                else
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Your Email Identities',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w600,
-                                color: isDark ? Colors.white : const Color(0xFF202124),
-                                letterSpacing: -0.2,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Your primary email is used for account-related notifications and as your default identity.',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                color: isDark ? Colors.white60 : const Color(0xFF5F6368),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      FilledButton.icon(
-                        onPressed: () => _openCreateMailboxDialog(isDark),
-                        icon: const Icon(Icons.add, size: 16),
-                        label: const Text(
-                          'Add Mailbox',
-                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                        ),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF1A73E8),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                        ),
-                      ),
-                    ],
+                // Title and subtitle
+                Text(
+                  'Your Email Identities',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Colors.white : const Color(0xFF202124),
+                    letterSpacing: -0.2,
                   ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Your primary email is used for account-related notifications and as your default identity.',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: isDark ? Colors.white60 : const Color(0xFF5F6368),
+                  ),
+                ),
                 const SizedBox(height: 16),
 
                 if (_isLoadingEmails)
@@ -2472,57 +1695,72 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                     ),
                   ),
 
-                // Connected emails list from Section 5.1
+                // Connected emails list
                 if (_connectedEmails.isNotEmpty) ...[
-                  ..._connectedEmails.map((item) {
+                  ...List.generate(_connectedEmails.length, (index) {
+                    final item = _connectedEmails[index];
                     final isPrimary = item['isPrimary'] == true;
                     final emailStr = item['email']?.toString() ??
                         item['emailName']?.toString() ??
                         fallbackEmail;
-                    final emailId = item['id'];
 
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: Container(
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: isPrimary
-                              ? (isDark
-                                  ? const Color(0xFF1B2A4A)
-                                  : const Color(0xFFE8F2FD))
-                              : (isDark
-                                  ? const Color(0xFF1E2124)
-                                  : const Color(0xFFF8F9FA)),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border(
-                            left: BorderSide(
-                              color: isPrimary
-                                  ? const Color(0xFF1A73E8)
-                                  : (isDark ? const Color(0xFF3C4043) : const Color(0xFFDADCE0)),
-                              width: isPrimary ? 4 : 1,
-                            ),
-                            top: BorderSide(
-                              color: isPrimary
-                                  ? (isDark ? const Color(0xFF2A3B5C) : const Color(0xFFD3E3FD))
-                                  : (isDark ? const Color(0xFF3C4043) : const Color(0xFFDADCE0)),
-                            ),
-                            right: BorderSide(
-                              color: isPrimary
-                                  ? (isDark ? const Color(0xFF2A3B5C) : const Color(0xFFD3E3FD))
-                                  : (isDark ? const Color(0xFF3C4043) : const Color(0xFFDADCE0)),
-                            ),
-                            bottom: BorderSide(
-                              color: isPrimary
-                                  ? (isDark ? const Color(0xFF2A3B5C) : const Color(0xFFD3E3FD))
-                                  : (isDark ? const Color(0xFF3C4043) : const Color(0xFFDADCE0)),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: isPrimary
+                                ? (isDark
+                                    ? const Color(0xFF1B2A4A)
+                                    : const Color(0xFFE8F2FD))
+                                : (isDark
+                                    ? const Color(0xFF1E2124)
+                                    : const Color(0xFFF8F9FA)),
+                            border: Border(
+                              left: BorderSide(
+                                color: isPrimary
+                                    ? const Color(0xFF1A73E8)
+                                    : (isDark
+                                        ? const Color(0xFF3C4043)
+                                        : const Color(0xFFDADCE0)),
+                                width: isPrimary ? 4 : 1,
+                              ),
+                              top: BorderSide(
+                                color: isPrimary
+                                    ? (isDark
+                                        ? const Color(0xFF2A3B5C)
+                                        : const Color(0xFFD3E3FD))
+                                    : (isDark
+                                        ? const Color(0xFF3C4043)
+                                        : const Color(0xFFDADCE0)),
+                              ),
+                              right: BorderSide(
+                                color: isPrimary
+                                    ? (isDark
+                                        ? const Color(0xFF2A3B5C)
+                                        : const Color(0xFFD3E3FD))
+                                    : (isDark
+                                        ? const Color(0xFF3C4043)
+                                        : const Color(0xFFDADCE0)),
+                              ),
+                              bottom: BorderSide(
+                                color: isPrimary
+                                    ? (isDark
+                                        ? const Color(0xFF2A3B5C)
+                                        : const Color(0xFFD3E3FD))
+                                    : (isDark
+                                        ? const Color(0xFF3C4043)
+                                        : const Color(0xFFDADCE0)),
+                              ),
                             ),
                           ),
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                        child: LayoutBuilder(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                          child: LayoutBuilder(
                           builder: (context, constraints) {
                             final isCompactCard =
                                 isMobile || constraints.maxWidth < 540;
@@ -2572,7 +1810,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                                       Text(
                                         isPrimary
                                             ? 'Primary email'
-                                            : 'Connected mailbox / alias',
+                                            : 'Secondary email',
                                         style: TextStyle(
                                           fontSize: 12.5,
                                           color: isDark
@@ -2611,97 +1849,30 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                               return identityRow;
                             }
 
-                            final actionButtons = Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                if (item['isVerified'] == false ||
-                                    item['verified'] == false)
-                                  OutlinedButton(
-                                    onPressed:
-                                        emailId != null && !_isVerifyingEmail
-                                            ? () => _initiateEmailVerification(
-                                                  emailId,
-                                                  emailStr,
-                                                )
-                                            : null,
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: const Color(0xFFE37400),
-                                      side: const BorderSide(
-                                        color: Color(0xFFE37400),
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 6,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(16),
-                                      ),
-                                    ),
-                                    child: const Text(
-                                      'Verify',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                OutlinedButton(
-                                  onPressed: emailId != null
-                                      ? () => _openPrimaryVerificationDialog(
-                                            emailId,
-                                            emailStr,
-                                            isDark,
-                                          )
-                                      : null,
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: const Color(0xFF4F46E5),
-                                    side: const BorderSide(
-                                      color: Color(0xFF4F46E5),
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 6,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                  ),
-                                  child: const Text(
-                                    'Verify PAN/GST',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
+                            final actionButtons = OutlinedButton(
+                              onPressed: () => _switchPrimaryEmail(index),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFF1A73E8),
+                                side: BorderSide(
+                                  color: isDark
+                                      ? const Color(0xFF3C4043)
+                                      : const Color(0xFFDADCE0),
                                 ),
-                                OutlinedButton(
-                                  onPressed: emailId != null
-                                      ? () => _switchPrimaryEmail(emailId)
-                                      : null,
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: const Color(0xFF1A73E8),
-                                    side: const BorderSide(
-                                      color: Color(0xFF1A73E8),
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 6,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                  ),
-                                  child: const Text(
-                                    'Set as Primary',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
                                 ),
-                              ],
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              child: const Text(
+                                'Make Primary',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                             );
 
                             if (isCompactCard) {
@@ -2725,44 +1896,46 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                           },
                         ),
                       ),
+                    ),
                     );
                   }),
                 ] else ...[
                   // Fallback primary identity box
-                  Container(
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF1B2A4A)
-                          : const Color(0xFFE8F2FD),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border(
-                        left: const BorderSide(
-                          color: Color(0xFF1A73E8),
-                          width: 4,
-                        ),
-                        top: BorderSide(
-                          color: isDark
-                              ? const Color(0xFF2A3B5C)
-                              : const Color(0xFFD3E3FD),
-                        ),
-                        right: BorderSide(
-                          color: isDark
-                              ? const Color(0xFF2A3B5C)
-                              : const Color(0xFFD3E3FD),
-                        ),
-                        bottom: BorderSide(
-                          color: isDark
-                              ? const Color(0xFF2A3B5C)
-                              : const Color(0xFFD3E3FD),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF1B2A4A)
+                            : const Color(0xFFE8F2FD),
+                        border: Border(
+                          left: const BorderSide(
+                            color: Color(0xFF1A73E8),
+                            width: 4,
+                          ),
+                          top: BorderSide(
+                            color: isDark
+                                ? const Color(0xFF2A3B5C)
+                                : const Color(0xFFD3E3FD),
+                          ),
+                          right: BorderSide(
+                            color: isDark
+                                ? const Color(0xFF2A3B5C)
+                                : const Color(0xFFD3E3FD),
+                          ),
+                          bottom: BorderSide(
+                            color: isDark
+                                ? const Color(0xFF2A3B5C)
+                                : const Color(0xFFD3E3FD),
+                          ),
                         ),
                       ),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 16,
-                    ),
-                    child: Row(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 16,
+                      ),
+                      child: Row(
                       children: [
                         Container(
                           width: 40,
@@ -2836,6 +2009,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                       ],
                     ),
                   ),
+                  ),
                 ],
                 const SizedBox(height: 16),
 
@@ -2851,7 +2025,7 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'To add a new email address, you can create a mailbox alias above or register it through Bnx Mail.',
+                        'To add a new email address, you must register it through the BNX Mail application.',
                         style: TextStyle(
                           fontSize: 13.5,
                           color: isDark
@@ -3142,7 +2316,27 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                 ),
                 const SizedBox(height: 24),
 
-                // List container (Screenshot 3)
+                // Row 1: 2-Step Verification (from two_fa_export_bundle_Beta_account)
+                TwoFactorSectionCard(
+                  accessToken: _accessToken,
+                  accountEmail: account.email,
+                  initialTwoFactorEnabled: ref.watch(
+                    settingsProvider.select(
+                      (s) => s.settings?.twoFactorEnabled ?? false,
+                    ),
+                  ),
+                  securityApiService: _securityApiService,
+                  accentColor: const Color(0xFF1A73E8),
+                  isDark: isDark,
+                  onStatusChanged: (_) {
+                    ref.read(settingsProvider.notifier).loadAllSettings(
+                      force: true,
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
+
+                // List container (Password)
                 Container(
                   width: double.infinity,
                   decoration: BoxDecoration(
@@ -3155,152 +2349,10 @@ class _ManageAccountScreenState extends ConsumerState<ManageAccountScreen> {
                   ),
                   child: Column(
                     children: [
-                      // Row 1: 2-Step Verification
-                      InkWell(
-                        onTap: () {
-                          final is2Fa = ref.read(settingsProvider).settings?.twoFactorEnabled ?? false;
-                          _open2FAManagement(isDark, is2Fa);
-                        },
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(11),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 16,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.phone_android_rounded,
-                                size: 22,
-                                color: isDark
-                                    ? Colors.white70
-                                    : const Color(0xFF5F6368),
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Builder(
-                                      builder: (context) {
-                                        final is2Fa = ref.watch(settingsProvider.select((s) => s.settings?.twoFactorEnabled ?? false));
-                                        return Wrap(
-                                          spacing: 8,
-                                          runSpacing: 4,
-                                          crossAxisAlignment: WrapCrossAlignment.center,
-                                          children: [
-                                            Text(
-                                              '2-Step Verification',
-                                              style: TextStyle(
-                                                fontSize: 14.5,
-                                                fontWeight: FontWeight.w500,
-                                                color: isDark
-                                                    ? Colors.white
-                                                    : const Color(0xFF202124),
-                                              ),
-                                            ),
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 8,
-                                                vertical: 2,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: is2Fa
-                                                    ? const Color(0xFFE6F4EA)
-                                                    : (isDark ? const Color(0xFF3C4043) : const Color(0xFFF1F3F4)),
-                                                borderRadius: BorderRadius.circular(6),
-                                              ),
-                                              child: Text(
-                                                is2Fa ? 'On' : 'Off',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: is2Fa
-                                                      ? const Color(0xFF137333)
-                                                      : (isDark ? Colors.white70 : const Color(0xFF5F6368)),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        );
-                                      },
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Builder(
-                                      builder: (context) {
-                                        final is2Fa = ref.watch(settingsProvider.select((s) => s.settings?.twoFactorEnabled ?? false));
-                                        return Text(
-                                          is2Fa
-                                              ? 'Your account is protected with 2-step verification.'
-                                              : 'Protect your account with an extra layer of security.',
-                                          style: TextStyle(
-                                            fontSize: 12.5,
-                                            color: isDark
-                                                ? Colors.white60
-                                                : const Color(0xFF5F6368),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              if (_is2faLoading)
-                                const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              else
-                                Builder(
-                                  builder: (context) {
-                                    final is2Fa = ref.watch(settingsProvider.select((s) => s.settings?.twoFactorEnabled ?? false));
-                                    return Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                        vertical: 6,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(4),
-                                        border: Border.all(
-                                          color: isDark
-                                              ? const Color(0xFF5F6368)
-                                              : const Color(0xFFDADCE0),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        is2Fa ? 'Manage' : 'Set up',
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w500,
-                                          color: Color(0xFF1A73E8),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: isDark
-                            ? const Color(0xFF3C4043)
-                            : const Color(0xFFE8EAED),
-                      ),
-
                       // Row 2: Password
                       InkWell(
                         onTap: () => _openChangePasswordDialog(isDark),
-                        borderRadius: const BorderRadius.vertical(
-                          bottom: Radius.circular(11),
-                        ),
+                        borderRadius: BorderRadius.circular(11),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 20,
