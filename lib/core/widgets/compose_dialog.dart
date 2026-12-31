@@ -1,3 +1,4 @@
+import '../network/api_exception.dart';
 import '../network/session_coordinator.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +20,7 @@ import '../../models/signature_model.dart';
 import '../theme/colors.dart';
 import '../utils/recipient_suggestions.dart';
 import 'package:file_picker/file_picker.dart';
+import 'send_undo_snackbar.dart';
 
 /// Stores one formatting range (e.g. characters 5-12 are bold or a hyperlink).
 class FmtRange {
@@ -1306,6 +1308,8 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     _cbBodyCtrl.clear();
     _emailSignature = null;
     _casboxSignature = null;
+    _lastExternalBody = '';
+    _lastLoadedDraftId = '';
     ref.read(appUiProvider.notifier).clearComposeDraft();
     ref.read(appUiProvider.notifier).setComposeStatus(ComposeStatus.closed);
     if (msg != null) _snack(msg);
@@ -1427,9 +1431,12 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
 
     final draftId = ref.read(appUiProvider).composeDraftId;
     final emailNotifier = ref.read(emailProvider.notifier);
+    final appUiNotifier = ref.read(appUiProvider.notifier);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final ownerEmail = ref.read(activeAccountProvider).email;
     _dismiss(msg: 'Sending message...');
     try {
-      await emailNotifier.composeEmail(
+      final sentEmail = await emailNotifier.composeEmail(
         to: toText,
         cc: ccText.isNotEmpty ? ccText : null,
         bcc: bccText.isNotEmpty ? bccText : null,
@@ -1441,10 +1448,53 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
       if (_isComposeOwnerCurrent && draftId.isNotEmpty) {
         await emailNotifier.permanentlyDeleteEmail(draftId, folder: 'Draft');
       }
-      _snack('Message sent ✓');
+      if (sentEmail != null && messenger != null) {
+        showSendUndoSnackBar(
+          messenger: messenger,
+          sentEmail: sentEmail,
+          sendId: emailNotifier.lastPendingSendId,
+          ownerEmail: ownerEmail,
+          onUndo: (id) =>
+              emailNotifier.undoSend(id, optimisticEmailId: sentEmail.id),
+          onRestoreCompose: (undoData) {
+            final restoredAttachments = parseUndoAttachments(
+              undoData?['attachments'],
+            );
+            appUiNotifier.updateComposeDraft(
+              to: undoData?['to']?.toString() ?? toText,
+              cc: undoData?['cc']?.toString() ?? ccText,
+              bcc: undoData?['bcc']?.toString() ?? bccText,
+              subject: undoData?['subject']?.toString() ?? subText,
+              body: undoData?['body']?.toString() ?? body,
+              draftId:
+                  (undoData?['draftUid'] ?? undoData?['draftId'] ?? '')
+                      ?.toString() ??
+                  '',
+              attachments: restoredAttachments.isNotEmpty
+                  ? restoredAttachments
+                  : attachmentsToSend,
+            );
+            appUiNotifier.setComposeStatus(ComposeStatus.normal);
+          },
+        );
+      } else {
+        _snack('Message sent ✓');
+      }
     } catch (e) {
-      _snack(
-        'Failed to send: ${e.toString().replaceAll('ApiException', '').trim()}',
+      if (e is ApiException && e.suppressToast) return;
+      final errMsg = e is ApiException
+          ? e.message
+          : e.toString().replaceAll('ApiException', '').trim();
+      final displayMsg = errMsg.isEmpty
+          ? 'Failed to send email. Please try again.'
+          : (errMsg.toLowerCase().startsWith('failed to send')
+                ? errMsg
+                : 'Failed to send email: $errMsg');
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(displayMsg),
+          duration: const Duration(seconds: 6),
+        ),
       );
     }
   }
@@ -1512,6 +1562,10 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
           if (ui.composeBcc.isNotEmpty && _bccValue != ui.composeBcc) {
             _hydrateRecipientField(ui.composeBcc, _bccChips, _bccCtrl);
             _showCcBcc = true;
+            ccBccChanged = true;
+          }
+          if (ui.composeAttachments.isNotEmpty && _emailFiles.isEmpty) {
+            _emailFiles.addAll(ui.composeAttachments);
             ccBccChanged = true;
           }
           if (ccBccChanged && mounted) {

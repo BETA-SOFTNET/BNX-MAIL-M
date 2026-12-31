@@ -255,6 +255,25 @@ class AllInboxesNotifier extends StateNotifier<AllInboxesState> {
     }
   }
 
+  Future<void> toggleImportant(EmailModel message, String folder) async {
+    final nextImportant = !message.isImportant;
+    await withOwner(
+      message,
+      () => MailRepository.toggleImportant(message.id, folder, nextImportant),
+    );
+    if (mounted) {
+      updateEmail(message, (mail) {
+        final nextFolders = Set<String>.from(mail.memberOfFolders);
+        if (nextImportant) {
+          nextFolders.add('Important');
+        } else {
+          nextFolders.remove('Important');
+        }
+        return mail.copyWith(memberOfFolders: nextFolders);
+      });
+    }
+  }
+
   Future<void> archive(EmailModel message, String folder) async {
     await withOwner(
       message,

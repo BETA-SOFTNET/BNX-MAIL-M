@@ -27,6 +27,7 @@ import '../theme/colors.dart';
 
 import 'compose_dialog.dart';
 import 'create_label_dialog.dart';
+import 'send_undo_snackbar.dart';
 import '../../features/ai/presentation/ai_smart_reply_bar.dart';
 import '../../features/inbox/presentation/snooze_scheduler_dialog.dart';
 import 'trash_action_dialogs.dart';
@@ -353,10 +354,15 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
       };
     }
 
+    final activeAccount = ref.watch(activeAccountProvider);
+    final accountEmail = activeAccount.email.trim().toLowerCase();
+
     bool matchesIdAndOwner(EmailModel e) =>
         e.id == widget.emailId &&
         (reference?.ownerEmail == null ||
-            e.ownerEmail == reference!.ownerEmail);
+            e.ownerEmail == reference!.ownerEmail ||
+            (e.ownerEmail == null &&
+                reference.ownerEmail?.trim().toLowerCase() == accountEmail));
 
     // Prefer an exact match within the active folder first so an Inbox mail
     // and a Sent mail sharing the same numeric IMAP UID never collide.
@@ -376,8 +382,6 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
       ),
     );
 
-    final activeAccount = ref.watch(activeAccountProvider);
-    final accountEmail = activeAccount.email.trim().toLowerCase();
     final ownerEmail = email.ownerEmail?.trim().toLowerCase() ?? '';
     final isAllInboxesMessage = fromAllInboxes || !emails.contains(email);
     final canViewBcc =
@@ -604,6 +608,25 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
       icon: email.isStarred ? Icons.star_rounded : Icons.star_border_rounded,
       run: () => mail().toggleStar(email.id, folder),
     );
+    final _EmailAction important = (
+      label: email.isImportant ? 'Mark as not important' : 'Mark as important',
+      icon: email.isImportant
+          ? Icons.label_important_rounded
+          : Icons.label_important_outline_rounded,
+      run: () async {
+        try {
+          await mail().toggleImportant(email.id, folder);
+        } catch (_) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Could not update important status.'),
+              ),
+            );
+          }
+        }
+      },
+    );
     final _EmailAction snooze = (
       label: 'Snooze',
       icon: Icons.access_time_rounded,
@@ -627,13 +650,17 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
     );
     final secondaryActions = <_EmailAction>[
       star,
+      important,
       if (!isSnoozed) snooze,
       labels,
     ];
 
     Widget actionButton(_EmailAction action) => IconButton(
       tooltip: action.label,
-      color: action.label == 'Remove star' ? BNXColors.starActive : mutedColor,
+      color: (action.label == 'Remove star' ||
+              action.label == 'Mark as not important')
+          ? BNXColors.starActive
+          : mutedColor,
       onPressed: _performingMove ? null : action.run,
       icon: Icon(action.icon, size: 21),
     );
@@ -737,6 +764,27 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('Could not update the star.')),
+                  );
+                }
+              }
+            },
+          ),
+          (
+            label: email.isImportant
+                ? 'Mark as not important'
+                : 'Mark as important',
+            icon: email.isImportant
+                ? Icons.label_important_rounded
+                : Icons.label_important_outline_rounded,
+            run: () async {
+              try {
+                await all.toggleImportant(email, folder);
+              } catch (_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Could not update important status.'),
+                    ),
                   );
                 }
               }
@@ -3031,44 +3079,96 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
     try {
       final message = widget.email;
       final owner = message.ownerEmail;
+      final appUiNotifier = ref.read(appUiProvider.notifier);
+      final emailNotifier = ref.read(emailProvider.notifier);
+      final activeEmail = ref.read(activeAccountProvider).email;
+      final subject = _normalizedSubject();
+      final attachmentsCopy = List<AttachmentModel>.from(_attachments);
+      EmailModel? sentEmail;
+
       if (owner != null &&
           owner != AccountSessionManager.instance.activeAccountEmail) {
         await ref
             .read(allInboxesProvider.notifier)
             .withOwner(
               message,
-              () => MailRepository.sendEmail(
-                to: to,
-                subject: _normalizedSubject(),
-                content: htmlBody,
-                isHtml: true,
-                attachments: _attachments,
-              ),
+              () async {
+                await MailRepository.sendEmail(
+                  to: to,
+                  subject: subject,
+                  content: htmlBody,
+                  isHtml: true,
+                  attachments: attachmentsCopy,
+                );
+              },
             );
       } else {
-        await ref
-            .read(emailProvider.notifier)
-            .composeEmail(
-              to: to,
-              subject: _normalizedSubject(),
-              body: htmlBody,
-              isHtml: true,
-              attachments: _attachments,
-            );
+        sentEmail = await emailNotifier.composeEmail(
+          to: to,
+          subject: subject,
+          body: htmlBody,
+          isHtml: true,
+          attachments: attachmentsCopy,
+        );
       }
       if (!mounted) return;
       widget.onClose();
+      if (sentEmail != null && messenger != null) {
+        final capturedSent = sentEmail;
+        showSendUndoSnackBar(
+          messenger: messenger,
+          sentEmail: capturedSent,
+          sendId: emailNotifier.lastPendingSendId,
+          ownerEmail: activeEmail,
+          onUndo: (id) =>
+              emailNotifier.undoSend(id, optimisticEmailId: capturedSent.id),
+          onRestoreCompose: (undoData) {
+            final restoredAttachments = parseUndoAttachments(
+              undoData?['attachments'],
+            );
+            appUiNotifier.updateComposeDraft(
+              to: undoData?['to']?.toString() ?? to,
+              cc: undoData?['cc']?.toString() ?? '',
+              bcc: undoData?['bcc']?.toString() ?? '',
+              subject: undoData?['subject']?.toString() ?? subject,
+              body: undoData?['body']?.toString() ?? htmlBody,
+              draftId:
+                  (undoData?['draftUid'] ?? undoData?['draftId'] ?? '')
+                      ?.toString() ??
+                  '',
+              attachments: restoredAttachments.isNotEmpty
+                  ? restoredAttachments
+                  : attachmentsCopy,
+            );
+            appUiNotifier.setComposeStatus(ComposeStatus.normal);
+          },
+        );
+      } else {
+        messenger?.showSnackBar(
+          SnackBar(
+            content: Text(
+              widget.isForward ? 'Message forwarded.' : 'Reply sent.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _isSending = false);
+      if (e is ApiException && e.suppressToast) return;
+      final errMsg = e is ApiException
+          ? e.message
+          : e.toString().replaceFirst('Exception: ', '').trim();
+      final displayMsg = errMsg.isEmpty
+          ? 'Failed to send. Please try again.'
+          : (errMsg.toLowerCase().startsWith('failed to send')
+                ? errMsg
+                : 'Failed to send email: $errMsg');
       messenger?.showSnackBar(
         SnackBar(
-          content: Text(
-            widget.isForward ? 'Message forwarded.' : 'Reply sent.',
-          ),
+          content: Text(displayMsg),
+          backgroundColor: mounted ? Theme.of(context).colorScheme.error : null,
+          duration: const Duration(seconds: 6),
         ),
-      );
-    } catch (_) {
-      if (mounted) setState(() => _isSending = false);
-      messenger?.showSnackBar(
-        const SnackBar(content: Text('Failed to send. Please try again.')),
       );
     }
   }

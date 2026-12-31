@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/network/session_coordinator.dart';
 import '../core/network/token_service.dart';
+import '../models/attachment_model.dart';
 import '../models/label_model.dart';
 import 'repositories/label_repository.dart';
 import 'email_provider.dart';
@@ -33,6 +34,7 @@ class AppUiState {
   final String composeSubject;
   final String composeBody;
   final String composeDraftId;
+  final List<AttachmentModel> composeAttachments;
   final Map<String, bool> sidebarLabelVisibility;
 
   static const defaultSidebarVisibility = <String, bool>{
@@ -77,6 +79,7 @@ class AppUiState {
     this.composeSubject = '',
     this.composeBody = '',
     this.composeDraftId = '',
+    this.composeAttachments = const [],
     this.sidebarLabelVisibility = defaultSidebarVisibility,
   });
 
@@ -100,6 +103,7 @@ class AppUiState {
     String? composeSubject,
     String? composeBody,
     String? composeDraftId,
+    List<AttachmentModel>? composeAttachments,
     Map<String, bool>? sidebarLabelVisibility,
   }) {
     return AppUiState(
@@ -128,6 +132,7 @@ class AppUiState {
       composeSubject: composeSubject ?? this.composeSubject,
       composeBody: composeBody ?? this.composeBody,
       composeDraftId: composeDraftId ?? this.composeDraftId,
+      composeAttachments: composeAttachments ?? this.composeAttachments,
       sidebarLabelVisibility: sidebarLabelVisibility ?? this.sidebarLabelVisibility,
     );
   }
@@ -153,6 +158,7 @@ class AppUiNotifier extends StateNotifier<AppUiState>
               composeSubject: '',
               composeBody: '',
               composeDraftId: '',
+              composeAttachments: [],
             ),
       );
 
@@ -261,6 +267,7 @@ class AppUiNotifier extends StateNotifier<AppUiState>
       composeSubject: '',
       composeBody: '',
       composeDraftId: '',
+      composeAttachments: const [],
       isSwitchingAccount: true,
     );
   }
@@ -337,6 +344,7 @@ class AppUiNotifier extends StateNotifier<AppUiState>
     String? subject,
     String? body,
     String? draftId,
+    List<AttachmentModel>? attachments,
   }) {
     state = state.copyWith(
       composeTo: to ?? state.composeTo,
@@ -345,6 +353,7 @@ class AppUiNotifier extends StateNotifier<AppUiState>
       composeSubject: subject ?? state.composeSubject,
       composeBody: body ?? state.composeBody,
       composeDraftId: draftId ?? state.composeDraftId,
+      composeAttachments: attachments ?? state.composeAttachments,
     );
   }
 
@@ -356,6 +365,7 @@ class AppUiNotifier extends StateNotifier<AppUiState>
       composeSubject: '',
       composeBody: '',
       composeDraftId: '',
+      composeAttachments: const [],
     );
   }
 

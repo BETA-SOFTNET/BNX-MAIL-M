@@ -666,7 +666,11 @@ class EmailModel {
       (json['category'] ?? json['mailCategory'] ?? json['categoryName'] ?? '')
           .toString(),
     );
-    final isImportant = folder == 'Important';
+    final isImportant =
+        folder == 'Important' ||
+        json['isImportant'] == true ||
+        json['important'] == true ||
+        labels.any((l) => l.trim().toLowerCase() == 'important');
 
     // ── Snooze ────────────────────────────────────────────────────────────
     DateTime? snoozeUntil;

@@ -523,7 +523,7 @@ class MailRepository {
     };
   }
 
-  static Future<void> sendEmail({
+  static Future<Map<String, dynamic>?> sendEmail({
     required String to,
     String? cc,
     String? bcc,
@@ -593,7 +593,12 @@ class MailRepository {
       if (cc != null && cc.isNotEmpty) sendBody['cc'] = cc;
       if (bcc != null && bcc.isNotEmpty) sendBody['bcc'] = bcc;
 
-      await ApiClient.post('/api/mail/send', body: sendBody);
+      final sendRes = await ApiClient.post('/api/mail/send', body: sendBody);
+      _throwIfSendFailed(sendRes);
+      final data = sendRes['data'];
+      if (data is Map<String, dynamic>) return data;
+      if (data is Map) return Map<String, dynamic>.from(data);
+      return sendRes;
     } else {
       // Direct send
       final body = <String, dynamic>{
@@ -605,8 +610,37 @@ class MailRepository {
         'attachments': attachments.map((a) => a.toJson()).toList(),
       };
 
-      await ApiClient.post('/api/mail/send', body: body);
+      final sendRes = await ApiClient.post('/api/mail/send', body: body);
+      _throwIfSendFailed(sendRes);
+      final data = sendRes['data'];
+      if (data is Map<String, dynamic>) return data;
+      if (data is Map) return Map<String, dynamic>.from(data);
+      return sendRes;
     }
+  }
+
+  static void _throwIfSendFailed(Map<String, dynamic> res) {
+    final status = res['status']?.toString().toUpperCase();
+    final error = res['error']?.toString().trim();
+    if (res['success'] == false ||
+        status == 'FAILED' ||
+        status == 'ERROR' ||
+        (error != null && error.isNotEmpty)) {
+      final message = (error != null && error.isNotEmpty)
+          ? error
+          : (res['message']?.toString().trim().isNotEmpty == true
+                ? res['message'].toString().trim()
+                : 'Failed to send email');
+      throw ApiException(statusCode: 400, message: message);
+    }
+  }
+
+  static Future<Map<String, dynamic>?> undoSend(String sendId) async {
+    final res = await ApiClient.post('/api/mail/undo-send/$sendId');
+    final data = res['data'];
+    if (data is Map<String, dynamic>) return data;
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return null;
   }
 
   // ── Save Draft ────────────────────────────────────────────────────────────
@@ -701,6 +735,17 @@ class MailRepository {
   // ── Star / Unstar ─────────────────────────────────────────────────────────
 
   /// API 3.5: Star / Unstar Email (Toggle endpoint)
+  static ({String primaryFolder, bool isDraftFolder}) _resolveFlagFolder(
+    String folder,
+  ) {
+    final lowerFolder = folder.trim().toLowerCase();
+    final isDraftFolder = lowerFolder == 'draft' || lowerFolder == 'drafts';
+    final primaryFolder = isDraftFolder
+        ? 'Drafts'
+        : (lowerFolder == 'inbox' ? 'INBOX' : folder.trim());
+    return (primaryFolder: primaryFolder, isDraftFolder: isDraftFolder);
+  }
+
   /// Both starring and unstarring call: POST /api/mail/star/{uid}?folder={FOLDER}
   static Future<void> toggleStar(
     String uid,
@@ -708,23 +753,47 @@ class MailRepository {
     bool? isStarred,
   ]) async {
     final cleanId = cleanUid(uid);
-    final lowerFolder = folder.trim().toLowerCase();
-    final isDraftFolder = lowerFolder == 'draft' || lowerFolder == 'drafts';
-    final primaryFolder = isDraftFolder
-        ? 'Drafts'
-        : (lowerFolder == 'inbox' ? 'INBOX' : folder.trim());
+    final resolved = _resolveFlagFolder(folder);
 
     try {
       await ApiClient.post(
         '/api/mail/star/$cleanId',
-        queryParams: {'folder': primaryFolder},
+        queryParams: {'folder': resolved.primaryFolder},
       );
     } catch (_) {
-      if (isDraftFolder) {
+      if (resolved.isDraftFolder) {
         await ApiClient.post(
           '/api/mail/star/$cleanId',
           queryParams: {'folder': 'Draft'},
         );
+      } else {
+        rethrow;
+      }
+    }
+  }
+
+  /// Toggles Important status via `POST /api/mail/important/{uid}?folder={FOLDER}`,
+  /// falling back to system label apply/remove if the endpoint returns 404/405.
+  static Future<void> toggleImportant(
+    String uid,
+    String folder, [
+    bool? isImportant,
+  ]) async {
+    final cleanId = cleanUid(uid);
+    final resolved = _resolveFlagFolder(folder);
+
+    try {
+      await ApiClient.post(
+        '/api/mail/important/$cleanId',
+        queryParams: {'folder': resolved.primaryFolder},
+      );
+    } on ApiException catch (e) {
+      if (e.statusCode == 404 || e.statusCode == 405) {
+        if (isImportant == false) {
+          await removeLabel(cleanId, 'IMPORTANT', resolved.primaryFolder);
+        } else {
+          await applyLabel(cleanId, 'IMPORTANT', resolved.primaryFolder);
+        }
       } else {
         rethrow;
       }

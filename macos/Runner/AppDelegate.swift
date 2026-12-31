@@ -3,7 +3,7 @@ import FlutterMacOS
 import UserNotifications
 
 @main
-class AppDelegate: FlutterAppDelegate {
+class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
   override func applicationDidFinishLaunching(_ notification: Notification) {
     if #available(macOS 10.14, *) {
       UNUserNotificationCenter.current().delegate = self

@@ -83,6 +83,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
   final Map<String, DateTime> _unsnoozeGraceKeys = {};
   final Map<String, ({bool isRead, DateTime expiresAt})> _readGraceKeys = {};
   final Map<String, ({bool isStarred, DateTime expiresAt})> _starGraceKeys = {};
+  final Map<String, ({bool isImportant, DateTime expiresAt})>
+  _importantGraceKeys = {};
   final Set<String> _knownStaleUids = {};
   Future<void>? _inFlightInitialLoad;
   CancelToken? _folderCancelToken;
@@ -120,6 +122,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     _pendingFolderMutation = false;
     _readGraceKeys.clear();
     _starGraceKeys.clear();
+    _importantGraceKeys.clear();
     _knownStaleUids.clear();
     _currentAccountId = 'default';
     state = const EmailState();
@@ -1244,19 +1247,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     );
   }
 
-  void toggleStar(String emailId, String folder) {
-    EmailModel? target;
-    for (final e in state.emails) {
-      if (e.id == emailId) {
-        target = e;
-        break;
-      }
-    }
-    final bool nextStarred = !(target?.isStarred ?? false);
-
-    // Resolve virtual tabs/views (Primary, Unread, Starred, Important, All Mail)
-    // to the email's real IMAP/backend mailbox folder so star/unstar hits the
-    // correct message instead of failing with 400/404.
+  String _resolveActionFolder(EmailModel? target, String folder) {
     const virtualFolders = {
       'primary',
       'unread',
@@ -1268,23 +1259,28 @@ class EmailNotifier extends StateNotifier<EmailState> {
       'bulk mail',
       'labels',
     };
-    String apiFolder = folder;
     if (target != null &&
         virtualFolders.contains(folder.trim().toLowerCase())) {
-      if (target.isSent) {
-        apiFolder = 'Sent';
-      } else if (target.isDraft) {
-        apiFolder = 'Drafts';
-      } else if (target.isArchive) {
-        apiFolder = 'Archive';
-      } else if (target.isTrash) {
-        apiFolder = 'Trash';
-      } else if (target.isSpam) {
-        apiFolder = 'Spam';
-      } else {
-        apiFolder = 'Inbox';
+      if (target.isSent) return 'Sent';
+      if (target.isDraft) return 'Drafts';
+      if (target.isArchive) return 'Archive';
+      if (target.isTrash) return 'Trash';
+      if (target.isSpam) return 'Spam';
+      return 'Inbox';
+    }
+    return folder;
+  }
+
+  void toggleStar(String emailId, String folder) {
+    EmailModel? target;
+    for (final e in state.emails) {
+      if (e.id == emailId) {
+        target = e;
+        break;
       }
     }
+    final bool nextStarred = !(target?.isStarred ?? false);
+    final apiFolder = _resolveActionFolder(target, folder);
 
     final graceExp = DateTime.now().add(const Duration(seconds: 10));
     final graceKey = target?.canonicalKey ?? emailId;
@@ -1324,6 +1320,62 @@ class EmailNotifier extends StateNotifier<EmailState> {
           _starGraceKeys.remove(emailId);
           applyStarState(!nextStarred);
         });
+  }
+
+  Future<void> toggleImportant(String emailId, String folder) async {
+    EmailModel? target;
+    for (final e in state.emails) {
+      if (e.id == emailId) {
+        target = e;
+        break;
+      }
+    }
+    final bool nextImportant = !(target?.isImportant ?? false);
+    final apiFolder = _resolveActionFolder(target, folder);
+
+    final graceExp = DateTime.now().add(const Duration(seconds: 10));
+    final graceKey = target?.canonicalKey ?? emailId;
+    _importantGraceKeys[graceKey] = (
+      isImportant: nextImportant,
+      expiresAt: graceExp,
+    );
+    _importantGraceKeys[emailId] = (
+      isImportant: nextImportant,
+      expiresAt: graceExp,
+    );
+
+    void applyImportantState(bool important) {
+      state = state.copyWith(
+        emails: state.emails.map((e) {
+          final matches =
+              e.id == emailId ||
+              (target != null && e.canonicalKey == target.canonicalKey);
+          if (!matches) return e;
+          final newFolders = Set<String>.from(e.memberOfFolders);
+          if (important) {
+            newFolders.add('Important');
+          } else {
+            newFolders.remove('Important');
+          }
+          return e.copyWith(memberOfFolders: newFolders);
+        }).toList(),
+      );
+    }
+
+    applyImportantState(nextImportant);
+    final callRevision = _accountRevision;
+    try {
+      await MailRepository.toggleImportant(emailId, apiFolder, nextImportant);
+      if (mounted && callRevision == _accountRevision) {
+        unawaited(forceRefreshFolder('Important'));
+      }
+    } catch (_) {
+      if (!mounted || callRevision != _accountRevision) return;
+      _importantGraceKeys.remove(graceKey);
+      _importantGraceKeys.remove(emailId);
+      applyImportantState(!nextImportant);
+      rethrow;
+    }
   }
 
   void toggleRead(String emailId, String folder, {bool? forceValue}) {
@@ -2010,6 +2062,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
       labels: labels,
       attachments: attachments,
       hasAttachment: attachments.isNotEmpty,
+      ownerEmail: userEmail.isNotEmpty ? userEmail : null,
       memberOfFolders: {
         if (!isScheduled) 'Sent',
         if (isScheduled) 'Scheduled',
@@ -2020,6 +2073,8 @@ class EmailNotifier extends StateNotifier<EmailState> {
     state = state.copyWith(emails: [newEmail, ...state.emails]);
 
     // 2. Perform server API send/schedule save. Surface failures so UI can show them.
+    String? pendingSendId;
+    bool isPendingUndo = false;
     try {
       if (isScheduled) {
         final scheduled = await MailRepository.scheduleEmail(
@@ -2053,7 +2108,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
           );
         }
       } else {
-        await MailRepository.sendEmail(
+        final sendRes = await MailRepository.sendEmail(
           to: to,
           subject: subject.isEmpty ? '(No Subject)' : subject,
           content: body,
@@ -2062,6 +2117,11 @@ class EmailNotifier extends StateNotifier<EmailState> {
           bcc: bcc,
           attachments: attachments,
         );
+        pendingSendId = (sendRes?['sendId'] ?? sendRes?['pendingId'])?.toString();
+        isPendingUndo =
+            sendRes?['status']?.toString().toUpperCase() == 'PENDING_UNDO' ||
+            (pendingSendId != null && pendingSendId.isNotEmpty);
+        _lastPendingSendId = pendingSendId;
       }
     } catch (e) {
       if (!_ownsSession) rethrow;
@@ -2076,13 +2136,60 @@ class EmailNotifier extends StateNotifier<EmailState> {
     // 3. Refresh affected folders so local state matches server state.
     if (isScheduled) {
       await forceRefreshFolder('Scheduled');
+    } else if (isPendingUndo) {
+      // Keep optimistic sent email visible for "View message" during the 5s
+      // undo window, then silently reconcile Sent/Inbox/Draft once delivered.
+      final capturedSendId = pendingSendId;
+      Future.delayed(const Duration(seconds: 6), () async {
+        if (!mounted || !_ownsSession) return;
+        if (capturedSendId != null && _cancelledSendIds.contains(capturedSendId)) {
+          return;
+        }
+        try {
+          await forceRefreshFolder('Sent');
+          await forceRefreshFolder('Inbox');
+          await forceRefreshFolder('Draft');
+        } catch (_) {}
+      });
     } else {
       await forceRefreshFolder('Sent');
       await forceRefreshFolder('Inbox');
       await forceRefreshFolder('Draft');
+      final matched = state.emails.where(
+        (e) =>
+            (e.isSent || e.memberOfFolders.contains('Sent')) &&
+            e.subject == newEmail.subject &&
+            e.recipient == newEmail.recipient,
+      );
+      if (matched.isNotEmpty) {
+        return matched.first;
+      }
     }
-    return null;
+    return newEmail;
   });
+
+  String? _lastPendingSendId;
+  final Set<String> _cancelledSendIds = <String>{};
+
+  String? get lastPendingSendId => _lastPendingSendId;
+
+  Future<Map<String, dynamic>?> undoSend(
+    String sendId, {
+    String? optimisticEmailId,
+  }) async {
+    _cancelledSendIds.add(sendId);
+    final data = await MailRepository.undoSend(sendId);
+    if (_lastPendingSendId == sendId) {
+      _lastPendingSendId = null;
+    }
+    if (optimisticEmailId != null && optimisticEmailId.isNotEmpty) {
+      state = state.copyWith(
+        emails: state.emails.where((e) => e.id != optimisticEmailId).toList(),
+      );
+    }
+    _markFolderMutationPending();
+    return data;
+  }
 
   // ── Scheduled Email Actions ───────────────────────────────────────────────
 
