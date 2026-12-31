@@ -464,6 +464,57 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Invite Friends shows Play Store link, auto-resets Copied state after 3s, and renders without overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final originalAdapter = ApiClient.dio.httpClientAdapter;
+      ApiClient.dio.httpClientAdapter = _CapturingAdapter(
+        (_) => _jsonResponse({'success': true, 'data': {}}),
+      );
+      addTearDown(() => ApiClient.dio.httpClientAdapter = originalAdapter);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [activeAccountProvider.overrideWithValue(account)],
+          child: const MaterialApp(home: SettingsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(PopupMenuButton<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Invite Friends').last);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('https://play.google.com/store/apps/details?id=com.bnxmail'),
+        findsOneWidget,
+      );
+      expect(find.text('Copy Link'), findsOneWidget);
+      expect(find.text('Share'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.ensureVisible(find.text('Copy Link'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copy Link'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Copied'), findsOneWidget);
+      expect(find.text('Invitation link copied successfully!'), findsWidgets);
+
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Copy Link'), findsOneWidget);
+      expect(find.text('Copied'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 class _CustomLabelsFixture extends CustomLabelsNotifier {

@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/network/token_service.dart';
 import '../../../core/theme/theme.dart';
 import '../../../core/widgets/compose_dialog.dart';
@@ -160,6 +162,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _showAllActivityLogs = false;
   bool _showAllExtraAccounts = false;
   bool _inviteLinkCopied = false;
+  Timer? _inviteCopiedTimer;
   String _shortcutSearchQuery = '';
   final TextEditingController _shortcutSearchController =
       TextEditingController();
@@ -903,6 +906,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   void dispose() {
+    _inviteCopiedTimer?.cancel();
     _jobTitleController.dispose();
     _locationController.dispose();
     _phoneContactController.dispose();
@@ -5700,22 +5704,66 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildInviteFriendsTab(bool isDark, String userEmail) {
-    final activeAccount = ref.watch(activeAccountProvider);
-    final email = activeAccount.email.isNotEmpty
-        ? activeAccount.email
-        : userEmail;
-    final username = email.contains('@')
-        ? email.split('@').first.trim()
-        : activeAccount.name.trim();
-    final inviteUrl = username.isNotEmpty
-        ? 'https://bnxmail.com/register?ref=$username'
-        : 'https://bnxmail.com/register';
+    const playStoreUrl =
+        'https://play.google.com/store/apps/details?id=com.bnxmail';
+    const playStoreMarketUrl = 'market://details?id=com.bnxmail';
 
     Future<void> copyInviteLink() async {
-      await Clipboard.setData(ClipboardData(text: inviteUrl));
+      _inviteCopiedTimer?.cancel();
+      if (mounted) {
+        setState(() => _inviteLinkCopied = true);
+      }
+      _inviteCopiedTimer = Timer(const Duration(seconds: 3), () {
+        if (mounted) {
+          setState(() => _inviteLinkCopied = false);
+        }
+      });
+      await Clipboard.setData(const ClipboardData(text: playStoreUrl));
       if (!mounted) return;
-      setState(() => _inviteLinkCopied = true);
       _showSnackBar('Invitation link copied successfully!');
+    }
+
+    Future<void> openPlayStore() async {
+      final marketUri = Uri.parse(playStoreMarketUrl);
+      final webUri = Uri.parse(playStoreUrl);
+      try {
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+          final launchedMarket = await launchUrl(
+            marketUri,
+            mode: LaunchMode.externalApplication,
+          );
+          if (launchedMarket) return;
+        }
+        final launchedWeb = await launchUrl(
+          webUri,
+          mode: LaunchMode.externalApplication,
+        );
+        if (!launchedWeb && mounted) {
+          _showSnackBar('Could not open Play Store.', isError: true);
+        }
+      } catch (_) {
+        try {
+          await launchUrl(webUri, mode: LaunchMode.externalApplication);
+        } catch (_) {
+          if (mounted) {
+            _showSnackBar('Could not open Play Store.', isError: true);
+          }
+        }
+      }
+    }
+
+    Future<void> shareInviteLink() async {
+      try {
+        await SharePlus.instance.share(
+          ShareParams(
+            text:
+                'Join me on BNXmail! Download the app on Google Play: $playStoreUrl',
+            subject: 'Join BNXmail',
+          ),
+        );
+      } catch (_) {
+        await copyInviteLink();
+      }
     }
 
     return Column(
@@ -5927,15 +5975,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            inviteUrl,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF1E293B),
+                          child: InkWell(
+                            onTap: openPlayStore,
+                            borderRadius: BorderRadius.circular(8),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: Text(
+                                playStoreUrl,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: _activeAccentColor,
+                                  decoration: TextDecoration.underline,
+                                  decorationColor: _activeAccentColor,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -5943,12 +5998,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         InkWell(
                           onTap: copyInviteLink,
                           borderRadius: BorderRadius.circular(6),
-                          child: Icon(
-                            Icons.copy_rounded,
-                            size: 17,
-                            color: isDark
-                                ? Colors.white54
-                                : const Color(0xFF64748B),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(
+                              _inviteLinkCopied
+                                  ? Icons.check_rounded
+                                  : Icons.copy_rounded,
+                              size: 17,
+                              color: _inviteLinkCopied
+                                  ? const Color(0xFF15803D)
+                                  : (isDark
+                                        ? Colors.white54
+                                        : const Color(0xFF64748B)),
+                            ),
                           ),
                         ),
                       ],
@@ -5957,22 +6019,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
                   final copyBtn = ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: _activeAccentColor,
+                      backgroundColor: _inviteLinkCopied
+                          ? const Color(0xFF15803D)
+                          : _activeAccentColor,
                       foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
+                        horizontal: 14,
                         vertical: 13,
                       ),
                     ),
                     onPressed: copyInviteLink,
-                    icon: const Icon(Icons.copy_rounded, size: 16),
-                    label: const Text(
-                      'Copy Link',
-                      style: TextStyle(
+                    icon: Icon(
+                      _inviteLinkCopied
+                          ? Icons.check_rounded
+                          : Icons.copy_rounded,
+                      size: 16,
+                    ),
+                    label: Text(
+                      _inviteLinkCopied ? 'Copied' : 'Copy Link',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
@@ -5988,16 +6059,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
+                        horizontal: 14,
                         vertical: 13,
                       ),
                     ),
-                    onPressed: () async {
-                      await copyInviteLink();
-                    },
+                    onPressed: shareInviteLink,
                     icon: const Icon(Icons.share_outlined, size: 16),
                     label: const Text(
                       'Share',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -6069,7 +6140,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                       ),
                       InkWell(
-                        onTap: () => setState(() => _inviteLinkCopied = false),
+                        onTap: () {
+                          _inviteCopiedTimer?.cancel();
+                          setState(() => _inviteLinkCopied = false);
+                        },
                         child: const Icon(
                           Icons.close_rounded,
                           size: 17,
