@@ -511,12 +511,15 @@ void main() {
           expect(find.text('Sent'), findsAtLeastNWidgets(1));
           expect(errors, isEmpty);
 
-          await tester.tap(find.byType(Checkbox).first);
+          expect(find.byType(Checkbox), findsNothing);
+          await tester.longPress(find.text('Received').first);
           await tester.pump();
           expect(find.text('1 selected'), findsOneWidget);
+          expect(find.byType(Checkbox), findsAtLeastNWidgets(1));
           await tester.tap(find.byIcon(Icons.close_rounded));
           await tester.pump();
           expect(find.text('1 selected'), findsNothing);
+          expect(find.byType(Checkbox), findsNothing);
 
           await tester.tap(find.text('Combine'));
           await tester.pump();
