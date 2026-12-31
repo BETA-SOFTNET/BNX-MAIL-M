@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'account_vault.dart';
 import 'api_exception.dart';
 import 'connectivity_service.dart';
 import 'dio_client.dart';
@@ -102,6 +103,7 @@ class ApiClient {
   }) => _normalizeAsync(data, statusCode: statusCode);
 
   static ApiException _fromDioException(DioException e) {
+    if (e.error case final ApiException failure) return failure;
     final bool isStale = e.requestOptions.extra['_staleEpochError'] == true;
     final bool suppressToast =
         isStale || e.requestOptions.extra['_suppressErrorToast'] == true;
@@ -136,21 +138,13 @@ class ApiClient {
     final r = e.response;
     if (r != null) {
       final status = r.statusCode ?? 500;
-      if (status == 401) {
-        return ApiException(
-          statusCode: 401,
-          message: isStale
-              ? 'Superseded session request'
-              : 'Session expired. Please log in again.',
-          isStale: isStale,
-          suppressToast: suppressToast,
-        );
-      }
       final body = _normalizeSync(r.data, statusCode: status);
       final msg =
           body['message']?.toString() ??
           body['error']?.toString() ??
-          'Request failed ($status)';
+          (status == 401
+              ? 'Authentication rejected'
+              : 'Request failed ($status)');
       return ApiException(
         statusCode: status,
         message: msg,
@@ -187,8 +181,90 @@ class ApiClient {
     queryParams,
   ]);
 
-  static bool refreshWasRejected(AccountSession session) =>
-      _rejectedRefreshVersions[session.email] == session.credentialVersion;
+  @visibleForTesting
+  static DateTime Function() authClock = DateTime.now;
+
+  static DateTime authNow() => authClock();
+
+  static const _refreshWindow = Duration(seconds: 60);
+  static const _reauthenticationRequired = ApiException(
+    statusCode: 401,
+    message: 'Session expired. Please log in again.',
+  );
+  static const _renewalUnavailable = ApiException(
+    statusCode: 503,
+    message: 'Could not renew your session. Please try again.',
+  );
+
+  static String? authenticationErrorCode(dynamic body) =>
+      _normalizeSync(body)['errorCode']?.toString();
+
+  static void authLog(String event, String email, [String details = '']) {
+    if (kDebugMode) {
+      debugPrint(
+        '[$event] account=${email.hashCode.toRadixString(16)} $details',
+      );
+    }
+  }
+
+  /// Resolves credentials for this exact session. A refresh can update its
+  /// vault record without changing the session epoch or remounting providers.
+  static Future<String> accessTokenForRequest(
+    AccountSession session, {
+    String? rejectedAccessToken,
+    bool checkExpiry = true,
+  }) async {
+    try {
+      _verify(session);
+      final record = await TokenService.vault.getAccount(session.email);
+      _verify(session);
+      if (record == null ||
+          _rejectedRefreshVersions[session.email] ==
+              session.credentialVersion) {
+        throw _reauthenticationRequired;
+      }
+      final expiry = record.accessTokenExpiry;
+      final needsRefresh =
+          checkExpiry &&
+          expiry != null &&
+          !expiry.isAfter(authClock().add(_refreshWindow));
+      final pending = _refreshes.pending(
+        _refreshKey(session.email, session.credentialVersion),
+      );
+      if (pending != null || needsRefresh || rejectedAccessToken != null) {
+        if (pending != null) {
+          authLog('TOKEN_REFRESH_COALESCED', session.email);
+        } else {
+          authLog(
+            'AUTH_TOKEN_CHECK',
+            session.email,
+            'epoch=${session.epoch} reason=${rejectedAccessToken == null ? 'near_expiry' : 'rejected'}',
+          );
+        }
+        final renewed =
+            await (pending ??
+                _refresh(
+                  session.email,
+                  session.credentialVersion,
+                  rejectedAccessToken ?? record.accessToken,
+                ));
+        _verify(session);
+        if (!renewed) throw _cancelled;
+        final current = await TokenService.vault.getAccount(session.email);
+        _verify(session);
+        if (current == null) throw _reauthenticationRequired;
+        return current.accessToken;
+      }
+      return record.accessToken;
+    } on ApiException catch (failure) {
+      _verify(session);
+      if (identical(failure, _reauthenticationRequired)) {
+        authLog('REAUTHENTICATION_REQUIRED', session.email);
+        await AccountSessionManager.instance.expireSession(session);
+      }
+      rethrow;
+    }
+  }
 
   static Future<bool> refreshSessionSilently({
     String? targetEmail,
@@ -198,50 +274,111 @@ class ApiClient {
       targetEmail ?? AccountSessionManager.instance.requestSession?.email ?? '',
     );
     if (email.isEmpty) return false;
-    final version = TokenService.vault.credentialVersion(email);
-    final key = RequestCoordinator.canonicalJson([email, version]);
+    try {
+      return await _refresh(
+        email,
+        TokenService.vault.credentialVersion(email),
+        rejectedAccessToken,
+      );
+    } on ApiException {
+      return false;
+    }
+  }
+
+  static String _refreshKey(String email, int version) =>
+      RequestCoordinator.canonicalJson([email, version]);
+
+  static Future<bool> _refresh(
+    String email,
+    int version,
+    String? rejectedToken,
+  ) {
+    final vault = TokenService.vault;
+    final key = _refreshKey(email, version);
     return _refreshes.run(key, () async {
       try {
-        final record = await TokenService.vault.getAccount(email);
-        if (record == null ||
-            record.refreshToken.isEmpty ||
-            TokenService.vault.credentialVersion(email) != version) {
+        final record = await vault.getAccount(email);
+        if (record == null || vault.credentialVersion(email) != version) {
           return false;
         }
-        if (rejectedAccessToken != null &&
-            record.accessToken != rejectedAccessToken) {
+        if (_rejectedRefreshVersions[email] == version ||
+            record.refreshToken.isEmpty) {
+          throw _reauthenticationRequired;
+        }
+        if (rejectedToken != null && record.accessToken != rejectedToken) {
           return true;
         }
-        if (_rejectedRefreshVersions[email] == version) return false;
+        authLog('TOKEN_REFRESH_START', email);
+        final started = authClock();
         final response = await DioClient.refreshClient.post<dynamic>(
           '$_base/api/auth/refresh',
           data: {'refreshToken': record.refreshToken},
           options: Options(
+            contentType: Headers.jsonContentType,
             validateStatus: (code) => code != null && code < 500,
           ),
         );
-        if (response.statusCode == 401 || response.statusCode == 403) {
-          if (TokenService.vault.credentialVersion(email) == version) {
-            _rejectedRefreshVersions[email] = version;
-          }
-          return false;
-        }
-        if (response.statusCode != 200) return false;
+        if (vault.credentialVersion(email) != version) return false;
         final body = _normalizeSync(response.data);
-        final data = body['data'] as Map<String, dynamic>? ?? body;
+        final code = authenticationErrorCode(body);
+        if ((response.statusCode == 401 && code == 'REFRESH_TOKEN_INVALID') ||
+            (response.statusCode == 403 &&
+                code == 'ACCOUNT_SUSPENDED_OR_MISMATCH')) {
+          _rejectedRefreshVersions[email] = version;
+          throw _reauthenticationRequired;
+        }
+        if (response.statusCode != 200 || body['success'] == false) {
+          throw _renewalUnavailable;
+        }
+        final data = body['data'] is Map<String, dynamic>
+            ? body['data'] as Map<String, dynamic>
+            : body;
         final accessToken = data['accessToken']?.toString() ?? '';
-        if (accessToken.isEmpty) return false;
-        return await TokenService.vault.updateAccountTokens(
+        if (accessToken.trim().isEmpty) throw _renewalUnavailable;
+        final replacement = data['refreshToken']?.toString() ?? '';
+        if (replacement.trim().isEmpty) throw _renewalUnavailable;
+        final saved = await vault.updateAccountTokens(
           email: email,
           expectedVersion: version,
           expectedRefreshToken: record.refreshToken,
           accessToken: accessToken,
-          refreshToken: data['refreshToken']?.toString() ?? record.refreshToken,
+          refreshToken: replacement,
+          accessTokenExpiresAt: AccountRecord.accessTokenExpiresAt(
+            data,
+            started,
+          ),
         );
+        if (saved) {
+          authLog(
+            'TOKEN_REFRESH_SUCCESS',
+            email,
+            'persisted=true rotated=${replacement.isNotEmpty && replacement != record.refreshToken}',
+          );
+        }
+        return saved;
+      } on ApiException catch (failure) {
+        if (identical(failure, _renewalUnavailable)) {
+          authLog('TOKEN_REFRESH_TEMPORARY_FAILURE', email);
+        }
+        rethrow;
+      } on DioException catch (failure) {
+        authLog(
+          'TOKEN_REFRESH_TEMPORARY_FAILURE',
+          email,
+          'type=${failure.type.name}',
+        );
+        throw failure.response == null
+            ? _fromDioException(failure)
+            : _renewalUnavailable;
       } catch (_) {
-        return false;
+        authLog(
+          'TOKEN_REFRESH_TEMPORARY_FAILURE',
+          email,
+          'reason=credential_storage',
+        );
+        throw _renewalUnavailable;
       }
-    });
+    }, onJoin: () => authLog('TOKEN_REFRESH_COALESCED', email));
   }
 
   static const _cancelled = ApiException(
@@ -288,6 +425,7 @@ class ApiClient {
     CancelToken? cancelToken,
   }) async {
     final session = _binding();
+    if (cancelToken != null) session?.track(cancelToken);
     try {
       final response = await dio.get<List<int>>(
         path,
@@ -302,7 +440,10 @@ class ApiClient {
       _verify(session);
       return Uint8List.fromList(response.data ?? const <int>[]);
     } on DioException catch (e) {
+      _verify(session);
       throw _fromDioException(e);
+    } finally {
+      if (cancelToken != null) session?.untrack(cancelToken);
     }
   }
 
@@ -315,6 +456,7 @@ class ApiClient {
     final session = _binding();
     final form = await formDataBuilder();
     _verify(session);
+    if (cancelToken != null) session?.track(cancelToken);
     try {
       final response = await dio.post<dynamic>(
         path,
@@ -333,7 +475,10 @@ class ApiClient {
       _verify(session);
       return result;
     } on DioException catch (e) {
+      _verify(session);
       throw _fromDioException(e);
+    } finally {
+      if (cancelToken != null) session?.untrack(cancelToken);
     }
   }
 

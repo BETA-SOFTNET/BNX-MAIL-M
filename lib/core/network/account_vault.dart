@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'api_exception.dart';
 
 class AccountRecord {
   AccountRecord(Map<String, dynamic> values)
@@ -17,6 +18,36 @@ class AccountRecord {
   String? get role => fields['role']?.toString();
   bool get isPrimary => fields['isPrimary'] == true;
   String get accessToken => fields['accessToken']?.toString() ?? '';
+  DateTime? get accessTokenExpiry {
+    final parts = accessToken.split('.');
+    if (parts.length == 3) {
+      try {
+        final claims = jsonDecode(
+          utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+        );
+        final exp = claims is Map ? claims['exp'] : null;
+        // JWT NumericDate is in seconds. This is a renewal hint only.
+        if (exp is num && exp.isFinite && exp.abs() <= 8640000000000) {
+          return DateTime.fromMillisecondsSinceEpoch((exp * 1000).round());
+        }
+      } on FormatException {
+        // Opaque or malformed token. Fall back to persisted metadata.
+      } on ArgumentError {
+        // Out-of-range expiration.
+      }
+    }
+    final millis = fields['accessTokenExpiresAt'];
+    return millis is int ? DateTime.fromMillisecondsSinceEpoch(millis) : null;
+  }
+
+  // The BNX LoginResponseData contract defines this duration in milliseconds.
+  static int? accessTokenExpiresAt(Map<String, dynamic> data, DateTime now) {
+    final millis = data['accessTokenExpiresIn'];
+    return millis is int && millis > 0
+        ? now.millisecondsSinceEpoch + millis
+        : null;
+  }
+
   String get refreshToken => fields['refreshToken']?.toString() ?? '';
 }
 
@@ -151,7 +182,23 @@ class AccountVault {
   Future<bool> containsAccount(String email) async =>
       await getAccount(email) != null;
 
-  Future<AccountRecord> saveAccount(AccountRecord account) => _run(() async {
+  bool Function(String) credentialWriteGuard() {
+    final versions = Map.of(_credentialVersions);
+    return (email) => credentialVersion(email) == (versions[email] ?? 0);
+  }
+
+  Future<AccountRecord> saveAccount(
+    AccountRecord account, {
+    bool Function(String)? isCurrent,
+  }) => _run(() async {
+    if (isCurrent?.call(account.email) == false) {
+      throw const ApiException(
+        statusCode: 499,
+        message: 'Sign-in superseded',
+        isStale: true,
+        suppressToast: true,
+      );
+    }
     if (account.email.isEmpty || account.accessToken.isEmpty) {
       throw ArgumentError('An account requires an email and access token');
     }
@@ -183,6 +230,7 @@ class AccountVault {
     required String expectedRefreshToken,
     required String accessToken,
     required String refreshToken,
+    int? accessTokenExpiresAt,
   }) => _run(() async {
     final key = AccountRecord.normalize(email);
     final current = _accounts![key];
@@ -196,6 +244,7 @@ class AccountVault {
       key: AccountRecord({
         ...current.fields,
         'accessToken': accessToken,
+        'accessTokenExpiresAt': accessTokenExpiresAt,
         'refreshToken': refreshToken,
       }),
     }, _lastActive);

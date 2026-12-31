@@ -13,6 +13,7 @@ import 'core/network/session_coordinator.dart';
 import 'core/network/token_refresh_service.dart';
 import 'data/app_state_provider.dart';
 import 'data/account_provider.dart';
+import 'data/email_provider.dart';
 import 'features/auth/presentation/notifiers/auth_notifier.dart';
 import 'data/settings_provider.dart';
 import 'models/account_model.dart';
@@ -78,7 +79,12 @@ class _MainAppState extends ConsumerState<MainApp> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(dotenv.load(fileName: '.env').catchError((_) {}));
       ConnectivityService.instance.start();
-      TokenRefreshService.instance.start();
+      TokenRefreshService.instance.start((session) async {
+        if (!mounted || !identical(ref.read(accountSessionProvider), session)) {
+          return;
+        }
+        await ref.read(emailProvider.notifier).resumeInboxSync();
+      });
       _syncBitToolAccount(ref.read(activeAccountProvider));
       if (mounted) unawaited(NotificationService.instance.initialize(ref));
     });

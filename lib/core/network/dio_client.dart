@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api_client.dart';
 import 'connectivity_service.dart';
 import 'session_coordinator.dart';
-import 'token_service.dart';
 
 final dioProvider = Provider<Dio>((ref) => DioClient.instance);
 
@@ -76,9 +75,11 @@ class DioClient {
                 options.uri.hasAuthority &&
                 base.hasAuthority &&
                 options.uri.origin == base.origin;
-            options.headers.removeWhere(
-              (key, _) => key.toLowerCase() == 'authorization',
-            );
+            final headers = <String, dynamic>{
+              for (final entry in options.headers.entries)
+                if (entry.key.toLowerCase() != 'authorization')
+                  entry.key: entry.value,
+            };
             if (auth && trusted) {
               options.followRedirects = false;
               options.cancelToken ??= session?.cancelToken;
@@ -86,14 +87,19 @@ class DioClient {
                   suppliedToken ??
                   (session == null
                       ? null
-                      : await TokenService.getAccessTokenForAccount(
-                          session.email,
+                      : await ApiClient.accessTokenForRequest(
+                          session,
+                          checkExpiry: options.extra['_retried'] != true,
                         ));
               if (!owns(options)) return handler.reject(_stale(options));
+              if (options.cancelToken?.cancelError case final cancellation?) {
+                return handler.reject(cancellation);
+              }
               if (token != null && token.isNotEmpty) {
-                options.headers['Authorization'] = 'Bearer $token';
+                headers['Authorization'] = 'Bearer $token';
               }
             }
+            options.headers = headers;
             if (kDebugMode) {
               debugPrint(
                 '[API_REQUEST] epoch=${session?.epoch} '
@@ -102,6 +108,7 @@ class DioClient {
             }
             handler.next(options);
           } catch (error, stack) {
+            if (!owns(options)) return handler.reject(_stale(options));
             handler.reject(
               DioException(
                 requestOptions: options,
@@ -114,6 +121,14 @@ class DioClient {
         onResponse: (response, handler) {
           final req = response.requestOptions;
           if (!owns(req)) return handler.reject(_stale(req));
+          final session = req.extra['_session'] as AccountSession?;
+          if (req.extra['_retried'] == true && session != null) {
+            ApiClient.authLog(
+              'AUTH_REQUEST_SUCCESS',
+              session.email,
+              'epoch=${session.epoch} requestId=${req.extra['_requestId']} status=${response.statusCode}',
+            );
+          }
           ConnectivityService.instance.markOnline();
           if (kDebugMode) {
             debugPrint(
@@ -137,27 +152,54 @@ class DioClient {
               req.headers['Authorization'] == null) {
             return handler.next(error);
           }
+          final code = ApiClient.authenticationErrorCode(error.response?.data);
+          final rejectedBeforeProcessing = code == 'TOKEN_EXPIRED';
+          final safeRead = req.method == 'GET' || req.method == 'HEAD';
+          final recoverable =
+              rejectedBeforeProcessing ||
+              code == 'TOKEN_INVALID' ||
+              code == 'SESSION_REVOKED' ||
+              code == 'SESSION_INVALIDATED';
+          if (!recoverable) return handler.next(error);
           try {
-            final refreshed = await ApiClient.refreshSessionSilently(
-              targetEmail: session.email,
+            await ApiClient.accessTokenForRequest(
+              session,
               rejectedAccessToken: (req.headers['Authorization'] as String)
                   .substring(7),
             );
             if (!owns(req)) return handler.next(_stale(req));
-            if (!refreshed &&
-                !session.detached &&
-                ApiClient.refreshWasRejected(session)) {
-              await manager.expireSession(session);
-              return handler.next(_stale(req));
+            if (req.cancelToken?.cancelError case final cancellation?) {
+              return handler.next(cancellation);
             }
-            if (refreshed && (req.method == 'GET' || req.method == 'HEAD')) {
-              req.extra['_retried'] = true;
-              return handler.resolve(await dio.fetch<dynamic>(req));
+            // Only the documented JWT-filter expiry rejection proves that a
+            // write did not reach its controller. Never replay a raw stream.
+            if ((safeRead || rejectedBeforeProcessing) && req.data is! Stream) {
+              final retry = req.copyWith(
+                data: req.data is FormData
+                    ? (req.data as FormData).clone()
+                    : req.data,
+                extra: {...req.extra, '_retried': true},
+              );
+              ApiClient.authLog(
+                'AUTH_REQUEST_RETRY',
+                session.email,
+                'epoch=${session.epoch} requestId=${req.extra['_requestId']} attempt=1',
+              );
+              final response = await dio.fetch<dynamic>(retry);
+              if (!owns(req)) return handler.next(_stale(req));
+              return handler.resolve(response);
             }
           } on DioException catch (retryError) {
             return handler.next(retryError);
-          } catch (_) {
-            // The originating API error remains actionable if refresh storage fails.
+          } catch (failure, stack) {
+            if (!owns(req)) return handler.next(_stale(req));
+            return handler.next(
+              DioException(
+                requestOptions: req,
+                error: failure,
+                stackTrace: stack,
+              ),
+            );
           }
           handler.next(error);
         },

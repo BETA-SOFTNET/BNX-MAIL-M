@@ -424,9 +424,29 @@ class EmailNotifier extends StateNotifier<EmailState> {
     });
   }
 
+  Future<void> resumeInboxSync() async {
+    if (!_ownsSession ||
+        _isSyncing ||
+        _inFlightInitialLoad != null ||
+        state.isLoading) {
+      return;
+    }
+    if (state.loadedFolders.contains('Inbox')) {
+      await syncInbox();
+    } else {
+      await loadFolder('Inbox');
+      if (_ownsSession &&
+          state.loadedFolders.contains('Inbox') &&
+          _pollingTimer == null) {
+        _startPolling();
+      }
+    }
+  }
+
   /// Automatic background Inbox synchronization.
   /// Runs without modifying UI loading state or interrupting user interaction.
-  Future<void> syncInbox() async {
+  Future<void> syncInbox() => _runForOwner(() async {
+    if (!_ownsSession) return;
     if (_isSyncing) {
       print(
         '[AUTO-SYNC] Previous sync cycle still running. Skipping to prevent race conditions.',
@@ -443,7 +463,9 @@ class EmailNotifier extends StateNotifier<EmailState> {
         expandPagination: false,
       );
       if (!_ownsSession || revision != _accountRevision) return;
+      if (_pollingTimer == null) _startPolling();
       if (fetched.isEmpty) {
+        if (state.error != null) state = state.copyWith();
         return;
       }
 
@@ -579,6 +601,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
           '[AUTO-SYNC] State updated smoothly with new/updated emails. Total count: ${sortedList.length}',
         );
       } else {
+        if (state.error != null) state = state.copyWith();
         print(
           '[AUTO-SYNC] No new emails or field changes detected. Skipping state rebuild.',
         );
@@ -588,7 +611,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     } finally {
       _isSyncing = false;
     }
-  }
+  });
 
   // ── Load a specific folder (lazy) ───────────────────────────────────────
 
@@ -2389,7 +2412,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     if (msg.contains('timed out')) {
       return 'Connection timed out. Pull to refresh.';
     }
-    if (msg.contains('401')) return 'Session expired. Please log in again.';
+    if (e is ApiException && e.isAuthError) return e.message;
     return 'Something went wrong. Pull to refresh.';
   }
 

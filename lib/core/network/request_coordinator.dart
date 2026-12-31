@@ -3,15 +3,24 @@ import 'dart:convert';
 class RequestCoordinator<T> {
   final Map<String, Future<T>> _pending = {};
 
-  Future<T> run(String key, Future<T> Function() request) {
+  Future<T> run(
+    String key,
+    Future<T> Function() request, {
+    void Function()? onJoin,
+  }) {
     final current = _pending[key];
-    if (current != null) return current;
+    if (current != null) {
+      onJoin?.call();
+      return current;
+    }
     final pending = request();
     _pending[key] = pending;
     return pending.whenComplete(() {
       if (identical(_pending[key], pending)) _pending.remove(key);
     });
   }
+
+  Future<T>? pending(String key) => _pending[key];
 
   void clear() => _pending.clear();
 

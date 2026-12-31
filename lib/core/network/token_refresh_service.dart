@@ -4,71 +4,66 @@ import 'api_client.dart';
 import 'connectivity_service.dart';
 import 'session_coordinator.dart';
 
-/// Periodically refreshes the active session token in the background every 10 seconds
-/// while the app is in the foreground and a refresh token is present.
+/// Resumes authenticated Inbox work through its normal request path. Dio
+/// checks credentials before dispatch, including when mobile timers were paused.
 class TokenRefreshService with WidgetsBindingObserver {
   TokenRefreshService._();
   static final TokenRefreshService instance = TokenRefreshService._();
 
-  static const Duration refreshInterval = Duration(seconds: 10);
+  Future<void> Function(AccountSession)? _syncInbox;
+  bool _foreground = true;
+  final Set<AccountSession> _syncing = {};
 
-  Timer? _timer;
-  bool _started = false;
-  bool _isForeground = true;
-  bool _isTickRunning = false;
-
-  void start() {
-    if (_started) return;
-    _started = true;
-    WidgetsBinding.instance.addObserver(this);
-    _startTimer();
+  void start(Future<void> Function(AccountSession) syncInbox) {
+    if (_syncInbox == null) {
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+      WidgetsBinding.instance.addObserver(this);
+      ConnectivityService.instance.isOffline.addListener(_onConnectivityChange);
+    }
+    _syncInbox = syncInbox;
   }
 
   void stop() {
-    if (!_started) return;
-    _started = false;
+    if (_syncInbox == null) return;
+    _syncInbox = null;
     WidgetsBinding.instance.removeObserver(this);
-    _stopTimer();
-  }
-
-  void _startTimer() {
-    _stopTimer();
-    if (!_started || !_isForeground) return;
-    _timer = Timer.periodic(refreshInterval, (_) => _tick());
-  }
-
-  void _stopTimer() {
-    _timer?.cancel();
-    _timer = null;
-  }
-
-  Future<void> _tick() async {
-    if (!_started || !_isForeground || _isTickRunning) return;
-    _isTickRunning = true;
-    try {
-      if (ConnectivityService.instance.isOffline.value) return;
-      final email = AccountSessionManager.instance.activeSession?.email;
-      if (email != null) {
-        await ApiClient.refreshSessionSilently(targetEmail: email);
-      }
-    } catch (_) {
-      // Silent background refresh must never disrupt UI
-    } finally {
-      _isTickRunning = false;
-    }
+    ConnectivityService.instance.isOffline.removeListener(
+      _onConnectivityChange,
+    );
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _isForeground = true;
-      _startTimer();
-      unawaited(_tick());
-    } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached ||
-        state == AppLifecycleState.hidden) {
-      _isForeground = false;
-      _stopTimer();
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground) _resumeInbox('APP_RESUME_AUTH_CHECK');
+  }
+
+  void _onConnectivityChange() {
+    if (_foreground && !ConnectivityService.instance.isOffline.value) {
+      _resumeInbox('AUTH_CONNECTIVITY_RECOVERED');
     }
+  }
+
+  void _resumeInbox(String event) {
+    final syncInbox = _syncInbox;
+    final manager = AccountSessionManager.instance;
+    final session = manager.activeSession;
+    if (syncInbox == null ||
+        session == null ||
+        !manager.owns(session) ||
+        !_syncing.add(session)) {
+      return;
+    }
+    ApiClient.authLog(event, session.email, 'epoch=${session.epoch}');
+    unawaited(
+      manager.runBound(session, () async {
+        try {
+          await syncInbox(session);
+        } finally {
+          _syncing.remove(session);
+        }
+      }),
+    );
   }
 }

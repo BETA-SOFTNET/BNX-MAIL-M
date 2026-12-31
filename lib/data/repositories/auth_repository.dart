@@ -15,6 +15,8 @@ class AuthRepository {
   /// Returns the [UserModel] on success.
   /// Throws [ApiException] on failure.
   static Future<UserModel> login(String email, String password) async {
+    final isCurrent = TokenService.vault.credentialWriteGuard();
+    final started = ApiClient.authNow();
     final res = await ApiClient.post(
       '/api/auth/login',
       body: {'email': email, 'password': password},
@@ -28,7 +30,7 @@ class AuthRepository {
     }
 
     final userJson = data['user'] as Map<String, dynamic>? ?? {};
-    final user = await _saveAccount(data, email);
+    final user = await _saveAccount(data, email, isCurrent, started);
     if (userJson.isNotEmpty) {
       final existingSettings = await TokenService.getUserSettings(user.email) ?? {};
       await TokenService.saveUserSettings(user.email, {...existingSettings, ...userJson});
@@ -51,6 +53,8 @@ class AuthRepository {
   static Future<UserModel> _saveAccount(
     Map<String, dynamic> data,
     String fallbackEmail,
+    bool Function(String) isCurrent,
+    DateTime started,
   ) async {
     final json = data['user'] as Map<String, dynamic>? ?? {};
     final parsed = UserModel.fromJson(json);
@@ -67,8 +71,13 @@ class AuthRepository {
         'userId': json['id'] ?? json['userId'] ?? user.username ?? email,
         if (json.containsKey('isPrimary')) 'isPrimary': json['isPrimary'],
         'accessToken': data['accessToken']?.toString() ?? '',
+        'accessTokenExpiresAt': AccountRecord.accessTokenExpiresAt(
+          data,
+          started,
+        ),
         'refreshToken': data['refreshToken']?.toString() ?? '',
       }),
+      isCurrent: isCurrent,
     );
     return user;
   }
@@ -207,6 +216,8 @@ class AuthRepository {
     required String password,
     bool isPrimary = true,
   }) async {
+    final isCurrent = TokenService.vault.credentialWriteGuard();
+    final started = ApiClient.authNow();
     final res = await ApiClient.post(
       '/api/emails/create',
       body: {
@@ -221,7 +232,7 @@ class AuthRepository {
     // If the API returns tokens directly after creation, save them
     final accessToken = data['accessToken']?.toString() ?? '';
     if (accessToken.isNotEmpty) {
-      return _saveAccount(data, '$emailName@bnxmail.com');
+      return _saveAccount(data, '$emailName@bnxmail.com', isCurrent, started);
     }
 
     // Otherwise build a placeholder — caller will login separately
