@@ -13,9 +13,11 @@ import '../../../core/widgets/create_label_dialog.dart';
 import '../../../core/widgets/wallpaper_image.dart';
 import '../../../data/app_state_provider.dart';
 import '../../../data/account_provider.dart';
+import '../../../data/repositories/label_repository.dart';
 import '../../../data/repositories/user_repository.dart';
 import '../../../data/settings_provider.dart';
 import '../../../data/storage_provider.dart';
+import '../../../models/label_model.dart';
 import '../../../models/two_factor_model.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -81,26 +83,65 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   static const List<String> _standardSystemFolders = [
     'Inbox',
     'Starred',
-    'Snoozed',
     'Sent',
     'Draft',
     'Trash',
-    'Bulk Mail',
-    'Notifications',
+    'Snoozed',
+    'All Inbox',
+    'Scheduled',
+    'Important',
+    'Spam',
+    'All Mail',
     'Archive',
+    'Unread',
+    'Templates',
+    'Subscriptions',
+    'Manage Labels',
+    'Analytics',
+    'Mail Backup',
   ];
 
   final Map<String, bool> _sidebarLabels = {
     'Inbox': true,
     'Starred': true,
-    'Snoozed': true,
     'Sent': true,
     'Draft': true,
     'Trash': true,
-    'Bulk Mail': true,
-    'Notifications': true,
+    'Snoozed': true,
+    'All Inboxes': true,
+    'Scheduled': true,
+    'Important': true,
+    'Spam': true,
+    'All Mail': true,
     'Archive': true,
+    'Unread': true,
+    'Templates': true,
+    'Subscriptions': true,
+    'Manage Labels': true,
+    'Analytics': true,
+    'Mail Backup': true,
   };
+
+  final Map<String, bool> _categoriesListVis = {
+    'Purchases': true,
+    'Social': true,
+    'Updates': true,
+    'Promotions': true,
+    'Job': true,
+    'Important': true,
+  };
+
+  final Map<String, bool> _categoriesMessageVis = {
+    'Purchases': true,
+    'Social': true,
+    'Updates': true,
+    'Promotions': true,
+    'Job': true,
+    'Important': true,
+  };
+
+  final Map<String, bool> _customLabelsMessageVis = {};
+  bool _isSavingLabels = false;
 
   // ── Appearance & Layout State ─────────────────────────────────────────────
   String _density = 'Default';
@@ -117,7 +158,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   // ── Show More Toggles for Subsections (Default initial view: 4 items) ─────
   bool _showAllSessions = false;
   bool _showAllActivityLogs = false;
-  bool _showAllCustomLabels = false;
   bool _showAllExtraAccounts = false;
   bool _inviteLinkCopied = false;
   String _shortcutSearchQuery = '';
@@ -669,13 +709,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _sidebarLabels.addAll({
         'Inbox': true,
         'Starred': true,
-        'Snoozed': true,
         'Sent': true,
         'Draft': true,
         'Trash': true,
-        'Bulk Mail': true,
-        'Notifications': true,
+        'Snoozed': true,
+        'All Inboxes': true,
+        'Scheduled': true,
+        'Important': true,
+        'Spam': true,
+        'All Mail': true,
         'Archive': true,
+        'Unread': true,
+        'Templates': true,
+        'Subscriptions': true,
+        'Manage Labels': true,
+        'Analytics': true,
+        'Mail Backup': true,
       });
       _density = 'Default';
       _emailsPerPage = 20;
@@ -771,34 +820,77 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
       // 8. Load user settings & sidebar visibility
       final email = ref.read(activeAccountProvider).email;
+      final defaultMap = <String, bool>{
+        'Inbox': true,
+        'Starred': true,
+        'Sent': true,
+        'Draft': true,
+        'Trash': true,
+        'Snoozed': true,
+        'All Inboxes': true,
+        'Scheduled': true,
+        'Important': true,
+        'Spam': true,
+        'All Mail': true,
+        'Archive': true,
+        'Unread': true,
+        'Templates': true,
+        'Subscriptions': true,
+        'Manage Labels': true,
+        'Analytics': true,
+        'Mail Backup': true,
+      };
       if (email.isNotEmpty) {
         final savedSettings = await TokenService.getUserSettings(email);
-        final defaultMap = Map<String, bool>.from({
-          'Inbox': true,
-          'Starred': true,
-          'Snoozed': true,
-          'Sent': true,
-          'Draft': true,
-          'Trash': true,
-          'Bulk Mail': true,
-          'Notifications': true,
-          'Archive': true,
+        if (savedSettings != null) {
+          if (savedSettings['sidebarLabels'] is Map) {
+            final loaded = Map<String, bool>.from(
+              (savedSettings['sidebarLabels'] as Map).map(
+                (k, v) => MapEntry(k.toString(), v == true),
+              ),
+            );
+            defaultMap.addAll(loaded);
+          }
+          if (savedSettings['categoriesListVis'] is Map && mounted) {
+            final m = savedSettings['categoriesListVis'] as Map;
+            setState(() {
+              for (final e in m.entries) {
+                _categoriesListVis[e.key.toString()] = e.value == true;
+              }
+            });
+          }
+          if (savedSettings['categoriesMessageVis'] is Map && mounted) {
+            final m = savedSettings['categoriesMessageVis'] as Map;
+            setState(() {
+              for (final e in m.entries) {
+                _categoriesMessageVis[e.key.toString()] = e.value == true;
+              }
+            });
+          }
+          if (savedSettings['customLabelsMessageVis'] is Map && mounted) {
+            final m = savedSettings['customLabelsMessageVis'] as Map;
+            setState(() {
+              for (final e in m.entries) {
+                _customLabelsMessageVis[e.key.toString()] = e.value == true;
+              }
+            });
+          }
+        }
+      }
+      final apiSystemSettings =
+          await LabelRepository.fetchSystemLabelSettings();
+      if (apiSystemSettings.isNotEmpty) {
+        defaultMap.addAll(apiSystemSettings);
+      }
+      if (mounted) {
+        setState(() {
+          _sidebarLabels.clear();
+          _sidebarLabels.addAll(defaultMap);
+          if (apiSystemSettings.containsKey('Important')) {
+            _categoriesListVis['Important'] = apiSystemSettings['Important']!;
+          }
         });
-        if (savedSettings != null && savedSettings['sidebarLabels'] is Map) {
-          final loaded = Map<String, bool>.from(
-            (savedSettings['sidebarLabels'] as Map).map(
-              (k, v) => MapEntry(k.toString(), v == true),
-            ),
-          );
-          defaultMap.addAll(loaded);
-        }
-        if (mounted) {
-          setState(() {
-            _sidebarLabels.clear();
-            _sidebarLabels.addAll(defaultMap);
-          });
-          ref.read(appUiProvider.notifier).resetSidebarLabels(defaultMap);
-        }
+        ref.read(appUiProvider.notifier).resetSidebarLabels(defaultMap);
       }
     } catch (e) {
       print('[SETTINGS] _loadBackendData error: $e');
@@ -3759,6 +3851,57 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 6),
           Text(
             'Grace period to cancel or undo sent emails.',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+            ),
+          ),
+          Divider(
+            color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
+            height: 36,
+          ),
+
+          // ── Default Reply Behaviour ────────────────────────────────────────
+          Text(
+            'Default Reply Behaviour',
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: isDark ? Colors.white70 : const Color(0xFF1E293B),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _buildDropdownContainer(
+            isDark: isDark,
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: (ref.watch(settingsProvider).settings?.isReplyAllDefault ??
+                        false)
+                    ? 'Reply all'
+                    : 'Reply',
+                isExpanded: true,
+                dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+                icon: const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: Colors.grey,
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'Reply', child: Text('Reply')),
+                  DropdownMenuItem(value: 'Reply all', child: Text('Reply all')),
+                ],
+                onChanged: (v) {
+                  if (v == null) return;
+                  final mode = v == 'Reply all' ? 'replyAll' : 'reply';
+                  ref.read(settingsProvider.notifier).updateGeneralSettings({
+                    'defaultReplyBehavior': mode,
+                  });
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Choose whether Reply sends only to the sender or Reply all includes all To and CC recipients.',
             style: TextStyle(
               fontSize: 12.5,
               color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
@@ -7232,26 +7375,194 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   IconData _getFolderIcon(String label) {
     switch (label) {
       case 'Inbox':
-        return Icons.inbox_rounded;
+        return Icons.mail_outline_rounded;
       case 'Starred':
-        return Icons.star_rounded;
-      case 'Snoozed':
-        return Icons.schedule_rounded;
+        return Icons.star_border_rounded;
       case 'Sent':
-        return Icons.send_rounded;
+        return Icons.send_outlined;
       case 'Draft':
-        return Icons.insert_drive_file_rounded;
+        return Icons.description_outlined;
       case 'Trash':
-        return Icons.delete_rounded;
-      case 'Bulk Mail':
-        return Icons.report_rounded;
-      case 'Notifications':
-        return Icons.notifications_rounded;
+        return Icons.delete_outline_rounded;
+      case 'Snoozed':
+        return Icons.access_time_rounded;
+      case 'All Inbox':
+        return Icons.layers_outlined;
+      case 'Scheduled':
+        return Icons.event_note_outlined;
+      case 'Important':
+        return Icons.bookmark_border_rounded;
+      case 'Spam':
+        return Icons.error_outline_rounded;
+      case 'All Mail':
+        return Icons.all_inbox_outlined;
       case 'Archive':
-        return Icons.archive_rounded;
+        return Icons.archive_outlined;
+      case 'Unread':
+        return Icons.mark_email_unread_outlined;
+      case 'Templates':
+        return Icons.article_outlined;
+      case 'Subscriptions':
+        return Icons.subscriptions_outlined;
+      case 'Manage Labels':
+        return Icons.label_outline_rounded;
+      case 'Analytics':
+        return Icons.bar_chart_rounded;
+      case 'Mail Backup':
+        return Icons.storage_rounded;
       default:
-        return Icons.folder_rounded;
+        return Icons.label_rounded;
     }
+  }
+
+  String _sidebarStorageKey(String label) =>
+      label == 'All Inbox' ? 'All Inboxes' : label;
+
+  Future<void> _persistSidebarAndSystemLabels() async {
+    final email = ref.read(activeAccountProvider).email;
+    final updatedMap = Map<String, bool>.from(
+      ref.read(appUiProvider).sidebarLabelVisibility,
+    );
+    if (email.isNotEmpty) {
+      await TokenService.saveUserSettings(email, {
+        'sidebarLabels': updatedMap,
+        'categoriesListVis': _categoriesListVis,
+        'categoriesMessageVis': _categoriesMessageVis,
+        'customLabelsMessageVis': _customLabelsMessageVis,
+      });
+    }
+    await LabelRepository.saveSystemLabelSettings({
+      'Inbox': updatedMap['Inbox'] ?? true,
+      'Starred': updatedMap['Starred'] ?? true,
+      'Snoozed': updatedMap['Snoozed'] ?? true,
+      'Important': updatedMap['Important'] ?? true,
+      'Sent': updatedMap['Sent'] ?? true,
+      'Scheduled': updatedMap['Scheduled'] ?? true,
+      'Drafts': updatedMap['Draft'] ?? updatedMap['Drafts'] ?? true,
+      'All Mail': updatedMap['All Mail'] ?? true,
+      'Spam': updatedMap['Spam'] ?? true,
+      'Trash': updatedMap['Trash'] ?? true,
+    });
+    try {
+      await UserRepository.updateSettings({'sidebarLabels': updatedMap});
+    } catch (_) {}
+  }
+
+  Future<void> _saveAllLabelPreferences() async {
+    if (_isSavingLabels) return;
+    setState(() => _isSavingLabels = true);
+    try {
+      await _persistSidebarAndSystemLabels();
+      if (mounted) {
+        _showSnackBar('Label preferences saved successfully');
+      }
+    } catch (_) {
+      if (mounted) {
+        _showSnackBar('Failed to save label preferences');
+      }
+    } finally {
+      if (mounted) setState(() => _isSavingLabels = false);
+    }
+  }
+
+  Widget _buildLabelShowCheckbox({
+    required bool value,
+    required bool isDark,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return InkWell(
+      onTap: () => onChanged(!value),
+      borderRadius: BorderRadius.circular(6),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: Checkbox(
+                value: value,
+                onChanged: (v) => onChanged(v ?? false),
+                activeColor: const Color(0xFF155EEF),
+                checkColor: Colors.white,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                side: BorderSide(
+                  color: isDark ? Colors.white38 : const Color(0xFFCBD5E1),
+                  width: 1.4,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Show',
+              style: TextStyle(
+                fontSize: 13,
+                color: isDark ? Colors.white70 : const Color(0xFF475569),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _confirmDeleteCustomLabel(BuildContext context, LabelModel lbl) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          'Delete label',
+          style: TextStyle(
+            color: isDark ? Colors.white : Colors.black87,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: Text(
+          'Are you sure you want to remove label "${lbl.name}"? This action cannot be undone.',
+          style: TextStyle(
+            color: isDark ? Colors.white70 : Colors.black54,
+            fontSize: 14,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              await ref.read(customLabelsProvider.notifier).deleteLabel(lbl.id);
+              setState(() {
+                _sidebarLabels.remove(lbl.name);
+                _customLabelsMessageVis.remove(lbl.name);
+              });
+              final updatedMap = Map<String, bool>.from(
+                ref.read(appUiProvider).sidebarLabelVisibility,
+              )..remove(lbl.name);
+              ref.read(appUiProvider.notifier).resetSidebarLabels(updatedMap);
+              await _persistSidebarAndSystemLabels();
+              if (mounted) {
+                _showSnackBar('Label "${lbl.name}" deleted');
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFEF4444),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
   }
 
   // ── 6. Labels & Sidebar Tab ───────────────────────────────────────────────
@@ -7260,16 +7571,38 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final uiState = ref.watch(appUiProvider);
     final vis = uiState.sidebarLabelVisibility;
 
+    final sidebarItems = <({String label, Color? iconColor, bool isCustom})>[
+      for (final f in _standardSystemFolders)
+        (label: f, iconColor: null, isCustom: false),
+      for (final lbl in customLabels)
+        (label: lbl.name, iconColor: lbl.color, isCustom: true),
+    ];
+
+    const categoryItems = <({String name, IconData icon})>[
+      (name: 'Purchases', icon: Icons.shopping_bag_outlined),
+      (name: 'Social', icon: Icons.people_outline_rounded),
+      (name: 'Updates', icon: Icons.info_outline_rounded),
+      (name: 'Promotions', icon: Icons.campaign_outlined),
+      (name: 'Job', icon: Icons.work_outline_rounded),
+      (name: 'Important', icon: Icons.label_important_outline_rounded),
+    ];
+
+    final headerBg = isDark
+        ? const Color(0xFF0F172A).withValues(alpha: 0.55)
+        : const Color(0xFFF1F5FF);
+    final rowBorderColor = isDark
+        ? Colors.white10
+        : const Color(0xFFF1F5F9);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // ── Card 1: System Folders Visibility ──────────────────────────────
+        // ── Card 1: Sidebar ────────────────────────────────────────────────
         _buildAccountsSectionCard(
           isDark: isDark,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ── Title ──────────────────────────────────────────────────────
               Row(
                 children: [
                   Container(
@@ -7318,7 +7651,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const SizedBox(height: 18),
 
-              // ── Standard Labels Toggle Grid ───────────────────────────────
               LayoutBuilder(
                 builder: (context, constraints) {
                   int crossAxisCount;
@@ -7338,9 +7670,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   return Wrap(
                     spacing: spacing,
                     runSpacing: spacing,
-                    children: _standardSystemFolders.map((label) {
+                    children: sidebarItems.map((item) {
+                      final storageKey = _sidebarStorageKey(item.label);
                       final isChecked =
-                          vis[label] ?? _sidebarLabels[label] ?? true;
+                          vis[storageKey] ?? _sidebarLabels[storageKey] ?? true;
                       return SizedBox(
                         width: itemWidth,
                         child: Container(
@@ -7364,16 +7697,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           child: Row(
                             children: [
                               Icon(
-                                _getFolderIcon(label),
+                                _getFolderIcon(item.label),
                                 size: 17,
-                                color: isDark
-                                    ? Colors.white70
-                                    : const Color(0xFF475569),
+                                color: item.iconColor ??
+                                    (isDark
+                                        ? Colors.white70
+                                        : const Color(0xFF475569)),
                               ),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
-                                  label,
+                                  item.label,
                                   style: TextStyle(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w500,
@@ -7390,31 +7724,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 child: Switch(
                                   value: isChecked,
                                   onChanged: (val) async {
-                                    setState(() => _sidebarLabels[label] = val);
+                                    setState(
+                                      () => _sidebarLabels[storageKey] = val,
+                                    );
                                     ref
                                         .read(appUiProvider.notifier)
-                                        .setSidebarLabel(label, val);
-                                    final email = ref
-                                        .read(activeAccountProvider)
-                                        .email;
-                                    final updatedMap = ref
-                                        .read(appUiProvider)
-                                        .sidebarLabelVisibility;
-                                    if (email.isNotEmpty) {
-                                      await TokenService.saveUserSettings(
-                                        email,
-                                        {'sidebarLabels': updatedMap},
+                                        .setSidebarLabel(storageKey, val);
+                                    if (item.label == 'Draft') {
+                                      ref
+                                          .read(appUiProvider.notifier)
+                                          .setSidebarLabel('Drafts', val);
+                                    }
+                                    if (item.label == 'Important') {
+                                      setState(
+                                        () => _categoriesListVis['Important'] =
+                                            val,
                                       );
                                     }
-                                    try {
-                                      await UserRepository.updateSettings({
-                                        'sidebarLabels': updatedMap,
-                                      });
-                                    } catch (_) {}
+                                    await _persistSidebarAndSystemLabels();
                                   },
-                                  activeThumbColor: _activeAccentColor,
-                                  activeTrackColor: _activeAccentColor
-                                      .withValues(alpha: 0.35),
+                                  activeThumbColor: const Color(0xFF155EEF),
+                                  activeTrackColor: const Color(
+                                    0xFF155EEF,
+                                  ).withValues(alpha: 0.35),
                                 ),
                               ),
                             ],
@@ -7431,364 +7763,525 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
         const SizedBox(height: 20),
 
-        // ── Card 2: Custom Labels Management & Visibility ──────────────────
+        // ── Card 2: Categories ─────────────────────────────────────────────
         _buildAccountsSectionCard(
           isDark: isDark,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text(
+                'Categories',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: isDark ? Colors.white : const Color(0xFF1E293B),
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const SizedBox(height: 16),
               LayoutBuilder(
-                builder: (context, headerConstraints) {
-                  final isMobile =
-                      headerConstraints.maxWidth < 550 ||
-                      (!kIsWeb &&
-                          (defaultTargetPlatform == TargetPlatform.android ||
-                              defaultTargetPlatform == TargetPlatform.iOS));
-                  final textBlock = Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                builder: (context, constraints) {
+                  final table = Column(
                     children: [
-                      Text(
-                        'Custom Labels',
-                        style: TextStyle(
-                          fontSize: isMobile ? 18 : 20,
-                          fontWeight: FontWeight.w800,
-                          color: isDark
-                              ? Colors.white
-                              : const Color(0xFF1E293B),
-                          letterSpacing: -0.3,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Create, edit, delete, and toggle user-defined tags on the sidebar.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: isDark
-                              ? Colors.white60
-                              : const Color(0xFF64748B),
+                        decoration: BoxDecoration(
+                          color: headerBg,
+                          borderRadius: BorderRadius.circular(8),
                         ),
-                      ),
-                    ],
-                  );
-
-                  final newLabelBtn = ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF155EEF),
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                    ),
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text(
-                      'New Label',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    onPressed: () {
-                      CreateLabelDialog.show(context);
-                    },
-                  );
-
-                  if (isMobile) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        textBlock,
-                        const SizedBox(height: 12),
-                        newLabelBtn,
-                      ],
-                    );
-                  }
-
-                  return Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(child: textBlock),
-                      const SizedBox(width: 16),
-                      newLabelBtn,
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              Divider(
-                height: 1,
-                thickness: 1,
-                color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-              ),
-              const SizedBox(height: 18),
-
-              if (customLabels.isEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.label_outline_rounded,
-                        size: 36,
-                        color: isDark
-                            ? Colors.white38
-                            : const Color(0xFF94A3B8),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'No Custom Labels Yet',
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          color: isDark
-                              ? Colors.white
-                              : const Color(0xFF1E293B),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Click "+ New Label" above to create custom category tags for your inbox.',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: isDark
-                              ? Colors.white54
-                              : const Color(0xFF64748B),
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    int crossAxisCount = constraints.maxWidth >= 550 ? 2 : 1;
-                    final spacing = 14.0;
-                    final itemWidth =
-                        (constraints.maxWidth -
-                            (spacing * (crossAxisCount - 1))) /
-                        crossAxisCount;
-
-                    final displayedCustomLabels = _showAllCustomLabels
-                        ? customLabels
-                        : customLabels.take(4).toList();
-
-                    return Column(
-                      children: [
-                        Wrap(
-                          spacing: spacing,
-                          runSpacing: spacing,
-                          children: displayedCustomLabels.map((lbl) {
-                            final isVisible =
-                                vis[lbl.name] ??
-                                _sidebarLabels[lbl.name] ??
-                                true;
-                            return SizedBox(
-                              width: itemWidth,
-                              child: Container(
-                                height: 60,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
+                        child: Row(
+                          children: [
+                            Expanded(
+                              flex: 5,
+                              child: Text(
+                                'Category',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
                                   color: isDark
-                                      ? const Color(0xFF0F172A)
-                                      : Colors.white,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: isDark
-                                        ? Colors.white12
-                                        : const Color(0xFFE2E8F0),
-                                    width: 1.2,
-                                  ),
+                                      ? Colors.white70
+                                      : const Color(0xFF1E293B),
                                 ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 5,
+                              child: Text(
+                                'Show in label list',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? Colors.white70
+                                      : const Color(0xFF1E293B),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 5,
+                              child: Text(
+                                'Show in message list',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? Colors.white70
+                                      : const Color(0xFF1E293B),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      ...categoryItems.map((cat) {
+                        final listShown = _categoriesListVis[cat.name] ?? true;
+                        final msgShown =
+                            _categoriesMessageVis[cat.name] ?? true;
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: rowBorderColor),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                flex: 5,
                                 child: Row(
                                   children: [
-                                    Container(
-                                      width: 14,
-                                      height: 14,
-                                      decoration: BoxDecoration(
-                                        color: lbl.color,
-                                        borderRadius: BorderRadius.circular(4),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: lbl.color.withValues(
-                                              alpha: 0.4,
-                                            ),
-                                            blurRadius: 4,
-                                          ),
-                                        ],
-                                      ),
+                                    Icon(
+                                      cat.icon,
+                                      size: 17,
+                                      color: isDark
+                                          ? Colors.white60
+                                          : const Color(0xFF64748B),
                                     ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
+                                    const SizedBox(width: 10),
+                                    Flexible(
                                       child: Text(
-                                        lbl.name,
+                                        cat.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w500,
                                           color: isDark
                                               ? Colors.white
                                               : const Color(0xFF1E293B),
                                         ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(
-                                        Icons.edit_outlined,
-                                        size: 18,
-                                      ),
-                                      color: isDark
-                                          ? Colors.white60
-                                          : const Color(0xFF64748B),
-                                      tooltip: 'Edit Label',
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(
-                                        minWidth: 32,
-                                        minHeight: 32,
-                                      ),
-                                      onPressed: () {
-                                        CreateLabelDialog.show(
-                                          context,
-                                          labelToEdit: lbl,
-                                        );
-                                      },
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(
-                                        Icons.delete_outline_rounded,
-                                        size: 18,
-                                      ),
-                                      color: const Color(0xFFEF4444),
-                                      tooltip: 'Delete Label',
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(
-                                        minWidth: 32,
-                                        minHeight: 32,
-                                      ),
-                                      onPressed: () async {
-                                        await ref
-                                            .read(customLabelsProvider.notifier)
-                                            .deleteLabel(lbl.id);
-                                        setState(() {
-                                          _sidebarLabels.remove(lbl.name);
-                                        });
-                                        final email = ref
-                                            .read(activeAccountProvider)
-                                            .email;
-                                        final updatedMap =
-                                            Map<String, bool>.from(
-                                              ref
-                                                  .read(appUiProvider)
-                                                  .sidebarLabelVisibility,
-                                            )..remove(lbl.name);
-                                        ref
-                                            .read(appUiProvider.notifier)
-                                            .resetSidebarLabels(updatedMap);
-                                        if (email.isNotEmpty) {
-                                          await TokenService.saveUserSettings(
-                                            email,
-                                            {'sidebarLabels': updatedMap},
-                                          );
-                                        }
-                                        try {
-                                          await UserRepository.updateSettings({
-                                            'sidebarLabels': updatedMap,
-                                          });
-                                        } catch (_) {}
-                                        _showSnackBar(
-                                          'Label "${lbl.name}" deleted',
-                                        );
-                                      },
-                                    ),
-                                    Switch(
-                                      value: isVisible,
-                                      onChanged: (val) async {
-                                        setState(
-                                          () => _sidebarLabels[lbl.name] = val,
-                                        );
-                                        ref
-                                            .read(appUiProvider.notifier)
-                                            .setSidebarLabel(lbl.name, val);
-                                        final email = ref
-                                            .read(activeAccountProvider)
-                                            .email;
-                                        final updatedMap = ref
-                                            .read(appUiProvider)
-                                            .sidebarLabelVisibility;
-                                        if (email.isNotEmpty) {
-                                          await TokenService.saveUserSettings(
-                                            email,
-                                            {'sidebarLabels': updatedMap},
-                                          );
-                                        }
-                                        try {
-                                          await UserRepository.updateSettings({
-                                            'sidebarLabels': updatedMap,
-                                          });
-                                        } catch (_) {}
-                                      },
-                                      activeThumbColor: const Color(0xFF155EEF),
-                                      activeTrackColor: const Color(
-                                        0xFF155EEF,
-                                      ).withValues(alpha: 0.35),
                                     ),
                                   ],
                                 ),
                               ),
-                            );
-                          }).toList(),
+                              Expanded(
+                                flex: 5,
+                                child: _buildLabelShowCheckbox(
+                                  value: listShown,
+                                  isDark: isDark,
+                                  onChanged: (val) {
+                                    setState(
+                                      () => _categoriesListVis[cat.name] = val,
+                                    );
+                                    if (cat.name == 'Important') {
+                                      setState(
+                                        () =>
+                                            _sidebarLabels['Important'] = val,
+                                      );
+                                      ref
+                                          .read(appUiProvider.notifier)
+                                          .setSidebarLabel('Important', val);
+                                    }
+                                  },
+                                ),
+                              ),
+                              Expanded(
+                                flex: 5,
+                                child: _buildLabelShowCheckbox(
+                                  value: msgShown,
+                                  isDark: isDark,
+                                  onChanged: (val) {
+                                    setState(
+                                      () =>
+                                          _categoriesMessageVis[cat.name] = val,
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  );
+                  if (constraints.maxWidth < 520) {
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      child: SizedBox(width: 520, child: table),
+                    );
+                  }
+                  return table;
+                },
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 20),
+
+        // ── Card 3: Labels ─────────────────────────────────────────────────
+        _buildAccountsSectionCard(
+          isDark: isDark,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 10,
+                  children: [
+                    Text(
+                      'Labels',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: isDark
+                            ? Colors.white
+                            : const Color(0xFF1E293B),
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF155EEF),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
                         ),
-                        if (customLabels.length > 4)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: Center(
-                              child: TextButton.icon(
-                                onPressed: () => setState(
-                                  () => _showAllCustomLabels =
-                                      !_showAllCustomLabels,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                      ),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text(
+                        'Create new label',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      onPressed: () => CreateLabelDialog.show(context),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final table = Column(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: headerBg,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              flex: 4,
+                              child: Text(
+                                'Label',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? Colors.white70
+                                      : const Color(0xFF1E293B),
                                 ),
-                                icon: Icon(
-                                  _showAllCustomLabels
-                                      ? Icons.keyboard_arrow_up_rounded
-                                      : Icons.keyboard_arrow_down_rounded,
-                                  size: 18,
-                                  color: const Color(0xFF155EEF),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 4,
+                              child: Text(
+                                'Show in label list',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? Colors.white70
+                                      : const Color(0xFF1E293B),
                                 ),
-                                label: Text(
-                                  _showAllCustomLabels
-                                      ? 'Show less'
-                                      : 'Show more (${customLabels.length - 4} more labels)',
-                                  style: const TextStyle(
+                              ),
+                            ),
+                            Expanded(
+                              flex: 4,
+                              child: Text(
+                                'Show in message list',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? Colors.white70
+                                      : const Color(0xFF1E293B),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 3,
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: Text(
+                                  'Actions',
+                                  style: TextStyle(
                                     fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF155EEF),
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark
+                                        ? Colors.white70
+                                        : const Color(0xFF1E293B),
                                   ),
                                 ),
                               ),
                             ),
+                          ],
+                        ),
+                      ),
+                      if (customLabels.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 28),
+                          child: Center(
+                            child: Text(
+                              'No custom labels yet. Click "+ Create new label" to add one.',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: isDark
+                                    ? Colors.white54
+                                    : const Color(0xFF64748B),
+                              ),
+                            ),
                           ),
-                      ],
+                        )
+                      else
+                        ...customLabels.map((lbl) {
+                          final isVisible =
+                              vis[lbl.name] ?? _sidebarLabels[lbl.name] ?? true;
+                          final isMsgShown =
+                              _customLabelsMessageVis[lbl.name] ?? true;
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(color: rowBorderColor),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  flex: 4,
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 14,
+                                        height: 14,
+                                        decoration: BoxDecoration(
+                                          color: lbl.color,
+                                          borderRadius:
+                                              BorderRadius.circular(3),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Flexible(
+                                        child: Text(
+                                          lbl.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: isDark
+                                                ? Colors.white
+                                                : const Color(0xFF1E293B),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 4,
+                                  child: _buildLabelShowCheckbox(
+                                    value: isVisible,
+                                    isDark: isDark,
+                                    onChanged: (val) {
+                                      setState(
+                                        () => _sidebarLabels[lbl.name] = val,
+                                      );
+                                      ref
+                                          .read(appUiProvider.notifier)
+                                          .setSidebarLabel(lbl.name, val);
+                                    },
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 4,
+                                  child: _buildLabelShowCheckbox(
+                                    value: isMsgShown,
+                                    isDark: isDark,
+                                    onChanged: (val) {
+                                      setState(
+                                        () => _customLabelsMessageVis[lbl.name] =
+                                            val,
+                                      );
+                                    },
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 3,
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    child: Wrap(
+                                      alignment: WrapAlignment.end,
+                                      spacing: 12,
+                                      children: [
+                                        InkWell(
+                                          onTap: () => CreateLabelDialog.show(
+                                            context,
+                                            labelToEdit: lbl,
+                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                          child: const Padding(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal: 4,
+                                              vertical: 4,
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.edit_outlined,
+                                                  size: 14,
+                                                  color: Color(0xFF2563EB),
+                                                ),
+                                                SizedBox(width: 4),
+                                                Text(
+                                                  'Edit',
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Color(0xFF2563EB),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        InkWell(
+                                          onTap: () =>
+                                              _confirmDeleteCustomLabel(
+                                                context,
+                                                lbl,
+                                              ),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                          child: const Padding(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal: 4,
+                                              vertical: 4,
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.delete_outline_rounded,
+                                                  size: 14,
+                                                  color: Color(0xFFEF4444),
+                                                ),
+                                                SizedBox(width: 4),
+                                                Text(
+                                                  'Remove',
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Color(0xFFEF4444),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                    ],
+                  );
+                  if (constraints.maxWidth < 580) {
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      child: SizedBox(width: 580, child: table),
                     );
-                  },
-                ),
+                  }
+                  return table;
+                },
+              ),
             ],
+          ),
+        ),
+
+        const SizedBox(height: 16),
+        Align(
+          alignment: Alignment.centerRight,
+          child: ElevatedButton.icon(
+            onPressed: _isSavingLabels ? null : _saveAllLabelPreferences,
+            icon: _isSavingLabels
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.check_rounded, size: 16),
+            label: const Text(
+              'Save',
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF155EEF),
+              foregroundColor: Colors.white,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+            ),
           ),
         ),
       ],

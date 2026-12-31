@@ -420,9 +420,16 @@ class SettingsNotifier extends StateNotifier<SettingsState>
       final updated = apiPayload.isNotEmpty
           ? await SettingsRepository.updateSettings(apiPayload)
           : (state.settings ?? const UserSettings());
-      final effectiveUpdated = sanitizedUpdates.containsKey('wallpaper')
+      var effectiveUpdated = sanitizedUpdates.containsKey('wallpaper')
           ? updated.copyWith(wallpaper: sanitizedUpdates['wallpaper'] as String)
           : updated;
+      if (sanitizedUpdates.containsKey('defaultReplyBehavior')) {
+        effectiveUpdated = effectiveUpdated.copyWith(
+          defaultReplyBehavior: UserSettings.normalizeReplyBehavior(
+            sanitizedUpdates['defaultReplyBehavior'],
+          ),
+        );
+      }
       print('[SETTINGS] Update success');
       state = state.copyWith(
         accountEmail: accountEmail.isNotEmpty ? accountEmail : state.accountEmail,

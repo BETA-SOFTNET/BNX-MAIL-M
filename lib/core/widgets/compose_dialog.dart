@@ -21,6 +21,7 @@ import '../theme/colors.dart';
 import '../utils/recipient_suggestions.dart';
 import 'package:file_picker/file_picker.dart';
 import 'send_undo_snackbar.dart';
+import 'trash_action_dialogs.dart';
 
 /// Stores one formatting range (e.g. characters 5-12 are bold or a hyperlink).
 class FmtRange {
@@ -3462,13 +3463,26 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
             icon: Icons.delete_outline_rounded,
             label: showLabels ? 'Discard' : null,
             tooltip: 'Discard',
-            onTap: () => _dismiss(msg: 'Message discarded.'),
+            onTap: _confirmAndDiscard,
             isDark: isDark,
             color: const Color(0xFFEF4444),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _confirmAndDiscard({bool isCasbox = false}) async {
+    final confirmed = await confirmDiscardDraft(context);
+    if (!confirmed || !mounted) return;
+    if (isCasbox) {
+      _cbToCtrl.clear();
+      _cbSubCtrl.clear();
+      _cbBodyCtrl.clear();
+      _dismiss(msg: 'Casbox draft discarded.');
+    } else {
+      _dismiss(msg: 'Message discarded.');
+    }
   }
 
   Widget _desktopCasboxFooter(bool isDark, {required bool showLabels}) {
@@ -3515,12 +3529,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
             icon: Icons.delete_outline_rounded,
             label: showLabels ? 'Discard' : null,
             tooltip: 'Discard',
-            onTap: () {
-              _cbToCtrl.clear();
-              _cbSubCtrl.clear();
-              _cbBodyCtrl.clear();
-              _dismiss(msg: 'Casbox draft discarded.');
-            },
+            onTap: () => _confirmAndDiscard(isCasbox: true),
             isDark: isDark,
             color: const Color(0xFFEF4444),
           ),
@@ -3703,7 +3712,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
               _labeledIconBtn(
                 icon: Icons.delete_outline_rounded,
                 label: 'Discard',
-                fn: () => _dismiss(msg: 'Message discarded.'),
+                fn: _confirmAndDiscard,
                 isDark: isDark,
                 color: Colors.redAccent,
               ),
@@ -3739,12 +3748,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
           _labeledIconBtn(
             icon: Icons.delete_outline_rounded,
             label: 'Discard',
-            fn: () {
-              _cbToCtrl.clear();
-              _cbSubCtrl.clear();
-              _cbBodyCtrl.clear();
-              _dismiss(msg: 'Casbox draft discarded.');
-            },
+            fn: () => _confirmAndDiscard(isCasbox: true),
             isDark: isDark,
             color: Colors.redAccent,
           ),

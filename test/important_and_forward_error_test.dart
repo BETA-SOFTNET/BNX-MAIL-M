@@ -9,8 +9,13 @@ import 'package:flutter_bnx_mail/core/widgets/email_body.dart';
 import 'package:flutter_bnx_mail/data/account_provider.dart';
 import 'package:flutter_bnx_mail/data/email_provider.dart';
 import 'package:flutter_bnx_mail/data/repositories/mail_repository.dart';
+import 'package:flutter_bnx_mail/data/settings_provider.dart';
+import 'package:flutter_bnx_mail/features/settings/presentation/settings_screen.dart';
 import 'package:flutter_bnx_mail/models/account_model.dart';
 import 'package:flutter_bnx_mail/models/email_model.dart';
+import 'package:flutter_bnx_mail/models/label_model.dart';
+import 'package:flutter_bnx_mail/models/user_settings_model.dart';
+import 'package:flutter_bnx_mail/data/app_state_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -266,4 +271,217 @@ void main() {
       expect(err, contains('t@bnxmail.com'));
     },
   );
+
+  testWidgets('Discarding inline draft asks for confirmation before closing', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final originalAdapter = ApiClient.dio.httpClientAdapter;
+    ApiClient.dio.httpClientAdapter = _CapturingAdapter(
+      (_) => _jsonResponse({}),
+    );
+    addTearDown(() => ApiClient.dio.httpClientAdapter = originalAdapter);
+
+    await tester.pumpWidget(detailApp(sampleEmail()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Reply'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Discard draft'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Discard this email?'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Discard this email?'), findsNothing);
+    expect(find.byTooltip('Discard draft'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Discard draft'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Discard draft'), findsNothing);
+  });
+
+  test('UserSettings parses defaultReplyBehavior variants', () {
+    expect(
+      UserSettings.fromJson({'defaultReplyBehavior': 'replyAll'}).isReplyAllDefault,
+      isTrue,
+    );
+    expect(
+      UserSettings.fromJson({'defaultReplyBehavior': 'reply_all'}).isReplyAllDefault,
+      isTrue,
+    );
+    expect(
+      UserSettings.fromJson({'defaultReplyBehavior': 'reply'}).isReplyAllDefault,
+      isFalse,
+    );
+  });
+
+  testWidgets(
+    'Reply All includes sender in To and other To/CC recipients in CC, and respects defaultReplyBehavior',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      Map<String, dynamic>? sentPayload;
+      final originalAdapter = ApiClient.dio.httpClientAdapter;
+      ApiClient.dio.httpClientAdapter = _CapturingAdapter((options) {
+        if (options.path == '/api/mail/send' && options.data is Map) {
+          sentPayload = Map<String, dynamic>.from(options.data as Map);
+          return _jsonResponse({'status': 'SENT'});
+        }
+        return _jsonResponse({});
+      });
+      addTearDown(() => ApiClient.dio.httpClientAdapter = originalAdapter);
+
+      final multiRecipientEmail = EmailModel(
+        id: '99',
+        senderName: 'Alice',
+        senderEmail: 'alice@bnxmail.com',
+        recipient: 'bob@bnxmail.com, ramkrish027@bnxmail.com',
+        cc: 'carol@bnxmail.com',
+        subject: 'Project Sync',
+        body: 'Hello team',
+        htmlBody: '<p>Hello team</p>',
+        date: DateTime(2026, 12, 30, 12, 43),
+        memberOfFolders: const {'Inbox'},
+      );
+
+      final settingsNotifier = _SettingsFixture(
+        const UserSettings(defaultReplyBehavior: 'replyAll'),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            activeAccountProvider.overrideWithValue(account),
+            emailProvider.overrideWith((ref) => _EmailFixture(multiRecipientEmail)),
+            settingsProvider.overrideWith((ref) => settingsNotifier),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: EmailBody(emailId: '99')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Default button reflects Reply all setting
+      expect(find.text('Reply all'), findsOneWidget);
+      await tester.tap(find.text('Reply all'));
+      await tester.pumpAndSettle();
+
+      // To = alice@bnxmail.com, Cc = bob@bnxmail.com, carol@bnxmail.com
+      expect(find.text('alice@bnxmail.com'), findsOneWidget);
+      expect(find.text('Cc:'), findsOneWidget);
+      expect(find.text('bob@bnxmail.com, carol@bnxmail.com'), findsOneWidget);
+
+      // Type body and send
+      final bodyField = find.byType(TextField).last;
+      await tester.enterText(bodyField, 'Thanks everyone!');
+      await tester.pump();
+      await tester.tap(find.text('Send'));
+      await tester.pumpAndSettle();
+
+      expect(sentPayload, isNotNull);
+      expect(sentPayload!['to'], ['alice@bnxmail.com']);
+      expect(sentPayload!['cc'], ['bob@bnxmail.com', 'carol@bnxmail.com']);
+    },
+  );
+
+  testWidgets(
+    'Labels & Sidebar settings renders Sidebar pills, Categories, and Labels with custom labels without overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final originalAdapter = ApiClient.dio.httpClientAdapter;
+      ApiClient.dio.httpClientAdapter = _CapturingAdapter((options) {
+        if (options.path == '/api/labels/system-settings') {
+          return _jsonResponse({
+            'success': true,
+            'message': 'System label settings fetched successfully',
+            'data': {
+              'settings': [
+                {'labelName': 'INBOX', 'showInLabelList': true},
+                {'labelName': 'STARRED', 'showInLabelList': true},
+                {'labelName': 'SNOOZED', 'showInLabelList': true},
+                {'labelName': 'IMPORTANT', 'showInLabelList': true},
+                {'labelName': 'SENT', 'showInLabelList': true},
+                {'labelName': 'SCHEDULED', 'showInLabelList': true},
+                {'labelName': 'DRAFTS', 'showInLabelList': true},
+                {'labelName': 'ALL_MAIL', 'showInLabelList': true},
+                {'labelName': 'SPAM', 'showInLabelList': true},
+                {'labelName': 'TRASH', 'showInLabelList': true},
+              ],
+            },
+          });
+        }
+        return _jsonResponse({'success': true, 'data': {}});
+      });
+      addTearDown(() => ApiClient.dio.httpClientAdapter = originalAdapter);
+
+      final labelsNotifier = _CustomLabelsFixture([
+        const LabelModel(id: '1', name: 'finance', color: Color(0xFFF59E0B)),
+        const LabelModel(id: '2', name: 'new', color: Color(0xFF10B981)),
+      ]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            activeAccountProvider.overrideWithValue(account),
+            customLabelsProvider.overrideWith((ref) => labelsNotifier),
+          ],
+          child: const MaterialApp(home: SettingsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(PopupMenuButton<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Labels & Sidebar').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sidebar'), findsOneWidget);
+      expect(find.text('Categories'), findsOneWidget);
+      expect(find.text('Labels'), findsOneWidget);
+      expect(find.text('Create new label'), findsOneWidget);
+      expect(find.text('finance'), findsNWidgets(2));
+      expect(find.text('new'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _CustomLabelsFixture extends CustomLabelsNotifier {
+  _CustomLabelsFixture(List<LabelModel> initial) : super(_DummyRef()) {
+    state = initial;
+  }
+}
+
+class _SettingsFixture extends SettingsNotifier {
+  _SettingsFixture(UserSettings initial) : super(_DummyRef()) {
+    state = SettingsState(
+      accountEmail: 'ramkrish027@bnxmail.com',
+      settings: initial,
+    );
+  }
+}
+
+class _DummyRef implements Ref<Object?> {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -119,3 +119,51 @@ Future<bool> confirmPermanentDeleteEmails(
   );
   return result == true;
 }
+
+/// Shared confirmation dialog before discarding a compose or inline reply/forward draft.
+Future<bool> confirmDiscardDraft(BuildContext context) async {
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: const BoxDecoration(
+              color: Color(0xFFFEE2E2),
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: const Icon(
+              Icons.delete_outline_rounded,
+              color: Color(0xFFDC2626),
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(child: Text('Discard this email?')),
+        ],
+      ),
+      content: const Text(
+        'This draft will be discarded and unsaved changes will be lost.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFDC2626),
+            foregroundColor: Colors.white,
+          ),
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: const Text('Discard'),
+        ),
+      ],
+    ),
+  );
+  return result == true;
+}

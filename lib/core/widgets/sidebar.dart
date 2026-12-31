@@ -198,13 +198,14 @@ class _SidebarState extends ConsumerState<Sidebar> {
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Unread', '/'),
         ),
-      _buildPillTile(
-        icon: Icons.assignment_outlined,
-        title: 'Templates',
-        isSelected: uiState.activeFolder == 'Templates',
-        collapsed: isCollapsed,
-        onTap: () => navigateToFolder('Templates', '/'),
-      ),
+      if (labelsVis['Templates'] ?? true)
+        _buildPillTile(
+          icon: Icons.assignment_outlined,
+          title: 'Templates',
+          isSelected: uiState.activeFolder == 'Templates',
+          collapsed: isCollapsed,
+          onTap: () => navigateToFolder('Templates', '/'),
+        ),
       if ((labelsVis['Subscriptions'] ?? true) &&
           (labelsVis['Notifications'] ?? true))
         _buildPillTile(
@@ -214,23 +215,25 @@ class _SidebarState extends ConsumerState<Sidebar> {
           collapsed: isCollapsed,
           onTap: () => navigateToFolder('Subscriptions', '/home'),
         ),
-      _buildPillTile(
-        icon: Icons.label_outline_rounded,
-        title: 'Manage Labels',
-        isSelected:
-            uiState.activeFolder == 'Manage Labels' ||
-            currentRoute == '/manage-labels',
-        hasLeftBar: true,
-        collapsed: isCollapsed,
-        onTap: () => navigateToFolder('Manage Labels', '/manage-labels'),
-      ),
-      _buildPillTile(
-        icon: Icons.bar_chart_outlined,
-        title: 'Analytics',
-        isSelected: uiState.activeFolder == 'Analytics',
-        collapsed: isCollapsed,
-        onTap: () => navigateToFolder('Analytics', '/analytics'),
-      ),
+      if (labelsVis['Manage Labels'] ?? true)
+        _buildPillTile(
+          icon: Icons.label_outline_rounded,
+          title: 'Manage Labels',
+          isSelected:
+              uiState.activeFolder == 'Manage Labels' ||
+              currentRoute == '/manage-labels',
+          hasLeftBar: true,
+          collapsed: isCollapsed,
+          onTap: () => navigateToFolder('Manage Labels', '/manage-labels'),
+        ),
+      if (labelsVis['Analytics'] ?? true)
+        _buildPillTile(
+          icon: Icons.bar_chart_outlined,
+          title: 'Analytics',
+          isSelected: uiState.activeFolder == 'Analytics',
+          collapsed: isCollapsed,
+          onTap: () => navigateToFolder('Analytics', '/analytics'),
+        ),
     ];
 
     final Map<String, int> folderCounts = {
@@ -1120,15 +1123,17 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                   onTap: () =>
                                       navigateToFolder('Unread', '/home'),
                                 ),
-                              _buildPillTile(
-                                icon: Icons.assignment_outlined,
-                                title: 'Templates',
-                                isSelected: uiState.activeFolder == 'Templates',
-                                hasLeftBar: true,
-                                collapsed: effectiveCollapsed,
-                                onTap: () =>
-                                    navigateToFolder('Templates', '/home'),
-                              ),
+                              if (labelsVis['Templates'] ?? true)
+                                _buildPillTile(
+                                  icon: Icons.assignment_outlined,
+                                  title: 'Templates',
+                                  isSelected:
+                                      uiState.activeFolder == 'Templates',
+                                  hasLeftBar: true,
+                                  collapsed: effectiveCollapsed,
+                                  onTap: () =>
+                                      navigateToFolder('Templates', '/home'),
+                                ),
                               if ((labelsVis['Subscriptions'] ?? true) &&
                                   (labelsVis['Notifications'] ?? true))
                                 _buildPillTile(
@@ -1143,20 +1148,22 @@ class _SidebarState extends ConsumerState<Sidebar> {
                                     '/home',
                                   ),
                                 ),
-                              _buildPillTile(
-                                icon: Icons.label_outline_rounded,
-                                title: 'Manage Labels',
-                                isSelected:
-                                    uiState.activeFolder == 'Manage Labels' ||
-                                    currentRoute == '/manage-labels',
-                                hasLeftBar: true,
-                                collapsed: effectiveCollapsed,
-                                onTap: () => navigateToFolder(
-                                  'Manage Labels',
-                                  '/manage-labels',
+                              if (labelsVis['Manage Labels'] ?? true)
+                                _buildPillTile(
+                                  icon: Icons.label_outline_rounded,
+                                  title: 'Manage Labels',
+                                  isSelected:
+                                      uiState.activeFolder == 'Manage Labels' ||
+                                      currentRoute == '/manage-labels',
+                                  hasLeftBar: true,
+                                  collapsed: effectiveCollapsed,
+                                  onTap: () => navigateToFolder(
+                                    'Manage Labels',
+                                    '/manage-labels',
+                                  ),
                                 ),
-                              ),
-                              _buildPillTile(
+                              if (labelsVis['Analytics'] ?? true)
+                                _buildPillTile(
                                 icon: Icons.bar_chart_outlined,
                                 title: 'Analytics',
                                 isSelected: uiState.activeFolder == 'Analytics',

@@ -101,9 +101,11 @@ class EmailBody extends ConsumerStatefulWidget {
   ConsumerState<EmailBody> createState() => _EmailBodyState();
 }
 
+enum _InlineComposerMode { reply, replyAll, forward }
+
 class _EmailBodyState extends ConsumerState<EmailBody> {
   bool _showInlineComposer = false;
-  bool _isForwardMode = false;
+  _InlineComposerMode _composerMode = _InlineComposerMode.reply;
   bool _performingMove = false;
   bool _openedFromList = false;
   final GlobalKey _inlineComposerKey = GlobalKey();
@@ -117,10 +119,10 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
     }
   }
 
-  void _openInlineComposer({required bool forward}) {
+  void _openInlineComposer(_InlineComposerMode mode) {
     setState(() {
       _showInlineComposer = true;
-      _isForwardMode = forward;
+      _composerMode = mode;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _inlineComposerKey.currentContext;
@@ -562,15 +564,31 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
     final all = ref.read(allInboxesProvider.notifier);
     final canManageAggregate =
         isAllInboxesMessage && ownerEmail.isNotEmpty && email.id != 'error';
+    final isReplyAllDefault =
+        ref.watch(settingsProvider).settings?.isReplyAllDefault ?? false;
     final _EmailAction reply = (
+      label: isReplyAllDefault ? 'Reply all' : 'Reply',
+      icon: isReplyAllDefault ? Icons.reply_all_rounded : Icons.reply_rounded,
+      run: () => _openInlineComposer(
+        isReplyAllDefault
+            ? _InlineComposerMode.replyAll
+            : _InlineComposerMode.reply,
+      ),
+    );
+    final _EmailAction replyOnly = (
       label: 'Reply',
       icon: Icons.reply_rounded,
-      run: () => _openInlineComposer(forward: false),
+      run: () => _openInlineComposer(_InlineComposerMode.reply),
+    );
+    final _EmailAction replyAll = (
+      label: 'Reply all',
+      icon: Icons.reply_all_rounded,
+      run: () => _openInlineComposer(_InlineComposerMode.replyAll),
     );
     final _EmailAction forward = (
       label: 'Forward',
       icon: Icons.forward_rounded,
-      run: () => _openInlineComposer(forward: true),
+      run: () => _openInlineComposer(_InlineComposerMode.forward),
     );
     final _EmailAction readAction = (
       label: email.isRead ? 'Mark as unread' : 'Mark as read',
@@ -741,7 +759,8 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
 
     Widget buildMessageMenu() {
       final actions = <_EmailAction>[
-        reply,
+        replyOnly,
+        replyAll,
         forward,
         if (canManageAggregate) ...[
           (
@@ -1863,10 +1882,10 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                             email: email,
                             isDark: isDark,
                             isMobile: isMobile,
-                            isForward: _isForwardMode,
+                            mode: _composerMode,
                             formattedDate: _formatFullDate(email.date),
-                            onSwitchMode: (forward) =>
-                                setState(() => _isForwardMode = forward),
+                            onSwitchMode: (mode) =>
+                                setState(() => _composerMode = mode),
                             onClose: () =>
                                 setState(() => _showInlineComposer = false),
                           ),
@@ -2748,16 +2767,16 @@ class _InlineReplyCard extends ConsumerStatefulWidget {
   final EmailModel email;
   final bool isDark;
   final bool isMobile;
-  final bool isForward;
+  final _InlineComposerMode mode;
   final String formattedDate;
-  final ValueChanged<bool> onSwitchMode;
+  final ValueChanged<_InlineComposerMode> onSwitchMode;
   final VoidCallback onClose;
 
   const _InlineReplyCard({
     required this.email,
     required this.isDark,
     required this.isMobile,
-    required this.isForward,
+    required this.mode,
     required this.formattedDate,
     required this.onSwitchMode,
     required this.onClose,
@@ -2778,6 +2797,7 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
   ];
 
   late final TextEditingController _toCtrl;
+  late final TextEditingController _ccCtrl;
   late final FocusNode _toFocus;
   late final RichTextEditingController _bodyCtrl;
   late final FocusNode _bodyFocus;
@@ -2793,6 +2813,21 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
   bool _showSignaturePopover = false;
   bool _isSending = false;
 
+  bool get _isForward => widget.mode == _InlineComposerMode.forward;
+  bool get _isReplyAll => widget.mode == _InlineComposerMode.replyAll;
+
+  static List<String> _extractEmails(String raw) {
+    final result = <String>[];
+    for (final part in raw.split(RegExp(r'[,;]'))) {
+      final trimmed = part.trim();
+      if (trimmed.isEmpty) continue;
+      final match = RegExp(r'<([^>]+)>').firstMatch(trimmed);
+      final addr = (match?.group(1) ?? trimmed).trim();
+      if (addr.isNotEmpty) result.add(addr);
+    }
+    return result;
+  }
+
   String get _replyRecipient {
     final account = ref.read(activeAccountProvider);
     return widget.email.isSentFrom(account.email)
@@ -2800,16 +2835,62 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
         : widget.email.senderEmail;
   }
 
+  ({String to, String cc}) _replyAllRecipients() {
+    final account = ref.read(activeAccountProvider);
+    final myEmail = account.email.trim().toLowerCase();
+    final isFromMe = widget.email.isSentFrom(account.email);
+
+    final toList = <String>[];
+    final seen = <String>{};
+
+    void addTo(String addr) {
+      final norm = addr.trim().toLowerCase();
+      if (norm.isEmpty || !seen.add(norm)) return;
+      toList.add(addr.trim());
+    }
+
+    if (isFromMe) {
+      for (final addr in _extractEmails(widget.email.recipient)) {
+        addTo(addr);
+      }
+    } else if (widget.email.senderEmail.trim().isNotEmpty) {
+      addTo(widget.email.senderEmail);
+    }
+
+    final ccList = <String>[];
+    void addCc(String addr) {
+      final norm = addr.trim().toLowerCase();
+      if (norm.isEmpty || norm == myEmail || !seen.add(norm)) return;
+      ccList.add(addr.trim());
+    }
+
+    for (final addr in _extractEmails(widget.email.recipient)) {
+      addCc(addr);
+    }
+    for (final addr in _extractEmails(widget.email.cc)) {
+      addCc(addr);
+    }
+
+    if (toList.isEmpty && ccList.isNotEmpty) {
+      toList.addAll(ccList);
+      ccList.clear();
+    }
+
+    return (to: toList.join(', '), cc: ccList.join(', '));
+  }
+
   @override
   void initState() {
     super.initState();
+    final ra = _isReplyAll ? _replyAllRecipients() : (to: '', cc: '');
     _toCtrl = TextEditingController(
-      text: widget.isForward ? '' : _replyRecipient,
+      text: _isForward ? '' : (_isReplyAll ? ra.to : _replyRecipient),
     );
+    _ccCtrl = TextEditingController(text: _isReplyAll ? ra.cc : '');
     _toFocus = FocusNode();
     _toFocus.addListener(_onToFocusChanged);
     _bodyCtrl = RichTextEditingController(
-      text: widget.isForward
+      text: _isForward
           ? '\n\n---------- Forwarded message ---------\n'
                 'From: ${widget.email.senderName} <${widget.email.senderEmail}>\n'
                 'Date: ${widget.formattedDate}\n'
@@ -2821,7 +2902,7 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
 
   void _onToFocusChanged() {
     if (!mounted) return;
-    if (_toFocus.hasFocus && widget.isForward) {
+    if (_toFocus.hasFocus && _isForward) {
       if (_toCtrl.text.trim().isNotEmpty) {
         setState(() => _showForwardSuggestions = true);
       }
@@ -2831,13 +2912,28 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
   @override
   void didUpdateWidget(covariant _InlineReplyCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.isForward != widget.isForward) {
-      if (widget.isForward) {
-        if (_toCtrl.text.trim() == _replyRecipient) {
+    if (oldWidget.mode != widget.mode) {
+      if (_isForward) {
+        final ra = _replyAllRecipients();
+        final currentTo = _toCtrl.text.trim();
+        if (currentTo == _replyRecipient || currentTo == ra.to) {
           _toCtrl.clear();
         }
-      } else if (_toCtrl.text.trim().isEmpty) {
+        _ccCtrl.clear();
+        if (_bodyCtrl.text.trim().isEmpty) {
+          _bodyCtrl.text =
+              '\n\n---------- Forwarded message ---------\n'
+              'From: ${widget.email.senderName} <${widget.email.senderEmail}>\n'
+              'Date: ${widget.formattedDate}\n'
+              'Subject: ${widget.email.subject}\n\n${widget.email.body}';
+        }
+      } else if (_isReplyAll) {
+        final ra = _replyAllRecipients();
+        _toCtrl.text = ra.to;
+        _ccCtrl.text = ra.cc;
+      } else {
         _toCtrl.text = _replyRecipient;
+        _ccCtrl.clear();
       }
     }
   }
@@ -2847,13 +2943,14 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
     _toFocus.removeListener(_onToFocusChanged);
     _toFocus.dispose();
     _toCtrl.dispose();
+    _ccCtrl.dispose();
     _bodyCtrl.dispose();
     _bodyFocus.dispose();
     super.dispose();
   }
 
   List<RecipientSuggestion> _getForwardSuggestions() {
-    if (!widget.isForward || !_showForwardSuggestions) return const [];
+    if (!_isForward || !_showForwardSuggestions) return const [];
     final raw = _toCtrl.text;
     final parts = raw.split(',');
     final query = parts.last.trim();
@@ -3032,7 +3129,7 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
 
   String _normalizedSubject() {
     final subj = widget.email.subject.trim();
-    if (widget.isForward) {
+    if (_isForward) {
       return subj.toLowerCase().startsWith('fwd:') ? subj : 'Fwd: $subj';
     }
     return subj.toLowerCase().startsWith('re:') ? subj : 'Re: $subj';
@@ -3042,6 +3139,7 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
     if (_isSending) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     final to = _toCtrl.text.trim();
+    final cc = _ccCtrl.text.trim();
     if (to.isEmpty || !to.contains('@')) {
       messenger?.showSnackBar(
         const SnackBar(content: Text('Please enter a valid recipient email.')),
@@ -3081,6 +3179,7 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
           () async {
             await MailRepository.sendEmail(
               to: to,
+              cc: cc.isNotEmpty ? cc : null,
               subject: subject,
               content: htmlBody,
               isHtml: true,
@@ -3091,6 +3190,7 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
       } else {
         sentEmail = await emailNotifier.composeEmail(
           to: to,
+          cc: cc.isNotEmpty ? cc : null,
           subject: subject,
           body: htmlBody,
           isHtml: true,
@@ -3114,7 +3214,7 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
             );
             appUiNotifier.updateComposeDraft(
               to: undoData?['to']?.toString() ?? to,
-              cc: undoData?['cc']?.toString() ?? '',
+              cc: undoData?['cc']?.toString() ?? cc,
               bcc: undoData?['bcc']?.toString() ?? '',
               subject: undoData?['subject']?.toString() ?? subject,
               body: undoData?['body']?.toString() ?? htmlBody,
@@ -3133,7 +3233,7 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
         messenger?.showSnackBar(
           SnackBar(
             content: Text(
-              widget.isForward ? 'Message forwarded.' : 'Reply sent.',
+              _isForward ? 'Message forwarded.' : 'Reply sent.',
             ),
           ),
         );
@@ -3491,12 +3591,40 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
               // Top header: mode selector + recipient + close (X)
               Row(
                 children: [
-                  PopupMenuButton<bool>(
-                    tooltip: 'Switch Reply / Forward',
+                  PopupMenuButton<_InlineComposerMode>(
+                    tooltip: 'Switch Reply / Reply all / Forward',
                     onSelected: widget.onSwitchMode,
                     itemBuilder: (_) => const [
-                      PopupMenuItem<bool>(value: false, child: Text('Reply')),
-                      PopupMenuItem<bool>(value: true, child: Text('Forward')),
+                      PopupMenuItem<_InlineComposerMode>(
+                        value: _InlineComposerMode.reply,
+                        child: Row(
+                          children: [
+                            Icon(Icons.reply_rounded, size: 18),
+                            SizedBox(width: 8),
+                            Text('Reply'),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem<_InlineComposerMode>(
+                        value: _InlineComposerMode.replyAll,
+                        child: Row(
+                          children: [
+                            Icon(Icons.reply_all_rounded, size: 18),
+                            SizedBox(width: 8),
+                            Text('Reply all'),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem<_InlineComposerMode>(
+                        value: _InlineComposerMode.forward,
+                        child: Row(
+                          children: [
+                            Icon(Icons.forward_rounded, size: 18),
+                            SizedBox(width: 8),
+                            Text('Forward'),
+                          ],
+                        ),
+                      ),
                     ],
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -3507,9 +3635,11 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            widget.isForward
+                            _isForward
                                 ? Icons.forward_rounded
-                                : Icons.reply_rounded,
+                                : (_isReplyAll
+                                      ? Icons.reply_all_rounded
+                                      : Icons.reply_rounded),
                             size: 18,
                             color: isDark
                                 ? Colors.white70
@@ -3528,7 +3658,7 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
                   ),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: widget.isForward
+                    child: _isForward
                         ? TapRegion(
                             groupId: _forwardTapGroupId,
                             onTapOutside: (_) {
@@ -3578,7 +3708,9 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
                             ),
                           )
                         : Text(
-                            _replyRecipient,
+                            _toCtrl.text.trim().isNotEmpty
+                                ? _toCtrl.text.trim()
+                                : _replyRecipient,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -3606,6 +3738,43 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
                   ),
                 ],
               ),
+              if (_isReplyAll && _ccCtrl.text.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, left: 6, right: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Text(
+                        'Cc:',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: isDark
+                              ? Colors.white54
+                              : const Color(0xFF64748B),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _ccCtrl,
+                          keyboardType: TextInputType.emailAddress,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF1E293B),
+                          ),
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            border: InputBorder.none,
+                            contentPadding: EdgeInsets.symmetric(vertical: 2),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               const SizedBox(height: 8),
               // Inline rich-text editor + ComposeDialog formatting toolbar
               Container(
@@ -3843,7 +4012,10 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
                       color: Color(0xFFEF4444),
                     ),
                     tooltip: 'Discard draft',
-                    onPressed: widget.onClose,
+                    onPressed: () async {
+                      final confirmed = await confirmDiscardDraft(context);
+                      if (confirmed && mounted) widget.onClose();
+                    },
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(
                       minWidth: 34,
@@ -3856,7 +4028,7 @@ class _InlineReplyCardState extends ConsumerState<_InlineReplyCard> {
           ),
           if (_showSignaturePopover)
             _buildSignaturePopover(isDark: isDark, signatures: signatures),
-          if (widget.isForward &&
+          if (_isForward &&
               _showForwardSuggestions &&
               forwardSuggestions.isNotEmpty)
             Positioned(

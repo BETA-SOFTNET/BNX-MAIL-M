@@ -44,6 +44,17 @@ class UserSettings {
 
   final bool casboxAccepted;
   final String? wallpaper;
+  final String defaultReplyBehavior;
+
+  bool get isReplyAllDefault => defaultReplyBehavior == 'replyAll';
+
+  static String normalizeReplyBehavior(dynamic val) {
+    final s = val?.toString().trim().toLowerCase() ?? '';
+    if (s == 'replyall' || s == 'reply_all' || s == 'reply all') {
+      return 'replyAll';
+    }
+    return 'reply';
+  }
 
   const UserSettings({
     this.storageLimit,
@@ -78,6 +89,7 @@ class UserSettings {
     this.textColor,
     this.casboxAccepted = true,
     this.wallpaper,
+    this.defaultReplyBehavior = 'reply',
   });
 
   factory UserSettings.fromJson(Map<String, dynamic> json) {
@@ -141,6 +153,9 @@ class UserSettings {
       wallpaper: json.containsKey('wallpaper')
           ? WallpaperImage.sanitizeSource(json['wallpaper'])
           : null,
+      defaultReplyBehavior: normalizeReplyBehavior(
+        json['defaultReplyBehavior'] ?? json['replyBehavior'],
+      ),
     );
   }
 
@@ -177,6 +192,7 @@ class UserSettings {
         if (textColor != null) 'textColor': textColor,
         'casboxAccepted': casboxAccepted,
         if (wallpaper != null) 'wallpaper': wallpaper,
+        'defaultReplyBehavior': defaultReplyBehavior,
       };
 
   UserSettings copyWith({
@@ -212,6 +228,7 @@ class UserSettings {
     String? textColor,
     bool? casboxAccepted,
     String? wallpaper,
+    String? defaultReplyBehavior,
   }) {
     return UserSettings(
       storageLimit: storageLimit ?? this.storageLimit,
@@ -246,6 +263,7 @@ class UserSettings {
       textColor: textColor ?? this.textColor,
       casboxAccepted: casboxAccepted ?? this.casboxAccepted,
       wallpaper: wallpaper ?? this.wallpaper,
+      defaultReplyBehavior: defaultReplyBehavior ?? this.defaultReplyBehavior,
     );
   }
 }
