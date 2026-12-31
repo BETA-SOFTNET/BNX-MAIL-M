@@ -6,6 +6,32 @@ import '../../core/notifications/notification_service.dart';
 import '../../models/user_model.dart';
 import 'user_repository.dart';
 
+/// Result returned by [AuthRepository.loginWithResult].
+class LoginResult {
+  final UserModel? user;
+  final String? tempToken;
+  final String? email;
+  final String? message;
+
+  const LoginResult._({
+    this.user,
+    this.tempToken,
+    this.email,
+    this.message,
+  });
+
+  factory LoginResult.authenticated(UserModel user, {String? message}) =>
+      LoginResult._(user: user, email: user.email, message: message);
+
+  factory LoginResult.twoFactorRequired({
+    required String tempToken,
+    required String email,
+    String? message,
+  }) => LoginResult._(tempToken: tempToken, email: email, message: message);
+
+  bool get requires2FA => tempToken != null && tempToken!.isNotEmpty;
+}
+
 /// Handles all authentication API calls.
 /// Saves/clears tokens after successful login/logout.
 class AuthRepository {
@@ -13,8 +39,32 @@ class AuthRepository {
 
   /// Authenticates the user and persists tokens.
   /// Returns the [UserModel] on success.
-  /// Throws [ApiException] on failure.
+  /// Throws [ApiException] on failure (including if 2FA is required).
   static Future<UserModel> login(String email, String password) async {
+    final result = await loginWithResult(email, password);
+    if (result.requires2FA) {
+      throw ApiException(
+        statusCode: 401,
+        message: result.message ?? 'Two-factor authentication required',
+      );
+    }
+    final user = result.user;
+    if (user == null) {
+      throw const ApiException(statusCode: 401, message: 'Invalid credentials');
+    }
+    return user;
+  }
+
+  /// Authenticates the user via `POST /api/auth/login`.
+  /// - If the account does NOT have 2FA enabled, persists tokens and returns
+  ///   [LoginResult.authenticated].
+  /// - If the account DOES have 2FA enabled (`status == '2FA_REQUIRED'` or
+  ///   `requires2FA == true`), returns [LoginResult.twoFactorRequired] with
+  ///   the `tempToken` without saving any tokens yet.
+  static Future<LoginResult> loginWithResult(
+    String email,
+    String password,
+  ) async {
     final isCurrent = TokenService.vault.credentialWriteGuard();
     final started = ApiClient.authNow();
     final res = await ApiClient.post(
@@ -22,27 +72,205 @@ class AuthRepository {
       body: {'email': email, 'password': password},
       auth: false,
     );
+    if (res['success'] == false) {
+      throw ApiException(
+        statusCode: 400,
+        message: res['message']?.toString() ?? 'Invalid credentials',
+      );
+    }
     final data = res['data'] as Map<String, dynamic>? ?? res;
     final accessToken = data['accessToken']?.toString() ?? '';
+    final status = data['status']?.toString().toUpperCase() ?? '';
+    final tempToken =
+        data['tempToken']?.toString() ??
+        data['temporaryToken']?.toString() ??
+        '';
+    final is2FaRequired =
+        data['requires2FA'] == true ||
+        data['requiresTwoFactor'] == true ||
+        data['twoFactorRequired'] == true ||
+        status == '2FA_REQUIRED' ||
+        status == 'TWO_FACTOR_REQUIRED' ||
+        (accessToken.isEmpty && tempToken.isNotEmpty);
+
+    if (is2FaRequired) {
+      if (tempToken.isEmpty) {
+        throw const ApiException(
+          statusCode: 401,
+          message:
+              'Two-factor authentication required, but session token is missing.',
+        );
+      }
+      return LoginResult.twoFactorRequired(
+        tempToken: tempToken,
+        email: email,
+        message: res['message']?.toString(),
+      );
+    }
 
     if (accessToken.isEmpty) {
       throw const ApiException(statusCode: 401, message: 'Invalid credentials');
     }
 
-    final userJson = data['user'] as Map<String, dynamic>? ?? {};
-    final user = await _saveAccount(data, email, isCurrent, started);
+    final user = await _persistAuthenticatedLogin(
+      data,
+      email,
+      isCurrent,
+      started,
+    );
+    return LoginResult.authenticated(
+      user,
+      message: res['message']?.toString(),
+    );
+  }
+
+  /// Completes 2FA login via `POST /api/auth/login/2fa`.
+  /// Accepts a 6-digit authenticator code, backup recovery code, or emailed
+  /// recovery OTP alongside the challenge `tempToken`.
+  static Future<UserModel> verifyLogin2fa({
+    required String tempToken,
+    required String code,
+    String fallbackEmail = '',
+  }) async {
+    final isCurrent = TokenService.vault.credentialWriteGuard();
+    final started = ApiClient.authNow();
+    final res = await ApiClient.post(
+      '/api/auth/login/2fa',
+      body: {
+        'tempToken': tempToken.trim(),
+        'code': code.trim(),
+      },
+      auth: false,
+    );
+    if (res['success'] == false) {
+      throw ApiException(
+        statusCode: 400,
+        message:
+            res['message']?.toString() ?? 'Invalid 2FA code or recovery code',
+      );
+    }
+    final data = res['data'] as Map<String, dynamic>? ?? res;
+    final accessToken = data['accessToken']?.toString() ?? '';
+    if (accessToken.isEmpty) {
+      throw ApiException(
+        statusCode: 401,
+        message:
+            res['message']?.toString() ?? 'Invalid 2FA code or recovery code',
+      );
+    }
+
+    return _persistAuthenticatedLogin(
+      data,
+      fallbackEmail,
+      isCurrent,
+      started,
+    );
+  }
+
+  /// Sends a 6-digit 2FA recovery OTP to the user's recovery email via
+  /// `POST /api/auth/login/2fa/send-otp`.
+  static Future<String> sendLogin2faOtp({required String tempToken}) async {
+    final res = await ApiClient.post(
+      '/api/auth/login/2fa/send-otp',
+      body: {'tempToken': tempToken.trim()},
+      auth: false,
+    );
+    if (res['success'] == false) {
+      throw ApiException(
+        statusCode: 400,
+        message:
+            res['message']?.toString() ??
+            'Failed to send recovery code to email',
+      );
+    }
+    return res['message']?.toString().trim().isNotEmpty == true
+        ? res['message'].toString().trim()
+        : 'Recovery code sent to your email';
+  }
+
+  /// Verifies the emailed 2FA recovery OTP via
+  /// `POST /api/auth/login/2fa/verify-otp` (`{ "tempToken": ..., "otp": ... }`)
+  /// and persists the authenticated account tokens.
+  static Future<UserModel> verifyLogin2faOtp({
+    required String tempToken,
+    required String otp,
+    String fallbackEmail = '',
+  }) async {
+    final isCurrent = TokenService.vault.credentialWriteGuard();
+    final started = ApiClient.authNow();
+    final res = await ApiClient.post(
+      '/api/auth/login/2fa/verify-otp',
+      body: {
+        'tempToken': tempToken.trim(),
+        'otp': otp.trim(),
+      },
+      auth: false,
+    );
+    if (res['success'] == false) {
+      throw ApiException(
+        statusCode: 400,
+        message:
+            res['message']?.toString() ?? 'Verification failed: Invalid OTP',
+      );
+    }
+    final data = res['data'] as Map<String, dynamic>? ?? res;
+    final accessToken = data['accessToken']?.toString() ?? '';
+    if (accessToken.isEmpty) {
+      throw ApiException(
+        statusCode: 401,
+        message:
+            res['message']?.toString() ?? 'Verification failed: Invalid OTP',
+      );
+    }
+
+    return _persistAuthenticatedLogin(
+      data,
+      fallbackEmail,
+      isCurrent,
+      started,
+    );
+  }
+
+  static Future<UserModel> _persistAuthenticatedLogin(
+    Map<String, dynamic> data,
+    String fallbackEmail,
+    bool Function(String) isCurrent,
+    DateTime started,
+  ) async {
+    final nestedUser = data['user'] is Map<String, dynamic>
+        ? data['user'] as Map<String, dynamic>
+        : (data['user'] is Map
+              ? Map<String, dynamic>.from(data['user'] as Map)
+              : const <String, dynamic>{});
+    final userJson = <String, dynamic>{...data, ...nestedUser}
+      ..remove('accessToken')
+      ..remove('refreshToken');
+
+    final user = await _saveAccount(data, fallbackEmail, isCurrent, started);
     if (userJson.isNotEmpty) {
-      final existingSettings = await TokenService.getUserSettings(user.email) ?? {};
-      await TokenService.saveUserSettings(user.email, {...existingSettings, ...userJson});
+      final existingSettings =
+          await TokenService.getUserSettings(user.email) ?? {};
+      await TokenService.saveUserSettings(user.email, {
+        ...existingSettings,
+        ...userJson,
+      });
       if (userJson['businessOnboarded'] == true ||
           userJson['businessOnboardingCompleted'] == true ||
-          (userJson['businessType'] != null && userJson['businessType'].toString().isNotEmpty) ||
-          (userJson['companySize'] != null && userJson['companySize'].toString().isNotEmpty) ||
-          (userJson['industry'] != null && userJson['industry'].toString().isNotEmpty)) {
-        await TokenService.setBusinessOnboardingCompleted(user.email, completed: true);
+          (userJson['businessType'] != null &&
+              userJson['businessType'].toString().isNotEmpty) ||
+          (userJson['companySize'] != null &&
+              userJson['companySize'].toString().isNotEmpty) ||
+          (userJson['industry'] != null &&
+              userJson['industry'].toString().isNotEmpty)) {
+        await TokenService.setBusinessOnboardingCompleted(
+          user.email,
+          completed: true,
+        );
       }
     }
-    final avatarFromResponse = userJson['avatarUrl']?.toString() ?? userJson['avatar']?.toString();
+    final avatarFromResponse = user.avatarUrl ??
+        userJson['avatarUrl']?.toString() ??
+        userJson['avatar']?.toString();
     if (avatarFromResponse != null && avatarFromResponse.isNotEmpty) {
       await TokenService.saveUserAvatar(user.email, avatarFromResponse);
     }
@@ -56,7 +284,12 @@ class AuthRepository {
     bool Function(String) isCurrent,
     DateTime started,
   ) async {
-    final json = data['user'] as Map<String, dynamic>? ?? {};
+    final nestedUser = data['user'] is Map<String, dynamic>
+        ? data['user'] as Map<String, dynamic>
+        : (data['user'] is Map
+              ? Map<String, dynamic>.from(data['user'] as Map)
+              : const <String, dynamic>{});
+    final json = <String, dynamic>{...data, ...nestedUser};
     final parsed = UserModel.fromJson(json);
     final email = AccountRecord.normalize(
       parsed.email.isEmpty ? fallbackEmail : parsed.email,
