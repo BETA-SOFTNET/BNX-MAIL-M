@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import '../core/widgets/wallpaper_image.dart';
 
 class UserSettings {
@@ -54,6 +55,63 @@ class UserSettings {
       return 'replyAll';
     }
     return 'reply';
+  }
+
+  static String? normalizeHexColor(String? raw) {
+    if (raw == null) return null;
+    var cleaned = raw.trim().replaceAll('#', '');
+    if (cleaned.length == 3) {
+      cleaned = cleaned.split('').map((c) => '$c$c').join();
+    }
+    if (cleaned.length != 6 || !RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(cleaned)) {
+      return null;
+    }
+    return '#${cleaned.toLowerCase()}';
+  }
+
+  static bool isDefaultBlackHex(String? raw) {
+    final norm = normalizeHexColor(raw);
+    return norm == null || norm == '#000000';
+  }
+
+  static Color parseHexColor(String? raw, {Color fallback = Colors.black}) {
+    final norm = normalizeHexColor(raw);
+    if (norm == null) return fallback;
+    final value = int.tryParse(norm.substring(1), radix: 16);
+    if (value == null) return fallback;
+    return Color(0xFF000000 | value);
+  }
+
+  static String? resolveComposeFontFamily(String? fontFamily) {
+    final f = fontFamily?.trim() ?? '';
+    if (f.isEmpty || f.toLowerCase() == 'arial') return null;
+    return f;
+  }
+
+  static double composeFontSizeValue(String? sizeName) {
+    switch (sizeName?.trim().toLowerCase()) {
+      case 'small':
+        return 12.0;
+      case 'large':
+        return 16.0;
+      case 'huge':
+        return 19.0;
+      default:
+        return 14.0;
+    }
+  }
+
+  static String composeCssFontSize(String? sizeName) {
+    switch (sizeName?.trim().toLowerCase()) {
+      case 'small':
+        return '12px';
+      case 'large':
+        return '18px';
+      case 'huge':
+        return '22px';
+      default:
+        return '14px';
+    }
   }
 
   const UserSettings({

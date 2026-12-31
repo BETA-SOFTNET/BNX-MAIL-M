@@ -137,6 +137,31 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
     });
   }
 
+  String _resolveSenderDisplayName(String name, String address) {
+    final cleanName = name.replaceAll('"', '').trim();
+    final cleanEmail = address.trim();
+    final lowerEmail = cleanEmail.toLowerCase();
+    if (cleanEmail.isNotEmpty) {
+      final lowerName = cleanName.toLowerCase();
+      if (cleanName.isEmpty ||
+          lowerName == lowerEmail ||
+          lowerName == '<$lowerEmail>') {
+        final localPart = cleanEmail.split('@').first.trim();
+        return localPart.isNotEmpty ? localPart : cleanEmail;
+      }
+      final angleIdx = cleanName.indexOf('<');
+      if (angleIdx > 0 && lowerName.contains(lowerEmail)) {
+        final beforeAngle = cleanName.substring(0, angleIdx).trim();
+        if (beforeAngle.isNotEmpty) return beforeAngle;
+      }
+    }
+    if (cleanName.contains('@') && !cleanName.contains(' ')) {
+      final localPart = cleanName.split('@').first.trim();
+      if (localPart.isNotEmpty) return localPart;
+    }
+    return cleanName;
+  }
+
   String _formatFullDate(DateTime date) {
     final months = [
       'Jan',
@@ -1140,12 +1165,25 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
         _formatFullDate(email.date),
         style: TextStyle(color: mutedColor, fontSize: 12),
       );
+      final rawSenderEmail = email.senderEmail.trim();
+      final displaySenderName = _resolveSenderDisplayName(
+        email.senderName,
+        rawSenderEmail,
+      );
+      final showSenderEmail =
+          rawSenderEmail.isNotEmpty &&
+          rawSenderEmail.toLowerCase() != displaySenderName.toLowerCase();
+      final fromLabel = showSenderEmail
+          ? (displaySenderName.isNotEmpty
+                ? '$displaySenderName <$rawSenderEmail>'
+                : rawSenderEmail)
+          : (displaySenderName.isNotEmpty ? displaySenderName : rawSenderEmail);
 
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AvatarWidget(
-            name: email.senderName,
+            name: displaySenderName,
             avatarUrl: email.avatar,
             size: 42,
           ),
@@ -1162,15 +1200,15 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                     runSpacing: 3,
                     children: [
                       Text(
-                        email.senderName,
+                        displaySenderName,
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      if (email.senderEmail.isNotEmpty)
+                      if (showSenderEmail)
                         Text(
-                          '<${email.senderEmail}>',
+                          '<$rawSenderEmail>',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: mutedColor, fontSize: 12),
@@ -1188,9 +1226,7 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                   ),
                   const SizedBox(height: 4),
                   _RecipientDetailsDropdown(
-                    fromLabel: email.senderName.isNotEmpty
-                        ? '${email.senderName} <${email.senderEmail}>'
-                        : email.senderEmail,
+                    fromLabel: fromLabel,
                     toLabel: email.recipient.isEmpty ? 'me' : email.recipient,
                     ccLabel: email.cc.trim(),
                     bccLabel: canViewBcc ? email.bcc.trim() : '',

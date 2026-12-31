@@ -109,6 +109,7 @@ class SettingsNotifier extends StateNotifier<SettingsState>
 
   /// Race-condition guard: tracks which account is currently being loaded.
   String? _loadingAccountId;
+  int _textStyleMutationSeq = 0;
 
   SettingsNotifier(this._ref) : super(const SettingsState());
 
@@ -147,6 +148,7 @@ class SettingsNotifier extends StateNotifier<SettingsState>
     }
 
     final session = captureSession(accountEmail);
+    final int textStyleSeqAtStart = _textStyleMutationSeq;
     bool isStillCurrent() =>
         isSessionCurrent(session) && _loadingAccountId == accountEmail;
 
@@ -288,18 +290,23 @@ class SettingsNotifier extends StateNotifier<SettingsState>
           composing?['smartComposeEnabled'] ??
           fullSettings?.smartComposeEnabled ??
           state.smartComposeEnabled;
-      final String? font =
-          textStyle?['fontFamily'] ??
-          fullSettings?.fontFamily ??
-          state.fontFamily;
-      final String? size =
-          textStyle?['fontSize'] ??
-          fullSettings?.textStyleFontSize ??
-          state.textStyleFontSize;
-      final String? color =
-          textStyle?['textColor'] ??
-          fullSettings?.textColor ??
-          state.textColor;
+      final bool textStyleMutatedDuringLoad =
+          _textStyleMutationSeq != textStyleSeqAtStart;
+      final String? font = textStyleMutatedDuringLoad
+          ? state.fontFamily
+          : (textStyle?['fontFamily'] ??
+                fullSettings?.fontFamily ??
+                state.fontFamily);
+      final String? size = textStyleMutatedDuringLoad
+          ? state.textStyleFontSize
+          : (textStyle?['fontSize'] ??
+                fullSettings?.textStyleFontSize ??
+                state.textStyleFontSize);
+      final String? color = textStyleMutatedDuringLoad
+          ? state.textColor
+          : (textStyle?['textColor'] ??
+                fullSettings?.textColor ??
+                state.textColor);
 
       final bool backendWallpaperResponded =
           wp != null || fullSettings?.wallpaper != null;
@@ -519,32 +526,58 @@ class SettingsNotifier extends StateNotifier<SettingsState>
     String textColor = '#000000',
   }) async {
     final accountEmail = _activeAccountEmail;
-    try {
-      await SettingsRepository.updateTextStyle(
-        fontFamily: fontFamily,
-        fontSize: fontSize,
-        textColor: textColor,
-      );
-      state = state.copyWith(
+    final normalizedColor = textColor.trim().toLowerCase();
+    final previousState = state;
+    final mutationSeq = ++_textStyleMutationSeq;
+    state = state.copyWith(
+      fontFamily: fontFamily,
+      textStyleFontSize: fontSize,
+      textColor: normalizedColor,
+      settings: state.settings?.copyWith(
         fontFamily: fontFamily,
         textStyleFontSize: fontSize,
-        textColor: textColor,
+        textColor: normalizedColor,
+      ),
+      clearError: true,
+    );
+    try {
+      final saved = await SettingsRepository.updateTextStyle(
+        fontFamily: fontFamily,
+        fontSize: fontSize,
+        textColor: normalizedColor,
+      );
+      if (mutationSeq != _textStyleMutationSeq) {
+        return (success: true, message: saved['message']);
+      }
+      final savedFont = saved['fontFamily'] ?? fontFamily;
+      final savedSize = saved['fontSize'] ?? fontSize;
+      final savedColor = saved['textColor'] ?? normalizedColor;
+      state = state.copyWith(
+        fontFamily: savedFont,
+        textStyleFontSize: savedSize,
+        textColor: savedColor,
         settings: state.settings?.copyWith(
-          fontFamily: fontFamily,
-          textStyleFontSize: fontSize,
-          textColor: textColor,
+          fontFamily: savedFont,
+          textStyleFontSize: savedSize,
+          textColor: savedColor,
         ),
         clearError: true,
       );
       await _saveCachedSettings(accountEmail, {
-        'fontFamily': fontFamily,
-        'textStyleFontSize': fontSize,
-        'textColor': textColor,
+        'fontFamily': savedFont,
+        'textStyleFontSize': savedSize,
+        'textColor': savedColor,
       });
-      return (success: true, message: null);
+      return (success: true, message: saved['message']);
     } on ApiException catch (e) {
+      if (mutationSeq == _textStyleMutationSeq) {
+        state = previousState;
+      }
       return (success: false, message: e.message);
     } catch (e) {
+      if (mutationSeq == _textStyleMutationSeq) {
+        state = previousState;
+      }
       return (success: false, message: e.toString());
     }
   }

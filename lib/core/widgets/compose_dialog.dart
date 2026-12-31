@@ -17,6 +17,7 @@ import '../../data/repositories/template_repository.dart';
 import '../../features/inbox/presentation/templates_view.dart';
 import '../../models/attachment_model.dart';
 import '../../models/signature_model.dart';
+import '../../models/user_settings_model.dart';
 import '../theme/colors.dart';
 import '../utils/recipient_suggestions.dart';
 import 'package:file_picker/file_picker.dart';
@@ -453,14 +454,29 @@ class RichTextEditingController extends TextEditingController {
       }
 
       final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-      TextStyle seg = GoogleFonts.inter(
-        textStyle: base,
-        fontWeight: b ? FontWeight.w700 : FontWeight.w400,
-        fontStyle: it ? FontStyle.italic : FontStyle.normal,
-        color: linkUrl != null
-            ? (isDarkMode ? const Color(0xFF60A5FA) : const Color(0xFF2563EB))
-            : base.color,
-      );
+      final hasCustomFont =
+          base.fontFamily != null &&
+          !base.fontFamily!.toLowerCase().startsWith('inter');
+      TextStyle seg = hasCustomFont
+          ? base.copyWith(
+              fontWeight: b ? FontWeight.w700 : FontWeight.w400,
+              fontStyle: it ? FontStyle.italic : FontStyle.normal,
+              color: linkUrl != null
+                  ? (isDarkMode
+                        ? const Color(0xFF60A5FA)
+                        : const Color(0xFF2563EB))
+                  : base.color,
+            )
+          : GoogleFonts.inter(
+              textStyle: base,
+              fontWeight: b ? FontWeight.w700 : FontWeight.w400,
+              fontStyle: it ? FontStyle.italic : FontStyle.normal,
+              color: linkUrl != null
+                  ? (isDarkMode
+                        ? const Color(0xFF60A5FA)
+                        : const Color(0xFF2563EB))
+                  : base.color,
+            );
       if (isSmall) {
         seg = seg.copyWith(fontSize: 12.0);
       } else if (isBig) {
@@ -1351,9 +1367,47 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     final bccText = _bccValue;
     final subText = isCasboxTab ? _cbSubCtrl.text.trim() : _subCtrl.text.trim();
     final bodyCtrl = isCasboxTab ? _cbBodyCtrl : _bodyCtrl;
+    final textSettings = ref.read(settingsProvider);
+    final configuredFont =
+        (textSettings.fontFamily ?? textSettings.settings?.fontFamily ?? '')
+            .trim();
+    final configuredSize =
+        (textSettings.textStyleFontSize ??
+                textSettings.settings?.textStyleFontSize ??
+                '')
+            .trim();
+    final configuredColor =
+        UserSettings.normalizeHexColor(
+          textSettings.textColor ?? textSettings.settings?.textColor,
+        ) ??
+        '#000000';
+    final hasCustomDefaultStyle =
+        !isCasboxTab &&
+        (UserSettings.resolveComposeFontFamily(configuredFont) != null ||
+            (configuredSize.isNotEmpty &&
+                configuredSize.toLowerCase() != 'normal') ||
+            !UserSettings.isDefaultBlackHex(configuredColor));
     final hasFormatting = !isCasboxTab && bodyCtrl.formats.isNotEmpty;
-    // Build body: use HTML when formatting exists, otherwise plain text
-    final bodyRaw = hasFormatting ? bodyCtrl.toHtml() : bodyCtrl.text;
+    final useHtmlBody = hasFormatting || hasCustomDefaultStyle;
+    // Build body: use HTML when formatting or custom default text style exists
+    String escPlain(String s) => s
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('\n', '<br>');
+    String bodyRaw = hasFormatting
+        ? bodyCtrl.toHtml()
+        : (hasCustomDefaultStyle
+              ? '<p>${escPlain(bodyCtrl.text)}</p>'
+              : bodyCtrl.text);
+    if (hasCustomDefaultStyle && bodyRaw.isNotEmpty) {
+      final styleParts = <String>[
+        if (configuredFont.isNotEmpty) 'font-family: $configuredFont',
+        'font-size: ${UserSettings.composeCssFontSize(configuredSize)}',
+        'color: $configuredColor',
+      ];
+      bodyRaw = '<div style="${styleParts.join('; ')};">$bodyRaw</div>';
+    }
 
     final attachmentsToSend = List<AttachmentModel>.from(
       isCasboxTab ? _casboxFiles : _emailFiles,
@@ -1444,7 +1498,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         bcc: bccText.isNotEmpty ? bccText : null,
         subject: subText,
         body: body,
-        isHtml: hasFormatting,
+        isHtml: useHtmlBody,
         attachments: attachmentsToSend,
         onPendingSendFailed: (errMsg) {
           final displayMsg = errMsg.toLowerCase().startsWith('failed to send')
@@ -3014,6 +3068,27 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
   }) {
     final focusNode = ctrl == _bodyCtrl ? _bodyFocus : _cbBodyFocus;
     final scrollCtrl = ctrl == _bodyCtrl ? _bodyScrollCtrl : _cbBodyScrollCtrl;
+    final isMailBody = ctrl == _bodyCtrl;
+    final textSettings = isMailBody ? ref.watch(settingsProvider) : null;
+    final rawDefaultColor =
+        textSettings?.textColor ?? textSettings?.settings?.textColor;
+    final defaultMailColor = UserSettings.isDefaultBlackHex(rawDefaultColor)
+        ? (isDark ? Colors.white : Colors.black87)
+        : UserSettings.parseHexColor(
+            rawDefaultColor,
+            fallback: isDark ? Colors.white : Colors.black87,
+          );
+    final defaultMailFontFamily = isMailBody
+        ? UserSettings.resolveComposeFontFamily(
+            textSettings?.fontFamily ?? textSettings?.settings?.fontFamily,
+          )
+        : null;
+    final defaultMailFontSize = isMailBody
+        ? UserSettings.composeFontSizeValue(
+            textSettings?.textStyleFontSize ??
+                textSettings?.settings?.textStyleFontSize,
+          )
+        : 14.0;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: LayoutBuilder(
@@ -3062,8 +3137,11 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                   );
                 },
                 style: TextStyle(
-                  fontSize: 14.0,
-                  color: isDark ? Colors.white : Colors.black87,
+                  fontFamily: defaultMailFontFamily,
+                  fontSize: defaultMailFontSize,
+                  color: isMailBody
+                      ? defaultMailColor
+                      : (isDark ? Colors.white : Colors.black87),
                 ),
                 decoration: InputDecoration(
                   hintText: 'Type your message here...',

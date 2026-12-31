@@ -173,10 +173,22 @@ class SettingsRepository {
   // ── 4. Typography / Text Style ──────────────────────────────────────────────
 
   /// GET /api/settings/text-style
-  static Future<Map<String, String>> getTextStyle() async {
+  static Future<Map<String, String>> getTextStyle({
+    String? accountEmail,
+    int? switchEpoch,
+  }) async {
     print('[SETTINGS] GET /api/settings/text-style');
-    final res = await ApiClient.get('/api/settings/text-style');
-    final data = res['data'] as Map<String, dynamic>? ?? res;
+    final res = await ApiClient.get(
+      '/api/settings/text-style',
+      accountEmail: (accountEmail != null && accountEmail.isNotEmpty)
+          ? accountEmail
+          : null,
+      switchEpoch: switchEpoch,
+    );
+    final rawData = res['data'];
+    final data = rawData is Map<String, dynamic>
+        ? rawData
+        : (rawData is Map ? Map<String, dynamic>.from(rawData) : res);
     return {
       'fontFamily': data['fontFamily']?.toString() ?? 'Arial',
       'fontSize': data['fontSize']?.toString() ?? 'Normal',
@@ -185,20 +197,45 @@ class SettingsRepository {
   }
 
   /// PUT /api/settings/text-style
-  static Future<void> updateTextStyle({
+  static Future<Map<String, String>> updateTextStyle({
     required String fontFamily,
     required String fontSize,
     String textColor = '#000000',
+    String? accountEmail,
+    int? switchEpoch,
   }) async {
+    final normalizedColor = textColor.trim().toLowerCase();
     print('[SETTINGS] PUT /api/settings/text-style');
-    await ApiClient.put(
+    final res = await ApiClient.put(
       '/api/settings/text-style',
       body: {
         'fontFamily': fontFamily,
         'fontSize': fontSize,
-        'textColor': textColor,
+        'textColor': normalizedColor,
       },
+      accountEmail: (accountEmail != null && accountEmail.isNotEmpty)
+          ? accountEmail
+          : null,
+      switchEpoch: switchEpoch,
     );
+    if (res['success'] == false) {
+      throw StateError(
+        res['message']?.toString() ?? 'Failed to update default text style',
+      );
+    }
+    final rawData = res['data'];
+    final data = rawData is Map<String, dynamic>
+        ? rawData
+        : (rawData is Map ? Map<String, dynamic>.from(rawData) : res);
+    invalidateSettingsCache();
+    final message = data['message']?.toString() ?? res['message']?.toString();
+    return {
+      'fontFamily': data['fontFamily']?.toString() ?? fontFamily,
+      'fontSize': data['fontSize']?.toString() ?? fontSize,
+      'textColor':
+          (data['textColor']?.toString() ?? normalizedColor).toLowerCase(),
+      if (message != null && message.isNotEmpty) 'message': message,
+    };
   }
 
   // ── 5. Wallpaper & Theme Customization ─────────────────────────────────────

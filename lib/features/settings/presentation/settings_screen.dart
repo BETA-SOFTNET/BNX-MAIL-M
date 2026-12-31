@@ -21,6 +21,7 @@ import '../../../data/settings_provider.dart';
 import '../../../data/storage_provider.dart';
 import '../../../models/label_model.dart';
 import '../../../models/two_factor_model.dart';
+import '../../../models/user_settings_model.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -53,6 +54,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String _undoSendDelay = 'Disabled (Send instantly)';
   String _fontFamily = 'Arial';
   String _fontSize = 'Normal';
+  String _textColor = '#000000';
   final List<Map<String, dynamic>> _signatureItems = [];
   int _selectedSignatureIndex = 0;
   final TextEditingController _signatureNameController =
@@ -537,11 +539,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (state.smartComposeEnabled != null) {
       _enableWritingSuggestions = state.smartComposeEnabled!;
     }
-    if (state.fontFamily != null) {
-      _fontFamily = state.fontFamily!;
+    if (state.fontFamily != null && state.fontFamily!.trim().isNotEmpty) {
+      const supportedFonts = [
+        'Arial',
+        'Georgia',
+        'Tahoma',
+        'Times New Roman',
+        'Trebuchet MS',
+        'Verdana',
+        'Roboto',
+        'Courier New',
+      ];
+      final rawFont = state.fontFamily!.trim();
+      _fontFamily = supportedFonts.firstWhere(
+        (f) => f.toLowerCase() == rawFont.toLowerCase(),
+        orElse: () => rawFont,
+      );
     }
-    if (state.textStyleFontSize != null) {
-      _fontSize = state.textStyleFontSize!;
+    if (state.textStyleFontSize != null &&
+        state.textStyleFontSize!.trim().isNotEmpty) {
+      const supportedSizes = ['Small', 'Normal', 'Large', 'Huge'];
+      final rawSize = state.textStyleFontSize!.trim();
+      _fontSize = supportedSizes.firstWhere(
+        (s) => s.toLowerCase() == rawSize.toLowerCase(),
+        orElse: () => rawSize,
+      );
+    }
+    if (state.textColor != null && state.textColor!.trim().isNotEmpty) {
+      _textColor =
+          UserSettings.normalizeHexColor(state.textColor) ?? '#000000';
     }
     if (state.wallpaper != null) {
       final sanitizedWall = WallpaperImage.sanitizeSource(state.wallpaper);
@@ -735,6 +761,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _visualTheme = 'Classic';
       _readingPaneMode = 'No Split (Full List)';
       _undoSendDelay = 'Disabled (Send instantly)';
+      _fontFamily = 'Arial';
+      _fontSize = 'Normal';
+      _textColor = '#000000';
       _enableSpellingCheck = true;
       _enableGrammarCheck = true;
       _enableAutoCorrect = true;
@@ -4000,15 +4029,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             child: Text('Courier New'),
                           ),
                         ],
-                        onChanged: (v) {
+                        onChanged: (v) async {
                           if (v != null) {
+                            final prev = _fontFamily;
                             setState(() => _fontFamily = v);
-                            ref
+                            final res = await ref
                                 .read(settingsProvider.notifier)
                                 .updateTextStyle(
                                   fontFamily: v,
                                   fontSize: _fontSize,
+                                  textColor: _textColor,
                                 );
+                            if (!res.success && mounted) {
+                              setState(() => _fontFamily = prev);
+                              _showSnackBar(
+                                res.message ?? 'Could not save font family',
+                                isError: true,
+                              );
+                            }
                           }
                         },
                       ),
@@ -4065,15 +4103,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ),
                           DropdownMenuItem(value: 'Huge', child: Text('Huge')),
                         ],
-                        onChanged: (v) {
+                        onChanged: (v) async {
                           if (v != null) {
+                            final prev = _fontSize;
                             setState(() => _fontSize = v);
-                            ref
+                            final res = await ref
                                 .read(settingsProvider.notifier)
                                 .updateTextStyle(
                                   fontFamily: _fontFamily,
                                   fontSize: v,
+                                  textColor: _textColor,
                                 );
+                            if (!res.success && mounted) {
+                              setState(() => _fontSize = prev);
+                              _showSnackBar(
+                                res.message ?? 'Could not save font size',
+                                isError: true,
+                              );
+                            }
                           }
                         },
                       ),
@@ -4103,7 +4150,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           const SizedBox(height: 16),
 
-          // Text Color Preview Row
+          // Text Color Edit & Preview Row
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 12,
@@ -4117,14 +4164,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   color: isDark ? Colors.white70 : const Color(0xFF1E293B),
                 ),
               ),
-              Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: Colors.black,
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(
-                    color: isDark ? Colors.white24 : Colors.grey.shade400,
+              Semantics(
+                button: true,
+                label: 'Edit text color',
+                child: Tooltip(
+                  message: 'Change text color',
+                  child: InkWell(
+                    key: const Key('settings_text_color_swatch'),
+                    onTap: () => _openTextColorPickerDialog(isDark),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: UserSettings.parseHexColor(_textColor),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: isDark ? Colors.white38 : Colors.grey.shade400,
+                          width: 1.2,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -4143,7 +4203,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: Text(
                   'Sample Default Text Style Preview',
                   style: TextStyle(
-                    fontFamily: _fontFamily == 'Arial' ? null : _fontFamily,
+                    fontFamily: UserSettings.resolveComposeFontFamily(
+                      _fontFamily,
+                    ),
                     fontSize: _fontSize == 'Small'
                         ? 11.5
                         : _fontSize == 'Large'
@@ -4151,7 +4213,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         : _fontSize == 'Huge'
                         ? 17
                         : 13,
-                    color: isDark ? Colors.white : Colors.black87,
+                    color: UserSettings.isDefaultBlackHex(_textColor)
+                        ? (isDark ? Colors.white : Colors.black87)
+                        : UserSettings.parseHexColor(
+                            _textColor,
+                            fallback: isDark ? Colors.white : Colors.black87,
+                          ),
                   ),
                 ),
               ),
@@ -4681,23 +4748,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             onPressed: () async {
               final seconds = _parseUndoDelay(_undoSendDelay);
-              await ref.read(settingsProvider.notifier).updateGeneralSettings({
-                'undoSendDelay': seconds,
-              });
+              final generalRes = await ref
+                  .read(settingsProvider.notifier)
+                  .updateGeneralSettings({'undoSendDelay': seconds});
 
               if (_selectedSignatureIndex >= 0 &&
                   _selectedSignatureIndex < _signatureItems.length) {
                 await _saveCurrentSignatureInternal(silent: true);
               }
 
-              await ref
+              final textStyleRes = await ref
                   .read(settingsProvider.notifier)
                   .updateTextStyle(
                     fontFamily: _fontFamily,
                     fontSize: _fontSize,
+                    textColor: _textColor,
                   );
 
-              await ref
+              final composingRes = await ref
                   .read(settingsProvider.notifier)
                   .updateComposing(
                     spellingCheckEnabled: _enableSpellingCheck,
@@ -4706,7 +4774,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     smartComposeEnabled: _enableWritingSuggestions,
                   );
 
-              _showSnackBar('Preferences saved successfully!');
+              if (!mounted) return;
+              final failedMsg = !textStyleRes.success
+                  ? textStyleRes.message
+                  : (!composingRes.success
+                        ? composingRes.message
+                        : (!generalRes.success ? generalRes.message : null));
+              if (failedMsg != null) {
+                _showSnackBar(failedMsg, isError: true);
+              } else {
+                _showSnackBar(
+                  textStyleRes.message ?? 'Preferences saved successfully!',
+                );
+              }
             },
             child: const Text(
               'Save Preferences',
@@ -4716,6 +4796,239 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _openTextColorPickerDialog(bool isDark) async {
+    const presetColors = <String>[
+      '#000000',
+      '#334155',
+      '#64748B',
+      '#EF4444',
+      '#DC2626',
+      '#F97316',
+      '#D97706',
+      '#16A34A',
+      '#0D9488',
+      '#2563EB',
+      '#195BAC',
+      '#4F46E5',
+      '#7C3AED',
+      '#DB2777',
+      '#78350F',
+      '#FFFFFF',
+    ];
+    final previousHex = _textColor;
+    String selectedHex = UserSettings.normalizeHexColor(_textColor) ?? '#000000';
+    final hexController = TextEditingController(text: selectedHex);
+    String? hexError;
+
+    final pickedHex = await showDialog<String>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final previewColor = UserSettings.parseHexColor(
+            selectedHex,
+            fallback: isDark ? Colors.white : Colors.black87,
+          );
+          return AlertDialog(
+            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            title: Text(
+              'Choose Text Color',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+              ),
+            ),
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        for (final hex in presetColors)
+                          InkWell(
+                            key: Key('text_color_option_$hex'),
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () {
+                              setDialogState(() {
+                                selectedHex = hex;
+                                hexController.text = hex;
+                                hexError = null;
+                              });
+                            },
+                            child: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: UserSettings.parseHexColor(hex),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: selectedHex.toUpperCase() == hex
+                                      ? const Color(0xFF195BAC)
+                                      : (isDark
+                                            ? Colors.white24
+                                            : Colors.grey.shade400),
+                                  width: selectedHex.toUpperCase() == hex
+                                      ? 2.5
+                                      : 1,
+                                ),
+                              ),
+                              child: selectedHex.toUpperCase() == hex
+                                  ? Icon(
+                                      Icons.check_rounded,
+                                      size: 18,
+                                      color:
+                                          hex == '#FFFFFF' ||
+                                              UserSettings.parseHexColor(
+                                                    hex,
+                                                  ).computeLuminance() >
+                                                  0.6
+                                          ? Colors.black87
+                                          : Colors.white,
+                                    )
+                                  : null,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Custom Hex Color',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: isDark
+                            ? Colors.white70
+                            : const Color(0xFF475569),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: hexController,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                      ),
+                      decoration: InputDecoration(
+                        hintText: '#EF4444',
+                        errorText: hexError,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        prefixIcon: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Container(
+                            width: 18,
+                            height: 18,
+                            decoration: BoxDecoration(
+                              color: previewColor,
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: isDark
+                                    ? Colors.white24
+                                    : Colors.grey.shade400,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      onChanged: (val) {
+                        final norm = UserSettings.normalizeHexColor(val);
+                        setDialogState(() {
+                          if (norm != null) {
+                            selectedHex = norm;
+                            hexError = null;
+                          } else {
+                            hexError = 'Enter a valid hex color (e.g. #EF4444)';
+                          }
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isDark
+                              ? Colors.white12
+                              : const Color(0xFFE2E8F0),
+                        ),
+                        color: isDark ? const Color(0xFF0F172A) : Colors.white,
+                      ),
+                      child: Text(
+                        'Sample Default Text Style Preview',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: UserSettings.resolveComposeFontFamily(
+                            _fontFamily,
+                          ),
+                          fontSize: UserSettings.composeFontSizeValue(
+                            _fontSize,
+                          ),
+                          color: previewColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogCtx).pop(),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF195BAC),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: hexError != null
+                    ? null
+                    : () => Navigator.of(dialogCtx).pop(selectedHex),
+                child: const Text('Apply'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    hexController.dispose();
+
+    if (pickedHex == null || !mounted) return;
+    setState(() => _textColor = pickedHex);
+    final res = await ref
+        .read(settingsProvider.notifier)
+        .updateTextStyle(
+          fontFamily: _fontFamily,
+          fontSize: _fontSize,
+          textColor: pickedHex,
+        );
+    if (!res.success && mounted) {
+      setState(() => _textColor = previousHex);
+      _showSnackBar(res.message ?? 'Could not save text color', isError: true);
+    } else if (mounted && res.message != null && res.message!.isNotEmpty) {
+      _showSnackBar(res.message!);
+    }
   }
 
   // ── General Dropdown Container Helper ─────────────────────────────────────

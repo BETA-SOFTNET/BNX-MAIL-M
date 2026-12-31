@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bnx_mail/core/network/api_client.dart';
 import 'package:flutter_bnx_mail/core/network/api_exception.dart';
+import 'package:flutter_bnx_mail/core/widgets/compose_dialog.dart';
 import 'package:flutter_bnx_mail/core/widgets/email_body.dart';
 import 'package:flutter_bnx_mail/data/account_provider.dart';
 import 'package:flutter_bnx_mail/data/email_provider.dart';
@@ -693,6 +694,180 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final size in [const Size(390, 844), const Size(1200, 800)]) {
+    testWidgets(
+      'EmailBody shows username and email instead of repeating full email at ${size.width.toInt()}px',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final email = EmailModel(
+          id: '150',
+          senderName: 'ravinew2004@bnxmail.com',
+          senderEmail: 'ravinew2004@bnxmail.com',
+          recipient: 'test@bnxmail.com',
+          subject: 'test',
+          body: 'see',
+          htmlBody: '<p>see</p>',
+          date: DateTime(2026, 12, 31, 10, 40),
+          memberOfFolders: const {'Inbox'},
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              activeAccountProvider.overrideWithValue(account),
+              emailProvider.overrideWith((ref) => _EmailFixture(email)),
+            ],
+            child: const MaterialApp(
+              home: Scaffold(body: EmailBody(emailId: '150')),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('ravinew2004'), findsOneWidget);
+        expect(find.text('<ravinew2004@bnxmail.com>'), findsOneWidget);
+        expect(find.text('ravinew2004@bnxmail.com'), findsNothing);
+
+        await tester.tap(find.text('to test@bnxmail.com'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('ravinew2004 <ravinew2004@bnxmail.com>'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('ravinew2004@bnxmail.com <ravinew2004@bnxmail.com>'),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'Settings text color edits apply live to ComposeDialog typing and persist via API',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      Map<String, dynamic>? savedTextStyleBody;
+      final originalAdapter = ApiClient.dio.httpClientAdapter;
+      ApiClient.dio.httpClientAdapter = _CapturingAdapter((options) {
+        if (options.path == '/api/settings/text-style' &&
+            options.method == 'PUT') {
+          savedTextStyleBody = Map<String, dynamic>.from(options.data as Map);
+          return _jsonResponse({
+            'fontFamily': savedTextStyleBody!['fontFamily'],
+            'fontSize': savedTextStyleBody!['fontSize'],
+            'textColor': savedTextStyleBody!['textColor'],
+            'message': 'Default text style updated successfully',
+          });
+        }
+        return _jsonResponse({'success': true, 'data': null});
+      });
+      addTearDown(() => ApiClient.dio.httpClientAdapter = originalAdapter);
+
+      late _SettingsFixture settingsNotifier;
+      final uiNotifier = AppUiNotifier()..setComposeStatus(ComposeStatus.normal);
+
+      // 1. Update text color via Settings UI
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            activeAccountProvider.overrideWithValue(account),
+            appUiProvider.overrideWith((_) => uiNotifier),
+            settingsProvider.overrideWith((ref) {
+              settingsNotifier = _SettingsFixture(
+                const UserSettings(
+                  fontFamily: 'Trebuchet MS',
+                  textStyleFontSize: 'Huge',
+                  textColor: '#000000',
+                ),
+                ref: ref,
+              );
+              settingsNotifier.state = settingsNotifier.state.copyWith(
+                fontFamily: 'Trebuchet MS',
+                textStyleFontSize: 'Huge',
+                textColor: '#000000',
+              );
+              return settingsNotifier;
+            }),
+          ],
+          child: const MaterialApp(
+            home: SettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(PopupMenuButton<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('General & Composing').last);
+      await tester.pumpAndSettle();
+
+      final swatch = find.byKey(const Key('settings_text_color_swatch'));
+      await tester.ensureVisible(swatch);
+      await tester.tap(swatch);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('text_color_option_#EF4444')));
+      await tester.pump();
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+
+      expect(savedTextStyleBody, {
+        'fontFamily': 'Trebuchet MS',
+        'fontSize': 'Huge',
+        'textColor': '#ef4444',
+      });
+      expect(settingsNotifier.state.textColor, '#ef4444');
+      expect(tester.takeException(), isNull);
+
+      // 2. Verify ComposeDialog applies color, font family, and font size live while typing
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            activeAccountProvider.overrideWithValue(account),
+            appUiProvider.overrideWith((_) => uiNotifier),
+            settingsProvider.overrideWith((ref) => settingsNotifier),
+          ],
+          child: const MaterialApp(home: Scaffold(body: ComposeDialog())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final bodyFieldFinder = find.byWidgetPredicate(
+        (w) =>
+            w is TextField &&
+            w.decoration?.hintText == 'Type your message here...',
+      );
+      await tester.enterText(bodyFieldFinder, 'Hello styled world');
+      await tester.pump();
+
+      final bodyField = tester.widget<TextField>(bodyFieldFinder);
+      expect(bodyField.style?.color, const Color(0xFFEF4444));
+      expect(bodyField.style?.fontFamily, 'Trebuchet MS');
+      expect(bodyField.style?.fontSize, 19.0);
+
+      // 3. Changing text color live updates the open ComposeDialog immediately
+      settingsNotifier.state = settingsNotifier.state.copyWith(
+        textColor: '#2563EB',
+      );
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(bodyFieldFinder).style?.color,
+        const Color(0xFF2563EB),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 class _CustomLabelsFixture extends CustomLabelsNotifier {
@@ -702,7 +877,8 @@ class _CustomLabelsFixture extends CustomLabelsNotifier {
 }
 
 class _SettingsFixture extends SettingsNotifier {
-  _SettingsFixture(UserSettings initial) : super(_DummyRef()) {
+  _SettingsFixture(UserSettings initial, {Ref<Object?>? ref})
+    : super(ref ?? _DummyRef()) {
     state = SettingsState(
       accountEmail: 'ramkrish027@bnxmail.com',
       settings: initial,
