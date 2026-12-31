@@ -28,7 +28,6 @@ import '../theme/colors.dart';
 import 'compose_dialog.dart';
 import 'create_label_dialog.dart';
 import 'send_undo_snackbar.dart';
-import '../../features/ai/presentation/ai_smart_reply_bar.dart';
 import '../../features/inbox/presentation/snooze_scheduler_dialog.dart';
 import 'trash_action_dialogs.dart';
 import 'email_html_view.dart';
@@ -105,7 +104,6 @@ class EmailBody extends ConsumerStatefulWidget {
 class _EmailBodyState extends ConsumerState<EmailBody> {
   bool _showInlineComposer = false;
   bool _isForwardMode = false;
-  bool _showSuggestedReplies = false;
   bool _performingMove = false;
   bool _openedFromList = false;
   final GlobalKey _inlineComposerKey = GlobalKey();
@@ -804,17 +802,6 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
           ),
           labels,
         ],
-        if (showSubscription)
-          (
-            label: _showSuggestedReplies
-                ? 'Hide suggested replies'
-                : 'Suggested replies',
-            icon: Icons.auto_awesome_outlined,
-            run: () => setState(() {
-              _showSuggestedReplies = !_showSuggestedReplies;
-              if (_showSuggestedReplies) _showInlineComposer = false;
-            }),
-          ),
         if (canManage && isMobile && !isTrash) ...secondaryActions,
       ];
       final canRestoreSpam =
@@ -1866,10 +1853,6 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                           ],
                         ),
                       ),
-                      if (_showSuggestedReplies &&
-                          !_showInlineComposer &&
-                          showSubscription)
-                        AiSmartReplyBar(email: email),
                       if (_showInlineComposer)
                         Padding(
                           key: _inlineComposerKey,

@@ -164,28 +164,38 @@ void main() {
     expect(find.byTooltip('Mark as important'), findsOneWidget);
   });
 
-  testWidgets('EmailBody shows Mark as important in mobile overflow menu', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'EmailBody shows Mark as important in mobile top toolbar and not in overflow menu',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final originalAdapter = ApiClient.dio.httpClientAdapter;
-    ApiClient.dio.httpClientAdapter = _CapturingAdapter(
-      (_) => _jsonResponse({}),
-    );
-    addTearDown(() => ApiClient.dio.httpClientAdapter = originalAdapter);
+      final originalAdapter = ApiClient.dio.httpClientAdapter;
+      ApiClient.dio.httpClientAdapter = _CapturingAdapter(
+        (_) => _jsonResponse({}),
+      );
+      addTearDown(() => ApiClient.dio.httpClientAdapter = originalAdapter);
 
-    await tester.pumpWidget(detailApp(sampleEmail()));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(detailApp(sampleEmail()));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.more_vert_rounded));
-    await tester.pumpAndSettle();
+      expect(find.byTooltip('Mark as important'), findsOneWidget);
+      expect(find.byTooltip('Add star'), findsOneWidget);
+      expect(find.byTooltip('Snooze'), findsOneWidget);
+      expect(find.byTooltip('Labels'), findsOneWidget);
 
-    expect(find.text('Mark as important'), findsOneWidget);
-  });
+      await tester.tap(find.byIcon(Icons.more_vert_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Add star'), findsNothing);
+      expect(find.text('Mark as important'), findsNothing);
+      expect(find.text('Snooze'), findsNothing);
+      expect(find.text('Labels'), findsNothing);
+      expect(find.text('Suggested replies'), findsNothing);
+    },
+  );
 
   testWidgets(
     'Forwarding to an invalid address shows the server error in a SnackBar',
