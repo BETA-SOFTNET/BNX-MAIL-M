@@ -1991,6 +1991,7 @@ class EmailNotifier extends StateNotifier<EmailState> {
     bool isHtml = false,
     DateTime? scheduledAt,
     List<AttachmentModel> attachments = const [],
+    void Function(String errorMessage)? onPendingSendFailed,
   }) => _runForOwner(() async {
     _requireOwner();
     if (isDraft) {
@@ -2138,19 +2139,33 @@ class EmailNotifier extends StateNotifier<EmailState> {
       await forceRefreshFolder('Scheduled');
     } else if (isPendingUndo) {
       // Keep optimistic sent email visible for "View message" during the 5s
-      // undo window, then silently reconcile Sent/Inbox/Draft once delivered.
+      // undo window, then check /api/mail/pending/{sendId} and reconcile.
       final capturedSendId = pendingSendId;
-      Future.delayed(const Duration(seconds: 6), () async {
-        if (!mounted || !_ownsSession) return;
-        if (capturedSendId != null && _cancelledSendIds.contains(capturedSendId)) {
-          return;
-        }
-        try {
-          await forceRefreshFolder('Sent');
-          await forceRefreshFolder('Inbox');
-          await forceRefreshFolder('Draft');
-        } catch (_) {}
-      });
+      if (capturedSendId != null && capturedSendId.isNotEmpty) {
+        unawaited(() async {
+          final errorMessage = await MailRepository.checkPendingSendResult(
+            capturedSendId,
+            isCancelled: () =>
+                !mounted ||
+                !_ownsSession ||
+                _cancelledSendIds.contains(capturedSendId),
+          );
+          if (!mounted || !_ownsSession) return;
+          if (_cancelledSendIds.contains(capturedSendId)) return;
+          if (errorMessage != null) {
+            state = state.copyWith(
+              emails: state.emails.where((e) => e.id != tempId).toList(),
+            );
+            onPendingSendFailed?.call(errorMessage);
+            return;
+          }
+          try {
+            await forceRefreshFolder('Sent');
+            await forceRefreshFolder('Inbox');
+            await forceRefreshFolder('Draft');
+          } catch (_) {}
+        }());
+      }
     } else {
       await forceRefreshFolder('Sent');
       await forceRefreshFolder('Inbox');

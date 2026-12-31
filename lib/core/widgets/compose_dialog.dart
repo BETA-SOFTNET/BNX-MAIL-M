@@ -1433,6 +1433,7 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
     final emailNotifier = ref.read(emailProvider.notifier);
     final appUiNotifier = ref.read(appUiProvider.notifier);
     final messenger = ScaffoldMessenger.maybeOf(context);
+    final errorColor = Theme.of(context).colorScheme.error;
     final ownerEmail = ref.read(activeAccountProvider).email;
     _dismiss(msg: 'Sending message...');
     try {
@@ -1444,6 +1445,20 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
         body: body,
         isHtml: hasFormatting,
         attachments: attachmentsToSend,
+        onPendingSendFailed: (errMsg) {
+          final displayMsg = errMsg.toLowerCase().startsWith('failed to send')
+              ? errMsg
+              : 'Failed to send email: $errMsg';
+          messenger?.hideCurrentSnackBar();
+          messenger?.showSnackBar(
+            SnackBar(
+              content: Text(displayMsg, softWrap: true),
+              backgroundColor: errorColor,
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 6),
+            ),
+          );
+        },
       );
       if (_isComposeOwnerCurrent && draftId.isNotEmpty) {
         await emailNotifier.permanentlyDeleteEmail(draftId, folder: 'Draft');
@@ -1492,7 +1507,9 @@ class _ComposeDialogState extends ConsumerState<ComposeDialog>
                 : 'Failed to send email: $errMsg');
       messenger?.showSnackBar(
         SnackBar(
-          content: Text(displayMsg),
+          content: Text(displayMsg, softWrap: true),
+          backgroundColor: errorColor,
+          behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 6),
         ),
       );

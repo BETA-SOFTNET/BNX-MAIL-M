@@ -655,12 +655,17 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
 
     Widget actionButton(_EmailAction action) => IconButton(
       tooltip: action.label,
-      color: (action.label == 'Remove star' ||
+      color:
+          (action.label == 'Remove star' ||
               action.label == 'Mark as not important')
           ? BNXColors.starActive
           : mutedColor,
+      padding: isMobile ? const EdgeInsets.all(6) : null,
+      constraints: isMobile
+          ? const BoxConstraints(minWidth: 36, minHeight: 36)
+          : null,
       onPressed: _performingMove ? null : action.run,
-      icon: Icon(action.icon, size: 21),
+      icon: Icon(action.icon, size: isMobile ? 20 : 21),
     );
 
     Widget buildToolbar() {
@@ -726,8 +731,7 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                 ],
                 if (isTrash || !isMobile) actionButton(deleteAction),
                 const Spacer(),
-                if (!isTrash && !isMobile)
-                  ...secondaryActions.map(actionButton),
+                if (!isTrash) ...secondaryActions.map(actionButton),
               ],
             ],
           ),
@@ -802,7 +806,6 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
           ),
           labels,
         ],
-        if (canManage && isMobile && !isTrash) ...secondaryActions,
       ];
       final canRestoreSpam =
           canManage && !isTrash && (email.isSpam || folder == 'Spam');
@@ -1176,7 +1179,6 @@ class _EmailBodyState extends ConsumerState<EmailBody> {
                     subjectLabel: email.subject,
                     isDark: isDark,
                   ),
-                  if (isMobile) ...[const SizedBox(height: 4), date],
                 ],
               ),
             ),

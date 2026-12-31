@@ -233,4 +233,37 @@ void main() {
       expect(find.textContaining('Invalid Addresses'), findsOneWidget);
     },
   );
+
+  test(
+    'MailRepository.checkPendingSendResult returns errorMessage when pending status is FAILED',
+    () async {
+      final originalAdapter = ApiClient.dio.httpClientAdapter;
+      ApiClient.dio.httpClientAdapter = _CapturingAdapter((options) {
+        expect(
+          options.path,
+          '/api/mail/pending/20d370cc-7fbc-4c30-ad78-cce94017aefd',
+        );
+        return _jsonResponse({
+          'success': true,
+          'message': 'Pending email details',
+          'data': {
+            'sendId': '20d370cc-7fbc-4c30-ad78-cce94017aefd',
+            'status': 'FAILED',
+            'errorMessage':
+                'Failed to send email: Invalid Addresses | invalid=t@bnxmail.com [SMTP 550 5.1.1]',
+            'remainingSeconds': 0,
+          },
+        });
+      });
+      addTearDown(() => ApiClient.dio.httpClientAdapter = originalAdapter);
+
+      final err = await MailRepository.checkPendingSendResult(
+        '20d370cc-7fbc-4c30-ad78-cce94017aefd',
+        initialDelay: Duration.zero,
+      );
+
+      expect(err, contains('Invalid Addresses'));
+      expect(err, contains('t@bnxmail.com'));
+    },
+  );
 }

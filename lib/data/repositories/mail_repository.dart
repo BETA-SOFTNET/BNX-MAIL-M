@@ -643,6 +643,66 @@ class MailRepository {
     return null;
   }
 
+  /// Fetches pending email status/details from `GET /api/mail/pending/{sendId}`.
+  static Future<Map<String, dynamic>?> getPendingEmail(String sendId) async {
+    final res = await ApiClient.get('/api/mail/pending/$sendId');
+    final data = res['data'];
+    if (data is Map<String, dynamic>) return data;
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return res;
+  }
+
+  /// Polls `GET /api/mail/pending/{sendId}` after the undo window to detect
+  /// asynchronous SMTP delivery failures (e.g. invalid recipient addresses).
+  /// Returns the server error message when `status` is `FAILED`/`ERROR`, or
+  /// `null` when delivered, cancelled, or no longer pending.
+  static Future<String?> checkPendingSendResult(
+    String sendId, {
+    Duration initialDelay = const Duration(seconds: 6),
+    Duration pollInterval = const Duration(milliseconds: 1500),
+    int maxAttempts = 5,
+    bool Function()? isCancelled,
+  }) async {
+    if (initialDelay > Duration.zero) {
+      await Future<void>.delayed(initialDelay);
+    }
+    for (var attempt = 0; attempt < maxAttempts; attempt++) {
+      if (isCancelled?.call() == true) return null;
+      try {
+        final data = await getPendingEmail(sendId);
+        if (data == null) return null;
+        final status = data['status']?.toString().toUpperCase() ?? '';
+        if (status == 'FAILED' || status == 'ERROR') {
+          final err = data['errorMessage']?.toString().trim();
+          if (err != null && err.isNotEmpty) return err;
+          final msg = data['message']?.toString().trim();
+          return (msg != null && msg.isNotEmpty)
+              ? msg
+              : 'Failed to send email.';
+        }
+        if (status != 'PENDING_UNDO' &&
+            status != 'PENDING' &&
+            status != 'SENDING' &&
+            status != 'QUEUED') {
+          return null;
+        }
+        final remaining = data['remainingSeconds'];
+        final wait = (remaining is num && remaining > 0)
+            ? Duration(seconds: remaining.ceil())
+            : pollInterval;
+        if (attempt < maxAttempts - 1) {
+          await Future<void>.delayed(wait);
+        }
+      } on ApiException catch (e) {
+        if (e.isNotFound || e.isCancelled) return null;
+        return null;
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
+  }
+
   // ── Save Draft ────────────────────────────────────────────────────────────
 
   static Future<EmailModel?> saveDraft({
