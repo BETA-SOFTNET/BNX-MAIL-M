@@ -593,16 +593,26 @@ class AuthRepository {
     return ForgotPasswordOptions.fromJson(data);
   }
 
-  /// Sends a password reset OTP via [method] ('email' or 'phone').
+  /// Sends a password reset OTP via [method] ('EMAIL' or 'PHONE').
   static Future<void> sendForgotPasswordOtp({
     required String identifier,
     required String method,
   }) async {
-    await ApiClient.post(
+    final normalizedMethod = method.trim().toLowerCase() == 'phone'
+        ? 'PHONE'
+        : 'EMAIL';
+    final res = await ApiClient.post(
       '/api/auth/forgot-password/send-otp',
-      body: {'identifier': identifier, 'method': method},
+      body: {'identifier': identifier, 'method': normalizedMethod},
       auth: false,
     );
+    if (res['success'] == false) {
+      throw ApiException(
+        statusCode: 400,
+        message:
+            res['message']?.toString() ?? 'Failed to send verification code',
+      );
+    }
   }
 
   /// Verifies the password reset OTP and returns a reset token if provided.
@@ -615,7 +625,16 @@ class AuthRepository {
       body: {'identifier': identifier, 'otp': otp},
       auth: false,
     );
-    final data = res['data'] as Map<String, dynamic>? ?? res;
+    if (res['success'] == false) {
+      throw ApiException(
+        statusCode: 400,
+        message: res['message']?.toString() ?? 'Invalid OTP',
+      );
+    }
+    final rawData = res['data'];
+    final data = rawData is Map<String, dynamic>
+        ? rawData
+        : (rawData is Map ? Map<String, dynamic>.from(rawData) : res);
     final token =
         data['token']?.toString() ??
         data['resetToken']?.toString() ??
@@ -640,11 +659,17 @@ class AuthRepository {
     if (otp != null && otp.isNotEmpty) {
       body['otp'] = otp;
     }
-    await ApiClient.post(
+    final res = await ApiClient.post(
       '/api/auth/reset-password',
       body: body,
       auth: false,
     );
+    if (res['success'] == false) {
+      throw ApiException(
+        statusCode: 400,
+        message: res['message']?.toString() ?? 'Failed to reset password',
+      );
+    }
   }
 }
 
@@ -660,28 +685,46 @@ class ForgotPasswordOptions {
   bool get hasEmail => maskedEmail != null && maskedEmail!.isNotEmpty;
   bool get hasPhone => maskedPhone != null && maskedPhone!.isNotEmpty;
 
+  static String? _cleanValue(dynamic raw) {
+    final s = raw?.toString().trim();
+    if (s == null || s.isEmpty || s.toLowerCase() == 'null') return null;
+    return s;
+  }
+
   factory ForgotPasswordOptions.fromJson(Map<String, dynamic> json) {
     String? email =
-        json['maskedEmail']?.toString() ?? json['email']?.toString();
+        _cleanValue(json['maskedEmail']) ??
+        _cleanValue(json['maskedRecoveryEmail']) ??
+        _cleanValue(json['recoveryEmail']) ??
+        _cleanValue(json['backupEmail']) ??
+        _cleanValue(json['email']);
     String? phone =
-        json['maskedPhone']?.toString() ??
-        json['phone']?.toString() ??
-        json['phoneNumber']?.toString();
+        _cleanValue(json['maskedPhone']) ??
+        _cleanValue(json['maskedPhoneNumber']) ??
+        _cleanValue(json['phoneNumber']) ??
+        _cleanValue(json['recoveryPhone']) ??
+        _cleanValue(json['phone']) ??
+        _cleanValue(json['mobile']);
 
     final methods = json['methods'];
     if (methods is List) {
       for (final m in methods) {
         if (m is Map) {
-          final type = m['type']?.toString().toLowerCase() ??
+          final type =
+              m['type']?.toString().toLowerCase() ??
               m['method']?.toString().toLowerCase();
           final value =
-              m['value']?.toString() ??
-              m['masked']?.toString() ??
-              m['label']?.toString();
-          if (type == 'email' && (email == null || email.isEmpty)) {
+              _cleanValue(m['value']) ??
+              _cleanValue(m['masked']) ??
+              _cleanValue(m['label']);
+          if ((type == 'email' ||
+                  type == 'recovery_email' ||
+                  type == 'recoveryemail' ||
+                  type == 'mail') &&
+              email == null) {
             email = value;
           } else if ((type == 'phone' || type == 'sms' || type == 'mobile') &&
-              (phone == null || phone.isEmpty)) {
+              phone == null) {
             phone = value;
           }
         }
@@ -689,8 +732,8 @@ class ForgotPasswordOptions {
     }
 
     return ForgotPasswordOptions(
-      maskedEmail: email?.trim(),
-      maskedPhone: phone?.trim(),
+      maskedEmail: email,
+      maskedPhone: phone,
     );
   }
 }

@@ -1,12 +1,28 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bnx_mail/core/network/api_client.dart';
 import 'package:flutter_bnx_mail/features/auth/presentation/pages/register_account_type_screen.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
+
+class _MockAdapter implements HttpClientAdapter {
+  _MockAdapter(this.handler);
+
+  final ResponseBody Function(RequestOptions options) handler;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => handler(options);
+
+  @override
+  void close({bool force = false}) {}
+}
 
 void main() {
   for (final step in ['password', 'child-password', 'business-password']) {
@@ -79,24 +95,26 @@ void main() {
       await tester.enterText(confirm, valid);
       await tester.pump();
       await tester.ensureVisible(submit);
-      final requests = <http.Request>[];
-      dotenv.testLoad(fileInput: 'BASE_URL=http://127.0.0.1:1');
-      await http.runWithClient(
-        () async {
-          await tester.tap(submit);
-          await tester.pumpAndSettle();
-        },
-        () => MockClient((request) async {
-          requests.add(request);
-          return http.Response(
-            '{"message":"Password must include a supported special character"}',
-            400,
-          );
-        }),
-      );
+      final requests = <RequestOptions>[];
+      final originalAdapter = ApiClient.dio.httpClientAdapter;
+      ApiClient.dio.httpClientAdapter = _MockAdapter((options) {
+        requests.add(options);
+        return ResponseBody.fromString(
+          jsonEncode({
+            'message': 'Password must include a supported special character',
+          }),
+          400,
+          headers: {
+            Headers.contentTypeHeader: ['application/json'],
+          },
+        );
+      });
+      addTearDown(() => ApiClient.dio.httpClientAdapter = originalAdapter);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
       expect(requests, hasLength(1));
-      expect(requests.single.url.path, '/api/auth/register');
-      expect(jsonDecode(requests.single.body)['password'], valid);
+      expect(requests.single.path, '/api/auth/register');
+      expect((requests.single.data as Map)['password'], valid);
       expect(password, findsOneWidget);
       expect(
         find.text('Password must include a supported special character'),
@@ -104,5 +122,34 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+  }
+
+  for (final size in [const Size(320, 760), const Size(1280, 800)]) {
+    testWidgets(
+      'registration password checklist lays out cleanly at ${size.width.toInt()}px',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          const ProviderScope(
+            child: MaterialApp(
+              home: RegisterAccountTypeScreen(initialStep: 'password'),
+            ),
+          ),
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Password'),
+          'ekdjc',
+        );
+        await tester.pump();
+        expect(find.text('Password strength'), findsOneWidget);
+        expect(find.text('Weak'), findsOneWidget);
+        expect(find.bySemanticsLabel('Met'), findsNWidgets(2));
+        expect(find.bySemanticsLabel('Unmet'), findsNWidgets(4));
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 }

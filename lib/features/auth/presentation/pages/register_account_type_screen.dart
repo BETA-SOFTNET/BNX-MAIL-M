@@ -771,29 +771,10 @@ class _RegisterAccountTypeScreenState
         _ => (_passwordController, _retypePasswordController),
       };
 
-  static List<({String label, bool met})> _passwordRequirements(String value) =>
-      [
-        (label: 'Minimum 8 characters', met: value.characters.length >= 8),
-        (
-          label: 'At least one uppercase letter',
-          met: RegExp(r'[A-Z]').hasMatch(value),
-        ),
-        (
-          label: 'At least one lowercase letter',
-          met: RegExp(r'[a-z]').hasMatch(value),
-        ),
-        (label: 'At least one number', met: RegExp(r'[0-9]').hasMatch(value)),
-        (
-          label: 'At least one special character',
-          met: RegExp(r'[\p{P}\p{S}]', unicode: true).hasMatch(value),
-        ),
-        (label: 'No spaces', met: !RegExp(r'\s').hasMatch(value)),
-      ];
-
   bool get _canSubmitPassword {
     final (password, confirmation) = _registrationPasswords;
     return password.text == confirmation.text &&
-        _passwordRequirements(password.text).every((rule) => rule.met);
+        BnxPasswordRules.allMet(password.text);
   }
 
   Widget _buildRegistrationPasswordFields({
@@ -801,30 +782,8 @@ class _RegisterAccountTypeScreenState
     int? maxLength,
   }) {
     final (password, confirmation) = _registrationPasswords;
-    final rules = _passwordRequirements(password.text);
-    final met = rules.where((rule) => rule.met).length;
-    final hasPassword = password.text.isNotEmpty;
     final hasConfirmation = confirmation.text.isNotEmpty;
     final matches = hasConfirmation && confirmation.text == password.text;
-    final level = !hasPassword
-        ? 0
-        : met == rules.length
-        ? (password.text.characters.length >= 12 ? 4 : 3)
-        : (met >= 4 ? 2 : 1);
-    final label = const [
-      'Not entered',
-      'Weak',
-      'Medium',
-      'Strong',
-      'Very Strong',
-    ][level];
-    final color = const [
-      Color(0xFF64748B),
-      Color(0xFFDC2626),
-      Color(0xFFB45309),
-      Color(0xFF047857),
-      Color(0xFF047857),
-    ][level];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -837,38 +796,7 @@ class _RegisterAccountTypeScreenState
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 12,
-          children: [
-            const Text('Password strength'),
-            Text(
-              label,
-              style: TextStyle(color: color, fontWeight: FontWeight.w600),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        ExcludeSemantics(
-          child: Row(
-            children: [
-              for (var index = 0; index < 4; index++) ...[
-                if (index != 0) const SizedBox(width: 5),
-                Expanded(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: index < level ? color : const Color(0xFFE2E8F0),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const SizedBox(height: 5),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        for (final rule in rules)
-          _passwordFeedback(rule.label, hasPassword ? rule.met : null),
+        BnxPasswordStrengthChecklist(password: password.text),
         const SizedBox(height: 14),
         _RegistrationPasswordField(
           key: ObjectKey(confirmation),
@@ -879,38 +807,11 @@ class _RegisterAccountTypeScreenState
           onChanged: (_) => setState(() {}),
         ),
         if (hasConfirmation)
-          _passwordFeedback(
-            matches ? 'Passwords match' : 'Passwords do not match',
-            matches,
+          BnxPasswordFeedbackRow(
+            text: matches ? 'Passwords match' : 'Passwords do not match',
+            met: matches,
           ),
       ],
-    );
-  }
-
-  Widget _passwordFeedback(String text, bool? met) {
-    final color = switch (met) {
-      true => const Color(0xFF047857),
-      false => const Color(0xFFDC2626),
-      null => const Color(0xFF64748B),
-    };
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Icon(
-            met == null
-                ? Icons.circle_outlined
-                : (met ? Icons.check : Icons.close),
-            size: 15,
-            color: color,
-            semanticLabel: met == null ? null : (met ? 'Met' : 'Unmet'),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(text, style: TextStyle(color: color, fontSize: 12)),
-          ),
-        ],
-      ),
     );
   }
 

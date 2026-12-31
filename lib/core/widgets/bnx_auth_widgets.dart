@@ -825,3 +825,216 @@ class BnxFloatingToast extends StatelessWidget {
     );
   }
 }
+
+typedef BnxPasswordRule = ({String label, bool met});
+
+/// Shared password rules used by both Create Account and Forgot Password flows.
+class BnxPasswordRules {
+  static List<BnxPasswordRule> evaluate(String value) => [
+    (label: 'Minimum 8 characters', met: value.characters.length >= 8),
+    (
+      label: 'At least one uppercase letter',
+      met: RegExp(r'[A-Z]').hasMatch(value),
+    ),
+    (
+      label: 'At least one lowercase letter',
+      met: RegExp(r'[a-z]').hasMatch(value),
+    ),
+    (label: 'At least one number', met: RegExp(r'[0-9]').hasMatch(value)),
+    (
+      label: 'At least one special character',
+      met: RegExp(r'[\p{P}\p{S}]', unicode: true).hasMatch(value),
+    ),
+    (label: 'No spaces', met: !RegExp(r'\s').hasMatch(value)),
+  ];
+
+  static bool allMet(String value) =>
+      evaluate(value).every((rule) => rule.met);
+
+  static String? firstUnmetMessage(String value) {
+    for (final rule in evaluate(value)) {
+      if (!rule.met) return rule.label;
+    }
+    return null;
+  }
+
+  static ({int level, String label, Color color}) strength(String value) {
+    if (value.isEmpty) {
+      return (level: 0, label: 'Not entered', color: const Color(0xFF64748B));
+    }
+    final rules = evaluate(value);
+    final met = rules.where((rule) => rule.met).length;
+    if (met == rules.length) {
+      if (value.characters.length >= 12) {
+        return (level: 4, label: 'Very Strong', color: const Color(0xFF047857));
+      }
+      return (level: 3, label: 'Strong', color: const Color(0xFF047857));
+    }
+    if (met >= 4) {
+      return (level: 2, label: 'Medium', color: const Color(0xFFB45309));
+    }
+    return (level: 1, label: 'Weak', color: const Color(0xFFDC2626));
+  }
+}
+
+/// Live password strength meter and 6-rule checkmark list.
+class BnxPasswordStrengthChecklist extends StatelessWidget {
+  final String password;
+
+  const BnxPasswordStrengthChecklist({
+    super.key,
+    required this.password,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasPassword = password.isNotEmpty;
+    final rules = BnxPasswordRules.evaluate(password);
+    final info = BnxPasswordRules.strength(password);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Password strength',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: Color(0xFF475569),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              info.label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: info.color,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ExcludeSemantics(
+          child: Row(
+            children: [
+              for (var index = 0; index < 4; index++) ...[
+                if (index != 0) const SizedBox(width: 6),
+                Expanded(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: index < info.level
+                          ? info.color
+                          : const Color(0xFFE2E8F0),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const SizedBox(height: 5),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final useTwoColumns = constraints.maxWidth >= 310;
+            if (!useTwoColumns) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final rule in rules)
+                    BnxPasswordFeedbackRow(
+                      text: rule.label,
+                      met: hasPassword ? rule.met : null,
+                    ),
+                ],
+              );
+            }
+            return Column(
+              children: [
+                for (var i = 0; i < rules.length; i += 2)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: BnxPasswordFeedbackRow(
+                          text: rules[i].label,
+                          met: hasPassword ? rules[i].met : null,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: i + 1 < rules.length
+                            ? BnxPasswordFeedbackRow(
+                                text: rules[i + 1].label,
+                                met: hasPassword ? rules[i + 1].met : null,
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// Single validation feedback line with checkmark/cross/neutral indicator.
+class BnxPasswordFeedbackRow extends StatelessWidget {
+  final String text;
+  final bool? met;
+
+  const BnxPasswordFeedbackRow({
+    super.key,
+    required this.text,
+    required this.met,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (met) {
+      true => const Color(0xFF047857),
+      false => const Color(0xFFDC2626),
+      null => const Color(0xFF64748B),
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2.5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(
+              met == null
+                  ? Icons.circle_outlined
+                  : (met! ? Icons.check_rounded : Icons.close_rounded),
+              size: 14,
+              color: color,
+              semanticLabel: met == null ? null : (met! ? 'Met' : 'Unmet'),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                color: color,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+                height: 1.25,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

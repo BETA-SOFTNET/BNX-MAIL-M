@@ -273,9 +273,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     final newPass = _newPasswordController.text;
     final confirmPass = _confirmPasswordController.text;
 
-    if (newPass.length < 8) {
+    final firstUnmet = BnxPasswordRules.firstUnmetMessage(newPass);
+    if (firstUnmet != null) {
       setState(() {
-        _inlineError = 'Password must be at least 8 characters long.';
+        _inlineError = 'Password requirement not met: $firstUnmet.';
       });
       return;
     }
@@ -732,8 +733,15 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Widget _buildNewPasswordStep() {
-    final canSubmit = _newPasswordController.text.isNotEmpty &&
-        _confirmPasswordController.text.isNotEmpty;
+    final newPass = _newPasswordController.text;
+    final confirmPass = _confirmPasswordController.text;
+    final hasConfirmation = confirmPass.isNotEmpty;
+    final matches = hasConfirmation && newPass == confirmPass;
+    final canSubmit =
+        BnxPasswordRules.allMet(newPass) && newPass == confirmPass;
+    final confirmBorderColor = !hasConfirmation
+        ? BnxAuthPalette.inputBorder
+        : (matches ? const Color(0xFF047857) : const Color(0xFFDC2626));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -756,6 +764,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           child: TextField(
             controller: _newPasswordController,
             obscureText: _obscureNewPassword,
+            keyboardType: TextInputType.visiblePassword,
+            autocorrect: false,
+            enableSuggestions: false,
             textAlignVertical: TextAlignVertical.center,
             style: GoogleFonts.inter(
               fontSize: 13.5,
@@ -772,6 +783,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               border: InputBorder.none,
               contentPadding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
               suffixIcon: IconButton(
+                tooltip: _obscureNewPassword
+                    ? 'Show new password'
+                    : 'Hide new password',
                 onPressed: () =>
                     setState(() => _obscureNewPassword = !_obscureNewPassword),
                 icon: Icon(
@@ -785,6 +799,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             ),
           ),
         ),
+        const SizedBox(height: 10),
+        BnxPasswordStrengthChecklist(password: newPass),
         const SizedBox(height: 16),
         Text(
           'Confirm Password',
@@ -799,11 +815,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           decoration: BoxDecoration(
             color: BnxAuthPalette.inputFill,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: BnxAuthPalette.inputBorder, width: 1.2),
+            border: Border.all(color: confirmBorderColor, width: 1.2),
           ),
           child: TextField(
             controller: _confirmPasswordController,
             obscureText: _obscureConfirmPassword,
+            keyboardType: TextInputType.visiblePassword,
+            autocorrect: false,
+            enableSuggestions: false,
             textAlignVertical: TextAlignVertical.center,
             style: GoogleFonts.inter(
               fontSize: 13.5,
@@ -820,6 +839,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               border: InputBorder.none,
               contentPadding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
               suffixIcon: IconButton(
+                tooltip: _obscureConfirmPassword
+                    ? 'Show confirm password'
+                    : 'Hide confirm password',
                 onPressed: () => setState(
                   () => _obscureConfirmPassword = !_obscureConfirmPassword,
                 ),
@@ -832,9 +854,18 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 ),
               ),
             ),
-            onSubmitted: (_) => _handleResetPassword(),
+            onSubmitted: (_) {
+              if (canSubmit && !_isLoading) _handleResetPassword();
+            },
           ),
         ),
+        if (hasConfirmation) ...[
+          const SizedBox(height: 6),
+          BnxPasswordFeedbackRow(
+            text: matches ? 'Passwords match' : 'Passwords do not match',
+            met: matches,
+          ),
+        ],
         const SizedBox(height: 22),
         BnxAuthGradientButton(
           label: 'Reset Password',
